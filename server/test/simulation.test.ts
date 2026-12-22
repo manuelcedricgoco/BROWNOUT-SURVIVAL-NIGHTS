@@ -4,8 +4,6 @@ import {
   countOf,
   FUEL_SECONDS_PER_CAN,
   getNight,
-  ITEM_KINDS,
-  NIGHTS,
   PLANK_HEALTH,
   STARVING_HEALTH_FLOOR,
   TICK_RATE,
@@ -436,30 +434,6 @@ describe('survival', () => {
     expect(ana.state).toMatchObject({ hunger: 25, thirst: 15 });
     run(simulation, 0.1);
     expect(ana.state.weakened).toBe(false);
-  });
-});
-
-describe('supplies', () => {
-  it('places everything the objectives need, for one player or eight', () => {
-    for (const players of [1, 8]) {
-      const other = new Simulation();
-      for (let index = 0; index < players; index += 1) {
-        other.addPlayer({ sessionId: `${index}`, uid: `u${index}`, displayName: 'Player' });
-      }
-      for (const night of NIGHTS) {
-        other.inventory.stock(night);
-        const found = Object.fromEntries(ITEM_KINDS.map((kind) => [kind, 0]));
-        other.world.state.items.forEach(
-          ({ kind, quantity }) => ((found[kind] ??= 0), (found[kind] += quantity)),
-        );
-        expect(found['fuel']).toBeGreaterThan(night.fuelRequired);
-        expect(found['scrap']).toBeGreaterThan(night.scrapRequired);
-        expect(found['water']).toBeGreaterThanOrEqual(players);
-        expect(found['sardines']).toBeGreaterThanOrEqual(players);
-        expect(found['battery']).toBeGreaterThan(0);
-        expect(found['shotgun']).toBe(night.night >= 2 ? 1 : 0);
-      }
-    }
   });
 });
 

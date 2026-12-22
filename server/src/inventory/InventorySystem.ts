@@ -9,6 +9,7 @@ import {
   isConsumable,
   isVest,
   isWeaponItem,
+  ITEM_KINDS,
   ITEM_SPAWNS,
   ITEMS,
   ItemState,
@@ -18,7 +19,6 @@ import {
   ServerMessage,
   STASH,
   wearsOnPickUp,
-  WEAPONS,
   type ItemKind,
   type ItemSpawn,
   type NightDefinition,
@@ -30,6 +30,7 @@ import type { PlayerSession } from '../players/PlayerSession.js';
 import type { World } from '../rooms/World.js';
 import type { SurvivalSystem } from '../survival/SurvivalSystem.js';
 import { addItem, clearSlot, moveSlot, takeFromSlot, usableSlot } from './bag.js';
+import { ammoFor, planSupplies } from './supplies.js';
 
 const DROP_DISTANCE = 0.9;
 /** Time to let go of the button, or the player would pocket the backpack they just took off. */
@@ -52,7 +53,7 @@ export class InventorySystem {
     this.placed.clear();
 
     const free = shuffle(ITEM_SPAWNS, random);
-    for (const [kind, quantity] of planSupplies(night, sessions.size)) {
+    for (const { kind, quantity } of planSupplies(night, sessions.size, this.gunsOwned(), random)) {
       const index = this.choosePoint(free, kind);
       const [point] = free.splice(index, 1);
       if (!point) return;
@@ -139,10 +140,8 @@ export class InventorySystem {
     const slot = this.slotOf(session, index);
     if (!slot || slot.kind === '' || !isAtStash(session.state)) return;
     this.addToStash(slot.kind, slot.quantity);
-    if (isWeaponItem(slot.kind)) {
-      const { ammo } = WEAPONS[slot.kind];
-      if (ammo && slot.loaded > 0) this.addToStash(ammo, slot.loaded);
-    }
+    const ammo = ammoFor(slot.kind);
+    if (ammo && slot.loaded > 0) this.addToStash(ammo, slot.loaded);
     clearSlot(slot);
   }
 
@@ -180,6 +179,16 @@ export class InventorySystem {
     return before;
   }
 
+  /** Guns in anyone's bag or in the stash. */
+  private gunsOwned(): Set<ItemKind> {
+    const { sessions, state } = this.world;
+    const kinds = new Set<string>(state.stash.keys());
+    for (const session of sessions.values()) {
+      session.state.slots.forEach(({ kind }) => kinds.add(kind));
+    }
+    return new Set(ITEM_KINDS.filter((kind) => kinds.has(kind) && ammoFor(kind) !== null));
+  }
+
   private canAct({ state }: PlayerSession): boolean {
     return this.world.isPlaying && state.status === 'alive';
   }
@@ -211,27 +220,6 @@ export class InventorySystem {
 
 function isAtStash(at: Point): boolean {
   return distanceToStructure(at, STASH) <= INTERACT_RANGE;
-}
-
-/** What to place for one day, most important first. */
-function planSupplies(night: NightDefinition, players: number): [ItemKind, number][] {
-  // Larger teams find bigger piles, because there are only so many places to look.
-  const pile = players > 4 ? 2 : 1;
-  const piles = (kind: ItemKind, count: number, size = pile): [ItemKind, number][] =>
-    Array.from({ length: Math.ceil(count / size) }, () => [kind, size * ITEMS[kind].bundle]);
-
-  return [
-    // One spare of each, so a missed one does not fail the objective.
-    ...piles('fuel', night.fuelRequired + 1, 1),
-    ...piles('scrap', night.scrapRequired + 1, 1),
-    ...piles('water', players + 1),
-    ...piles('sardines', players + 1),
-    ...piles('firstAidKit', 1 + Math.ceil(players / 2)),
-    ...piles('pistolAmmo', 2 + Math.floor(night.night / 3) + Math.floor(players * 0.8)),
-    ...piles('wood', 3 + Math.floor(night.night / 2) + Math.floor(players / 2)),
-    ...piles('battery', 1 + Math.ceil(players / 3)),
-    ...(night.night >= 2 ? [...piles('shotgun', 1, 1), ...piles('shotgunAmmo', 2 * pile)] : []),
-  ];
 }
 
 function shuffle<T>(values: readonly T[], random: () => number): T[] {
