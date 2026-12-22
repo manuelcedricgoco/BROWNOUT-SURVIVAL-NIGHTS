@@ -1,33 +1,30 @@
 import {
-  BATTERY_CHARGE,
   BATTERY_DRAIN_PER_SECOND,
   BLEEDOUT_SECONDS,
-  FOOD_RESTORE,
+  CONSUMABLES,
   HUNGER_DRAIN_PER_SECOND,
   MAX_BATTERY,
   MAX_HUNGER,
   MAX_THIRST,
-  MEDKIT_HEAL,
   PLAYER_MAX_HEALTH,
   REVIVE_HEALTH,
   ServerMessage,
   STARVING_DAMAGE_PER_SECOND,
   STARVING_HEALTH_FLOOR,
   THIRST_DRAIN_PER_SECOND,
-  WATER_RESTORE,
   WORK_SECONDS,
-  type UsableItem,
+  type ConsumableKind,
 } from '@brownout/shared';
 import type { PlayerSession } from '../players/PlayerSession.js';
 import type { World } from '../rooms/World.js';
 
-/** What each usable item refills, by how much and up to where. */
-const EFFECTS = {
-  food: { stat: 'hunger', amount: FOOD_RESTORE, max: MAX_HUNGER },
-  water: { stat: 'thirst', amount: WATER_RESTORE, max: MAX_THIRST },
-  medkit: { stat: 'health', amount: MEDKIT_HEAL, max: PLAYER_MAX_HEALTH },
-  battery: { stat: 'battery', amount: BATTERY_CHARGE, max: MAX_BATTERY },
-} as const satisfies Record<UsableItem, { stat: string; amount: number; max: number }>;
+/** What items can refill, and up to where. */
+const REFILLS = {
+  hunger: MAX_HUNGER,
+  thirst: MAX_THIRST,
+  health: PLAYER_MAX_HEALTH,
+  battery: MAX_BATTERY,
+} as const;
 
 /** An item is kept when it would restore less than this. */
 const MIN_BENEFIT = 5;
@@ -104,13 +101,19 @@ export class SurvivalSystem {
     state.reviveProgress = 0;
   }
 
-  useItem(session: PlayerSession, item: UsableItem): void {
-    const { state } = session;
-    if (!this.world.isPlaying || state.status !== 'alive' || state.inventory[item] < 1) return;
-    const { stat, amount, max } = EFFECTS[item];
-    if (max - state[stat] < MIN_BENEFIT) return;
-    state[stat] = Math.min(max, state[stat] + amount);
-    state.inventory[item] -= 1;
+  /** Applies one unit of an item. False when it would do nothing, so it is kept. */
+  consume({ state }: PlayerSession, kind: ConsumableKind): boolean {
+    const effect = CONSUMABLES[kind];
+    let helped = false;
+    for (const stat of ['hunger', 'thirst', 'health', 'battery'] as const) {
+      const amount = effect[stat] ?? 0;
+      if (Math.min(amount, REFILLS[stat] - state[stat]) >= MIN_BENEFIT) helped = true;
+    }
+    if (!helped) return false;
+    for (const stat of ['hunger', 'thirst', 'health', 'battery'] as const) {
+      state[stat] = Math.min(REFILLS[stat], state[stat] + (effect[stat] ?? 0));
+    }
+    return true;
   }
 
   toggleFlashlight(session: PlayerSession): void {

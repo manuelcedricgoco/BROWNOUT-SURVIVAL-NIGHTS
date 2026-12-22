@@ -1,7 +1,7 @@
 import {
   directionFromAngles,
   HEADSHOT_MULTIPLIER,
-  NOISE,
+  heldWeapon,
   PLAYER_EYE_HEIGHT,
   rayCylinder,
   raycastStructures,
@@ -9,9 +9,10 @@ import {
   WEAPONS,
   ZOMBIES,
   type AttackPayload,
-  type PlayerState,
+  countOf,
   type WeaponId,
 } from '@brownout/shared';
+import { removeItem } from '../inventory/bag.js';
 import type { PlayerSession } from '../players/PlayerSession.js';
 import type { World, ZombieEntity } from '../rooms/World.js';
 import type { ZombieSystem } from '../zombies/ZombieSystem.js';
@@ -24,16 +25,6 @@ const HEAD_FRACTION = 0.84;
 /** A swing sweeps up and down, so it also reaches crawlers without aiming at the ground. */
 const MELEE_SWEEP_HEIGHT = 2.2;
 
-type Firearm = Exclude<WeaponId, 'bolo'>;
-
-const AMMO = {
-  pistol: { magazine: 'pistolMagazine', reserve: 'pistolAmmo' },
-  shotgun: { magazine: 'shotgunMagazine', reserve: 'shotgunAmmo' },
-} as const satisfies Record<
-  Firearm,
-  { magazine: keyof PlayerState; reserve: keyof PlayerState['inventory'] }
->;
-
 export class CombatSystem {
   constructor(
     private readonly world: World,
@@ -42,9 +33,7 @@ export class CombatSystem {
 
   update(): void {
     for (const session of this.world.sessions.values()) {
-      if (session.state.reloading && this.world.now >= session.reloadDoneAt) {
-        this.finishReload(session.state);
-      }
+      this.updateReload(session);
     }
   }
 
@@ -55,22 +44,23 @@ export class CombatSystem {
     if (!this.world.isPlaying || state.status !== 'alive' || state.reloading) return;
     if (now + COOLDOWN_TOLERANCE_MS < session.nextAttackAt) return;
 
-    const weapon = WEAPONS[state.weapon];
-    if (state.weapon !== 'bolo') {
-      const { magazine } = AMMO[state.weapon];
-      if (state[magazine] < 1) return;
-      state[magazine] -= 1;
+    const id = heldWeapon(state);
+    const weapon = WEAPONS[id];
+    if (weapon.ammo) {
+      const gun = state.slots[state.activeSlot];
+      if (!gun || gun.loaded < 1) return;
+      gun.loaded -= 1;
     }
     // Measured from the previous slot, so the tolerance cannot add up to a faster rate of fire.
     session.nextAttackAt = Math.max(now, session.nextAttackAt) + weapon.cooldownMs;
 
-    this.world.makeNoise(state, state.weapon === 'bolo' ? NOISE.melee : NOISE[state.weapon]);
+    this.world.makeNoise(state, weapon.noise);
 
     let hit = false;
     for (let pellet = 0; pellet < weapon.pellets; pellet += 1) {
       const yaw = aim.yaw + this.randomSpread(weapon.spread);
       const pitch = aim.pitch + this.randomSpread(weapon.spread);
-      const target = this.findTarget(session, yaw, pitch);
+      const target = this.findTarget(session, id, yaw, pitch);
       if (!target) continue;
       hit = true;
       const damage = weapon.damage * (target.headshot ? HEADSHOT_MULTIPLIER : 1);
@@ -81,45 +71,44 @@ export class CombatSystem {
     }
     this.world.emit({
       type: ServerMessage.AttackPerformed,
-      payload: { sessionId: session.sessionId, weapon: state.weapon, hit },
+      payload: { sessionId: session.sessionId, weapon: id, hit },
     });
   }
 
   reload(session: PlayerSession): void {
     const { state } = session;
-    if (state.status !== 'alive' || state.reloading || state.weapon === 'bolo') return;
-    const { magazine, reserve } = AMMO[state.weapon];
-    const weapon = WEAPONS[state.weapon];
-    if (state[magazine] >= weapon.magazineSize || state.inventory[reserve] < 1) return;
+    if (state.status !== 'alive' || state.reloading) return;
+    const id = heldWeapon(state);
+    const { ammo, magazineSize, reloadMs } = WEAPONS[id];
+    const gun = state.slots[state.activeSlot];
+    if (!ammo || !gun || gun.loaded >= magazineSize || countOf(state, ammo) < 1) return;
+    session.reload = { slot: state.activeSlot, weapon: id, doneAt: this.world.now + reloadMs };
     state.reloading = true;
-    session.reloadDoneAt = this.world.now + weapon.reloadMs;
   }
 
-  selectWeapon(session: PlayerSession, weapon: WeaponId): void {
-    const { state } = session;
-    if (state.status !== 'alive' || state.weapon === weapon) return;
-    if (weapon === 'shotgun' && state.inventory.shotgun < 1) return;
-    state.weapon = weapon;
+  /** The rounds stay in the bag until the end, so stopping halfway costs nothing. */
+  private updateReload(session: PlayerSession): void {
+    const { reload, state } = session;
+    if (!reload) return;
+    const inHand = state.activeSlot === reload.slot && heldWeapon(state) === reload.weapon;
+    const stopped = state.status !== 'alive' || !inHand;
+    if (!stopped && this.world.now < reload.doneAt) return;
+    session.reload = null;
     state.reloading = false;
-  }
-
-  private finishReload(state: PlayerState): void {
-    state.reloading = false;
-    if (state.weapon === 'bolo') return;
-    const { magazine, reserve } = AMMO[state.weapon];
-    const space = WEAPONS[state.weapon].magazineSize - state[magazine];
-    const loaded = Math.min(space, state.inventory[reserve]);
-    state[magazine] += loaded;
-    state.inventory[reserve] -= loaded;
+    const { ammo, magazineSize } = WEAPONS[reload.weapon];
+    const gun = state.slots[reload.slot];
+    if (stopped || !ammo || !gun) return;
+    gun.loaded += removeItem(state, ammo, magazineSize - gun.loaded);
   }
 
   private findTarget(
     session: PlayerSession,
+    id: WeaponId,
     yaw: number,
     pitch: number,
   ): { zombie: ZombieEntity; headshot: boolean } | null {
     const { state } = session;
-    const weapon = WEAPONS[state.weapon];
+    const weapon = WEAPONS[id];
     const origin = { x: state.x, y: state.y + PLAYER_EYE_HEIGHT, z: state.z };
     const direction = directionFromAngles(yaw, pitch);
 
@@ -133,7 +122,7 @@ export class CombatSystem {
         direction,
         zombie.state,
         radius + weapon.hitPadding,
-        state.weapon === 'bolo' ? MELEE_SWEEP_HEIGHT : height,
+        weapon.ammo ? height : MELEE_SWEEP_HEIGHT,
       );
       if (!hit || hit.distance > nearest) continue;
       nearest = hit.distance;

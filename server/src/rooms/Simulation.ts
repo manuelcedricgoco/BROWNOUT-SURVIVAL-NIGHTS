@@ -47,7 +47,7 @@ export class Simulation {
     this.zombies = new ZombieSystem(this.world, this.survival, this.barricades);
     this.spawner = new SpawnDirector(this.world, this.zombies);
     this.combat = new CombatSystem(this.world, this.zombies);
-    this.inventory = new InventorySystem(this.world);
+    this.inventory = new InventorySystem(this.world, this.survival);
     this.generator = new GeneratorSystem(this.world);
     this.interactions = new InteractionSystem(this.world, {
       survival: this.survival,

@@ -1,5 +1,4 @@
 import {
-  ITEM_KINDS,
   MAX_BATTERY,
   MAX_STAMINA,
   NOISE,
@@ -69,10 +68,17 @@ export class PlayerSystem {
     state.battery = before.battery;
     state.hunger = before.hunger;
     state.thirst = before.thirst;
-    state.pistolMagazine = before.pistolMagazine;
-    state.shotgunMagazine = before.shotgunMagazine;
+    state.activeSlot = before.activeSlot;
+    state.backpack = before.backpack;
+    state.vest = before.vest;
+    state.clothing = before.clothing;
     state.kills = before.kills;
-    for (const kind of ITEM_KINDS) state.inventory[kind] = before.inventory[kind];
+    state.slots.forEach((slot, index) => {
+      const { kind = '', quantity = 0, loaded = 0 } = before.slots[index] ?? {};
+      slot.kind = kind;
+      slot.quantity = quantity;
+      slot.loaded = loaded;
+    });
   }
 
   /** Clears held input so a disconnected player does not keep walking or interacting. */

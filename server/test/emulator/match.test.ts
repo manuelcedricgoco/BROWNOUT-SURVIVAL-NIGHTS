@@ -4,14 +4,17 @@ import { beforeAll, expect, it, vi } from 'vitest';
 import {
   buildJoinOptions,
   ClientMessage,
+  countOf,
   FUEL_SECONDS_PER_CAN,
   ItemState,
   PLANK_HEALTH,
   ServerMessage,
+  STASH,
   ZOMBIES,
   type PlayerInput,
   type SurvivalState,
 } from '@brownout/shared';
+import { addItem } from '../../src/inventory/bag.js';
 import type { PlayerSession } from '../../src/players/PlayerSession.js';
 import type { Simulation } from '../../src/rooms/Simulation.js';
 import { connect, createRoom, firestore, signUp, startServer } from './helpers.js';
@@ -126,8 +129,9 @@ it('shows the same shot, wound and kill to everyone', async () => {
   });
   await everyone((state) => expect(state.zombies.get(zombie.id)).toBeDefined());
 
-  ana.send(ClientMessage.SelectWeapon, { weapon: 'pistol' });
-  await everyone((state) => expect(state.players.get(ana.sessionId)?.weapon).toBe('pistol'));
+  // Everyone starts with a pistol in the second quick slot.
+  ana.send(ClientMessage.UseSlot, { slot: 1 });
+  await everyone((state) => expect(state.players.get(ana.sessionId)?.activeSlot).toBe(1));
   await vi.waitFor(
     () => {
       const { x, z } = session(ana).state;
@@ -173,9 +177,10 @@ it('gives an item two players grab at once to only one of them', async () => {
   send(carla, { interact: true });
   await everyone((state) => {
     expect(state.items.size).toBe(0);
-    const held = [ana, carla].map(
-      ({ sessionId }) => state.players.get(sessionId)?.inventory.scrap ?? 0,
-    );
+    const held = [ana, carla].map(({ sessionId }) => {
+      const player = state.players.get(sessionId);
+      return player ? countOf(player, 'scrap') : 0;
+    });
     expect(held.sort()).toEqual([0, 1]);
   });
 });
@@ -183,15 +188,20 @@ it('gives an item two players grab at once to only one of them', async () => {
 it('repairs and refuels the generator, boards a door and fills the stash for everyone', async () => {
   const { state: worker } = session(ana);
   Object.assign(worker, { x: 0, z: 4 });
-  Object.assign(worker.inventory, { scrap: simulation.world.state.scrapRequired, fuel: 1 });
+  addItem(worker, 'scrap', simulation.world.state.scrapRequired);
+  addItem(worker, 'fuel', 1);
   await hold(ana, { interact: true }, () => simulation.world.state.fuelDelivered === 1);
   Object.assign(worker, { x: 0, z: -13 });
-  worker.inventory.wood = 1;
-  await hold(ana, { interact: true }, () => worker.inventory.wood === 0);
+  addItem(worker, 'wood', 1);
+  await hold(ana, { interact: true }, () => countOf(worker, 'wood') === 0);
+  Object.assign(worker, { x: STASH.x, z: STASH.z + 1.2 });
+  // The pistol rounds everyone starts with.
+  ana.send(ClientMessage.StoreSlot, { slot: 6 });
   await everyone((state) => {
     expect(state.scrapDelivered).toBe(state.scrapRequired);
     expect(state.generatorFuel).toBe(FUEL_SECONDS_PER_CAN);
     expect(state.barricades.get('front')).toBe(PLANK_HEALTH);
+    expect(state.stash.get('pistolAmmo')).toBe(24);
   });
 });
 

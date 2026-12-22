@@ -1,4 +1,11 @@
-import { InventoryState, PlayerState, STARTING_ITEMS, type PlayerInput } from '@brownout/shared';
+import {
+  MAX_SLOTS,
+  PlayerState,
+  SlotState,
+  STARTING_SLOTS,
+  type PlayerInput,
+  type WeaponId,
+} from '@brownout/shared';
 
 /** What one player did during a match. Saved to Firestore when the match ends. */
 export interface PlayerTally {
@@ -45,7 +52,8 @@ export interface PlayerSession {
   /** Simulation times in milliseconds. */
   nextAttackAt: number;
   nextPickUpAt: number;
-  reloadDoneAt: number;
+  /** The gun being reloaded. Reloading stops when it is no longer the one in hand. */
+  reload: { readonly slot: number; readonly weapon: WeaponId; readonly doneAt: number } | null;
 }
 
 export function createSession(options: {
@@ -53,13 +61,16 @@ export function createSession(options: {
   uid: string;
   displayName: string;
 }): PlayerSession {
+  const state = new PlayerState({ displayName: options.displayName });
+  for (let index = 0; index < MAX_SLOTS; index += 1) {
+    const start = STARTING_SLOTS.find(({ slot }) => slot === index);
+    const { kind = '', quantity = 0, loaded = 0 } = start ?? {};
+    state.slots.push(new SlotState({ kind, quantity, loaded }));
+  }
   return {
     sessionId: options.sessionId,
     uid: options.uid,
-    state: new PlayerState({
-      displayName: options.displayName,
-      inventory: new InventoryState({ ...STARTING_ITEMS }),
-    }),
+    state,
     tally: createTally(),
     inputs: [],
     receivedSeq: 0,
@@ -68,6 +79,6 @@ export function createSession(options: {
     work: null,
     nextAttackAt: 0,
     nextPickUpAt: 0,
-    reloadDoneAt: 0,
+    reload: null,
   };
 }

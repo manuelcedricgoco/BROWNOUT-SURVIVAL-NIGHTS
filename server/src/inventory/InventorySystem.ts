@@ -1,30 +1,49 @@
 import {
   directionFromAngles,
   distanceToStructure,
+  fitsBackpack,
+  heldWeapon,
   INTERACT_RANGE,
+  isBackpack,
+  isClothing,
+  isConsumable,
+  isVest,
+  isWeaponItem,
   ITEM_SPAWNS,
   ITEMS,
   ItemState,
+  QUICK_SLOTS,
   resolveCircle,
   roomFor,
   ServerMessage,
   STASH,
+  wearsOnPickUp,
+  WEAPONS,
   type ItemKind,
   type ItemSpawn,
   type NightDefinition,
-  type TransferItemPayload,
+  type Point,
+  type RemovablePlace,
+  type Slot,
 } from '@brownout/shared';
 import type { PlayerSession } from '../players/PlayerSession.js';
 import type { World } from '../rooms/World.js';
+import type { SurvivalSystem } from '../survival/SurvivalSystem.js';
+import { addItem, clearSlot, moveSlot, takeFromSlot, usableSlot } from './bag.js';
 
 const DROP_DISTANCE = 0.9;
+/** Time to let go of the button, or the player would pocket the backpack they just took off. */
+const AFTER_BACKPACK_MS = 1500;
 
 /** Places supplies around town, and moves items between the ground, players and the stash. */
 export class InventorySystem {
   /** Items placed by the game, as opposed to dropped by a player. */
   private readonly placed = new Set<string>();
 
-  constructor(private readonly world: World) {}
+  constructor(
+    private readonly world: World,
+    private readonly survival: SurvivalSystem,
+  ) {}
 
   /** Replaces the supplies nobody took with a fresh set. What players dropped stays. */
   stock(night: NightDefinition): void {
@@ -37,22 +56,27 @@ export class InventorySystem {
       const index = this.choosePoint(free, kind);
       const [point] = free.splice(index, 1);
       if (!point) return;
-      const id = this.world.createId();
-      state.items.set(id, new ItemState({ kind, quantity, x: point.x, z: point.z }));
-      this.placed.add(id);
+      this.placed.add(this.putDown(point, kind, quantity));
     }
   }
 
-  /** Takes as much of an item on the ground as fits. */
+  /** Takes as much of an item on the ground as fits, or puts it on. */
   pickUp(session: PlayerSession, itemId: string): void {
     const { items } = this.world.state;
-    const { inventory } = session.state;
+    const { state } = session;
     const item = items.get(itemId);
     if (!item) return;
     const { kind } = item;
-    const taken = Math.min(item.quantity, roomFor(inventory, kind));
+    const worn = wearsOnPickUp(state, kind);
+    const taken = worn ? 1 : addItem(state, kind, item.quantity, item.loaded);
     if (taken < 1) return;
-    inventory[kind] += taken;
+    if (worn) {
+      if (isBackpack(kind)) {
+        this.putDown(item, state.backpack, 1);
+        session.nextPickUpAt = this.world.now + AFTER_BACKPACK_MS;
+      }
+      this.wear(session, kind);
+    }
     item.quantity -= taken;
     if (item.quantity === 0) {
       items.delete(itemId);
@@ -65,53 +89,114 @@ export class InventorySystem {
     });
   }
 
-  /** Puts one bundle on the ground in front of the player. */
-  drop(session: PlayerSession, kind: ItemKind): void {
+  /** What tapping a slot does: hold, consume or wear what is in it. */
+  use(session: PlayerSession, index: number): void {
     const { state } = session;
-    if (!this.world.isPlaying || state.status !== 'alive') return;
-    const quantity = this.takeBundle(session, kind);
-    if (quantity === 0) return;
+    const slot = this.slotOf(session, index);
+    if (!slot || slot.kind === '') return;
+    const { kind } = slot;
+    if (isWeaponItem(kind)) {
+      if (index < QUICK_SLOTS) state.activeSlot = index;
+      else moveSlot(state, index, state.activeSlot);
+    } else if (isConsumable(kind)) {
+      if (this.survival.consume(session, kind)) takeFromSlot(slot, 1);
+    } else if (isBackpack(kind) || isVest(kind) || isClothing(kind)) {
+      if (isBackpack(kind) && !fitsBackpack(state, kind)) return;
+      const before = this.wear(session, kind);
+      if (before) slot.kind = before;
+      else clearSlot(slot);
+    }
+  }
+
+  move(session: PlayerSession, from: number, to: number): void {
+    const { state } = session;
+    if (!this.slotOf(session, from)) return;
+    const { activeSlot } = state;
+    const armed = heldWeapon(state) !== 'fists';
+    if (!moveSlot(state, from, to) || !armed) return;
+    // Rearranging quick slots does not put away the weapon in hand.
+    if (from === activeSlot && to < QUICK_SLOTS) state.activeSlot = to;
+    if (to === activeSlot && from < QUICK_SLOTS) state.activeSlot = from;
+  }
+
+  /** Puts one bundle on the ground in front of the player. */
+  drop(session: PlayerSession, index: number): void {
+    const { state } = session;
+    const slot = this.slotOf(session, index);
+    if (!slot || slot.kind === '') return;
+    const { kind, loaded } = slot;
+    const quantity = takeFromSlot(slot, ITEMS[kind].bundle);
     const forward = directionFromAngles(state.yaw, 0);
     const point = resolveCircle(
       { x: state.x + forward.x * DROP_DISTANCE, z: state.z + forward.z * DROP_DISTANCE },
       0.3,
     );
-    this.world.state.items.set(
-      this.world.createId(),
-      new ItemState({ kind, quantity, x: point.x, z: point.z }),
-    );
+    this.putDown(point, kind, quantity, loaded);
   }
 
-  /** Moves one bundle between a player and the safehouse stash. */
-  transfer(session: PlayerSession, { item, direction }: TransferItemPayload): void {
-    const { state } = session;
+  /** Moves a whole slot into the safehouse stash. The rounds in a gun go in as ammunition. */
+  store(session: PlayerSession, index: number): void {
+    const slot = this.slotOf(session, index);
+    if (!slot || slot.kind === '' || !isAtStash(session.state)) return;
+    this.addToStash(slot.kind, slot.quantity);
+    if (isWeaponItem(slot.kind)) {
+      const { ammo } = WEAPONS[slot.kind];
+      if (ammo && slot.loaded > 0) this.addToStash(ammo, slot.loaded);
+    }
+    clearSlot(slot);
+  }
+
+  /** Takes one bundle out of the safehouse stash. */
+  take(session: PlayerSession, kind: ItemKind): void {
     const { stash } = this.world.state;
-    if (!this.world.isPlaying || state.status !== 'alive') return;
-    if (distanceToStructure(state, STASH) > INTERACT_RANGE) return;
-
-    if (direction === 'store') {
-      stash[item] += this.takeBundle(session, item);
-      return;
-    }
-    const taken = Math.min(ITEMS[item].bundle, stash[item], roomFor(state.inventory, item));
-    stash[item] -= taken;
-    state.inventory[item] += taken;
+    const stored = stash.get(kind) ?? 0;
+    if (!this.canAct(session) || !isAtStash(session.state) || stored < 1) return;
+    const taken = addItem(session.state, kind, Math.min(ITEMS[kind].bundle, stored));
+    if (taken === stored) stash.delete(kind);
+    else stash.set(kind, stored - taken);
   }
 
-  private takeBundle({ state }: PlayerSession, kind: ItemKind): number {
-    const { inventory } = state;
-    const quantity = Math.min(ITEMS[kind].bundle, inventory[kind]);
-    inventory[kind] -= quantity;
-    if (kind === 'shotgun' && quantity > 0) {
-      // The shells in the gun stay with the player.
-      inventory.shotgunAmmo += state.shotgunMagazine;
-      state.shotgunMagazine = 0;
-      if (state.weapon === 'shotgun') {
-        state.weapon = 'bolo';
-        state.reloading = false;
-      }
+  takeOff(session: PlayerSession, place: RemovablePlace): void {
+    const { state } = session;
+    const kind = state[place];
+    if (!this.canAct(session) || kind === '' || roomFor(state, kind) < 1) return;
+    addItem(state, kind, 1);
+    state[place] = '';
+  }
+
+  /** Puts something on and returns what was worn there before. */
+  private wear({ state }: PlayerSession, kind: ItemKind): ItemKind | '' {
+    let before: ItemKind | '' = '';
+    if (isBackpack(kind)) {
+      before = state.backpack;
+      state.backpack = kind;
+    } else if (isVest(kind)) {
+      before = state.vest;
+      state.vest = kind;
+    } else if (isClothing(kind)) {
+      before = state.clothing;
+      state.clothing = kind;
     }
-    return quantity;
+    return before;
+  }
+
+  private canAct({ state }: PlayerSession): boolean {
+    return this.world.isPlaying && state.status === 'alive';
+  }
+
+  private slotOf(session: PlayerSession, index: number): Slot | null {
+    return this.canAct(session) ? usableSlot(session.state, index) : null;
+  }
+
+  private addToStash(kind: ItemKind, quantity: number): void {
+    const { stash } = this.world.state;
+    stash.set(kind, (stash.get(kind) ?? 0) + quantity);
+  }
+
+  private putDown({ x, z }: Point, kind: ItemKind, quantity: number, loaded = 0): string {
+    const id = this.world.createId();
+    this.world.state.items.set(id, new ItemState({ kind, quantity, loaded, x, z }));
+    return id;
   }
 
   /** Usually somewhere the item makes sense, but not always, so searching stays interesting. */
@@ -122,6 +207,10 @@ export class InventorySystem {
     }
     return 0;
   }
+}
+
+function isAtStash(at: Point): boolean {
+  return distanceToStructure(at, STASH) <= INTERACT_RANGE;
 }
 
 /** What to place for one day, most important first. */
@@ -136,8 +225,8 @@ function planSupplies(night: NightDefinition, players: number): [ItemKind, numbe
     ...piles('fuel', night.fuelRequired + 1, 1),
     ...piles('scrap', night.scrapRequired + 1, 1),
     ...piles('water', players + 1),
-    ...piles('food', players + 1),
-    ...piles('medkit', 1 + Math.ceil(players / 2)),
+    ...piles('sardines', players + 1),
+    ...piles('firstAidKit', 1 + Math.ceil(players / 2)),
     ...piles('pistolAmmo', 2 + Math.floor(night.night / 3) + Math.floor(players * 0.8)),
     ...piles('wood', 3 + Math.floor(night.night / 2) + Math.floor(players / 2)),
     ...piles('battery', 1 + Math.ceil(players / 3)),

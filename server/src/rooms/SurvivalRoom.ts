@@ -12,30 +12,31 @@ import {
   attackSchema,
   authenticateSchema,
   ClientMessage,
-  dropItemSchema,
+  dropSlotSchema,
   inputSchema,
   JoinErrorCode,
   joinOptionsSchema,
   MAX_PLAYERS_PER_ROOM,
+  moveSlotSchema,
   REAUTHENTICATE_SECONDS,
   RECONNECT_SECONDS,
   RESULTS_SECONDS,
-  selectWeaponSchema,
   ServerMessage,
   setReadySchema,
+  storeSlotSchema,
+  takeItemSchema,
+  takeOffSchema,
   TICK_MS,
   TICK_RATE,
-  transferItemSchema,
-  useItemSchema,
+  useSlotSchema,
   type AttackPayload,
   type ItemKind,
   type MatchResult,
+  type MoveSlotPayload,
   type PlayerInput,
+  type RemovablePlace,
   type ServerMessagePayloads,
   type SurvivalState,
-  type TransferItemPayload,
-  type UsableItem,
-  type WeaponId,
 } from '@brownout/shared';
 import { InvalidMatchResultError } from '../database/MatchRepository.js';
 import {
@@ -53,6 +54,7 @@ export interface RoomServices extends AuthenticationServices {
   readonly timeScale: number;
 }
 
+type SlotPayload = { slot: number };
 type SurvivalClient = Client<{ auth: AuthenticatedPlayer; messages: ServerMessagePayloads }>;
 
 /** Connects Colyseus clients to a Simulation. Game rules belong in the simulation's systems. */
@@ -94,16 +96,34 @@ export class SurvivalRoom extends Room<{ state: SurvivalState; client: SurvivalC
     [ClientMessage.Attack]: validate(attackSchema, (client: Client, aim: AttackPayload) => {
       this.withSession(client, (session) => this.simulation.combat.attack(session, aim));
     }),
-    [ClientMessage.SelectWeapon]: validate(
-      selectWeaponSchema,
-      (client: Client, { weapon }: { weapon: WeaponId }) => {
-        this.withSession(client, (session) => this.simulation.combat.selectWeapon(session, weapon));
+    [ClientMessage.UseSlot]: validate(useSlotSchema, (client: Client, { slot }: SlotPayload) => {
+      this.withSession(client, (session) => this.simulation.inventory.use(session, slot));
+    }),
+    [ClientMessage.MoveSlot]: validate(
+      moveSlotSchema,
+      (client: Client, { from, to }: MoveSlotPayload) => {
+        this.withSession(client, (session) => this.simulation.inventory.move(session, from, to));
       },
     ),
-    [ClientMessage.UseItem]: validate(
-      useItemSchema,
-      (client: Client, { item }: { item: UsableItem }) => {
-        this.withSession(client, (session) => this.simulation.survival.useItem(session, item));
+    [ClientMessage.DropSlot]: validate(dropSlotSchema, (client: Client, { slot }: SlotPayload) => {
+      this.withSession(client, (session) => this.simulation.inventory.drop(session, slot));
+    }),
+    [ClientMessage.StoreSlot]: validate(
+      storeSlotSchema,
+      (client: Client, { slot }: SlotPayload) => {
+        this.withSession(client, (session) => this.simulation.inventory.store(session, slot));
+      },
+    ),
+    [ClientMessage.TakeItem]: validate(
+      takeItemSchema,
+      (client: Client, { item }: { item: ItemKind }) => {
+        this.withSession(client, (session) => this.simulation.inventory.take(session, item));
+      },
+    ),
+    [ClientMessage.TakeOff]: validate(
+      takeOffSchema,
+      (client: Client, { place }: { place: RemovablePlace }) => {
+        this.withSession(client, (session) => this.simulation.inventory.takeOff(session, place));
       },
     ),
     [ClientMessage.Reload]: (client: Client) => {
@@ -112,20 +132,6 @@ export class SurvivalRoom extends Room<{ state: SurvivalState; client: SurvivalC
     [ClientMessage.ToggleFlashlight]: (client: Client) => {
       this.withSession(client, (session) => this.simulation.survival.toggleFlashlight(session));
     },
-    [ClientMessage.DropItem]: validate(
-      dropItemSchema,
-      (client: Client, { item }: { item: ItemKind }) => {
-        this.withSession(client, (session) => this.simulation.inventory.drop(session, item));
-      },
-    ),
-    [ClientMessage.TransferItem]: validate(
-      transferItemSchema,
-      (client: Client, transfer: TransferItemPayload) => {
-        this.withSession(client, (session) =>
-          this.simulation.inventory.transfer(session, transfer),
-        );
-      },
-    ),
     [ClientMessage.SetReady]: validate(
       setReadySchema,
       (client: Client, { ready }: { ready: boolean }) => {

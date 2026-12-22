@@ -1,15 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   BLEEDOUT_SECONDS,
+  countOf,
   FUEL_SECONDS_PER_CAN,
   getNight,
   ITEM_KINDS,
-  ItemState,
   NIGHTS,
   PLANK_HEALTH,
-  STARTING_ITEMS,
   STARVING_HEALTH_FLOOR,
-  STASH,
   TICK_RATE,
   WALK_SPEED,
   WEAPONS,
@@ -24,6 +22,7 @@ import {
   type PlayerInput,
 } from '@brownout/shared';
 import { validateMatchResult } from '../src/database/validateMatchResult.js';
+import { addItem } from '../src/inventory/bag.js';
 import type { PlayerSession } from '../src/players/PlayerSession.js';
 import { Simulation } from '../src/rooms/Simulation.js';
 import { FlowField } from '../src/zombies/FlowField.js';
@@ -59,6 +58,9 @@ function interact(simulation: Simulation, session: PlayerSession, seconds = 0.05
   simulation.step();
 }
 
+/** Where everyone starts with a pistol. */
+const PISTOL = 1;
+
 let simulation: Simulation;
 let ana: PlayerSession;
 let ben: PlayerSession;
@@ -74,6 +76,10 @@ function startMatch(): void {
   simulation.director.start(1);
   simulation.world.state.items.clear();
   simulation.zombies.clear();
+}
+
+function give({ state }: PlayerSession, kind: ItemKind, quantity: number): void {
+  expect(addItem(state, kind, quantity)).toBe(quantity);
 }
 
 /** Skips phases without simulating them, so nobody has to fight. */
@@ -144,14 +150,14 @@ describe('combat', () => {
   });
 
   it('cannot attack faster than the weapon allows', () => {
-    ana.state.weapon = 'pistol';
+    ana.state.activeSlot = PISTOL;
     for (let shot = 0; shot < 10; shot += 1) simulation.combat.attack(ana, { yaw: 0, pitch: 0 });
-    expect(ana.state.pistolMagazine).toBe(WEAPONS.pistol.magazineSize - 1);
+    expect(ana.state.slots[PISTOL]?.loaded).toBe(WEAPONS.pistol.magazineSize - 1);
   });
 
   it('kills a zombie with body shots, credits the shooter and removes the body later', () => {
     const zombie = simulation.zombies.spawn('walker', { x: -12, z: 4 }, 1);
-    ana.state.weapon = 'pistol';
+    ana.state.activeSlot = PISTOL;
     for (let shot = 0; shot < 3; shot += 1) {
       expect(simulation.world.zombies.size).toBe(1);
       simulation.combat.attack(ana, { yaw: 0, pitch: 0.06 });
@@ -167,7 +173,7 @@ describe('combat', () => {
   it('does not shoot through buildings', () => {
     Object.assign(ana.state, { x: 0, z: 22 });
     simulation.zombies.spawn('walker', { x: 0, z: 50 }, 1);
-    ana.state.weapon = 'pistol';
+    ana.state.activeSlot = PISTOL;
     simulation.combat.attack(ana, { yaw: 0, pitch: 0 });
     expect(simulation.drainEvents().at(-1)?.payload).toMatchObject({ hit: false });
   });
@@ -181,15 +187,30 @@ describe('combat', () => {
     expect(crawler.state.mode).toBe('dead');
   });
 
-  it('reloads from the reserve and refuses a shotgun the player does not own', () => {
-    simulation.combat.selectWeapon(ana, 'shotgun');
-    expect(ana.state.weapon).toBe('bolo');
-    simulation.combat.selectWeapon(ana, 'pistol');
-    ana.state.pistolMagazine = 2;
+  it('reloads from the bag', () => {
+    ana.state.activeSlot = PISTOL;
+    ana.state.slots[PISTOL]!.loaded = 2;
     simulation.combat.reload(ana);
     run(simulation, WEAPONS.pistol.reloadMs / 1000 + 0.1);
-    expect(ana.state.pistolMagazine).toBe(12);
-    expect(ana.state.inventory.pistolAmmo).toBe(14);
+    expect(ana.state.slots[PISTOL]?.loaded).toBe(12);
+    expect(countOf(ana.state, 'pistolAmmo')).toBe(14);
+    simulation.combat.reload(ana);
+    expect(ana.state.reloading).toBe(false);
+  });
+
+  it('fires every gun as often as it should, until it is empty', () => {
+    for (const id of ['shotgun', 'semiAuto', 'machineGun', 'sniper'] as const) {
+      Object.assign(ana.state.slots[0]!, { kind: id, quantity: 1, loaded: 3 });
+      ana.state.activeSlot = 0;
+      for (let shot = 0; shot < 5; shot += 1) {
+        simulation.world.now += WEAPONS[id].cooldownMs;
+        simulation.combat.attack(ana, { yaw: 0, pitch: 0 });
+      }
+      expect(
+        simulation.drainEvents().filter(({ type }) => type === 'attackPerformed'),
+      ).toHaveLength(3);
+      expect(ana.state.slots[0]?.loaded).toBe(0);
+    }
   });
 });
 
@@ -336,12 +357,12 @@ describe('barricades', () => {
   });
 
   it('go up one plank at a time', () => {
-    ana.state.inventory.wood = 2;
+    give(ana, 'wood', 2);
     interact(simulation, ana, 1);
     expect(simulation.world.state.barricades.get('front')).toBe(0);
     interact(simulation, ana, 1.6);
     expect(simulation.world.state.barricades.get('front')).toBe(PLANK_HEALTH);
-    expect(ana.state.inventory.wood).toBe(1);
+    expect(countOf(ana.state, 'wood')).toBe(1);
   });
 
   it('hold zombies off until they are broken', () => {
@@ -391,12 +412,12 @@ describe('survival', () => {
   });
 
   it('keeps an item that would do nothing', () => {
-    simulation.survival.useItem(ana, 'medkit');
-    expect(ana.state.inventory.medkit).toBe(1);
+    simulation.inventory.use(ana, 2);
+    expect(countOf(ana.state, 'firstAidKit')).toBe(1);
     simulation.survival.damage(ana, 30);
-    simulation.survival.useItem(ana, 'medkit');
+    simulation.inventory.use(ana, 2);
     expect(ana.state).toMatchObject({ health: 100 });
-    expect(ana.state.inventory.medkit).toBe(0);
+    expect(countOf(ana.state, 'firstAidKit')).toBe(0);
   });
 
   it('makes players hungry and thirsty, and weakens those who ignore it', () => {
@@ -409,65 +430,16 @@ describe('survival', () => {
     expect(ana.state.weakened).toBe(true);
     expect(ana.state.health).toBe(STARVING_HEALTH_FLOOR);
 
-    simulation.survival.useItem(ana, 'food');
-    simulation.survival.useItem(ana, 'water');
+    // Quenches some thirst as well.
+    give(ana, 'fruitCocktail', 1);
+    simulation.inventory.use(ana, 8);
+    expect(ana.state).toMatchObject({ hunger: 25, thirst: 15 });
     run(simulation, 0.1);
     expect(ana.state.weakened).toBe(false);
   });
 });
 
-describe('inventory', () => {
-  beforeEach(startMatch);
-
-  function place(kind: ItemKind, quantity: number): void {
-    const { x, z } = ana.state;
-    simulation.world.state.items.set('item', new ItemState({ kind, quantity, x, z }));
-  }
-
-  it('takes only what fits and leaves the rest', () => {
-    ana.state.inventory.scrap = 0;
-    place('fuel', 9);
-    interact(simulation, ana);
-    const carried = ana.state.inventory.fuel;
-    expect(carried).toBeGreaterThan(0);
-    expect(simulation.world.state.items.get('item')?.quantity).toBe(9 - carried);
-    interact(simulation, ana, 1);
-    expect(ana.state.inventory.fuel).toBe(carried);
-  });
-
-  it('drops items for teammates to pick up', () => {
-    simulation.inventory.drop(ana, 'medkit');
-    simulation.inventory.drop(ana, 'medkit');
-    expect(ana.state.inventory.medkit).toBe(0);
-    expect(simulation.world.state.items.size).toBe(1);
-    Object.assign(ben.state, { x: ana.state.x, z: ana.state.z });
-    interact(simulation, ben);
-    expect(ben.state.inventory.medkit).toBe(2);
-  });
-
-  it('puts the shotgun away when it is dropped, without losing its shells', () => {
-    ana.state.inventory.shotgun = 1;
-    ana.state.shotgunMagazine = 3;
-    simulation.combat.selectWeapon(ana, 'shotgun');
-    simulation.inventory.drop(ana, 'shotgun');
-    expect(ana.state).toMatchObject({ weapon: 'bolo', shotgunMagazine: 0 });
-    expect(ana.state.inventory.shotgunAmmo).toBe(3);
-  });
-
-  it('shares items through the stash, but only next to it', () => {
-    const { stash } = simulation.world.state;
-    simulation.inventory.transfer(ana, { item: 'food', direction: 'store' });
-    expect(stash.food).toBe(0);
-    for (const { state } of [ana, ben]) Object.assign(state, { x: STASH.x, z: STASH.z + 1.2 });
-    simulation.inventory.transfer(ana, { item: 'food', direction: 'store' });
-    simulation.inventory.transfer(ana, { item: 'food', direction: 'store' });
-    expect(stash.food).toBe(1);
-    simulation.inventory.transfer(ben, { item: 'food', direction: 'take' });
-    simulation.inventory.transfer(ben, { item: 'food', direction: 'take' });
-    expect(stash.food).toBe(0);
-    expect(ben.state.inventory.food).toBe(STARTING_ITEMS.food + 1);
-  });
-
+describe('supplies', () => {
   it('places everything the objectives need, for one player or eight', () => {
     for (const players of [1, 8]) {
       const other = new Simulation();
@@ -483,7 +455,7 @@ describe('inventory', () => {
         expect(found['fuel']).toBeGreaterThan(night.fuelRequired);
         expect(found['scrap']).toBeGreaterThan(night.scrapRequired);
         expect(found['water']).toBeGreaterThanOrEqual(players);
-        expect(found['food']).toBeGreaterThanOrEqual(players);
+        expect(found['sardines']).toBeGreaterThanOrEqual(players);
         expect(found['battery']).toBeGreaterThan(0);
         expect(found['shotgun']).toBe(night.night >= 2 ? 1 : 0);
       }
@@ -496,11 +468,11 @@ describe('generator', () => {
     startMatch();
     const { state } = simulation.world;
     Object.assign(ana.state, { x: 0, z: 4 });
-    ana.state.inventory.scrap = 3;
-    ana.state.inventory.fuel = 1;
+    give(ana, 'scrap', 3);
+    give(ana, 'fuel', 1);
     interact(simulation, ana, 5);
     expect(state.scrapDelivered).toBe(getNight(1).scrapRequired);
-    expect(ana.state.inventory.scrap).toBe(1);
+    expect(countOf(ana.state, 'scrap')).toBe(1);
     expect(state).toMatchObject({ fuelDelivered: 1, generatorFuel: FUEL_SECONDS_PER_CAN });
     expect(ana.tally.fuelDelivered).toBe(1);
 
@@ -622,13 +594,25 @@ describe('leaving and rejoining', () => {
 
   it('cannot be used to revive or restock', () => {
     simulation.director.start(1);
-    ana.state.inventory.medkit = 0;
+    simulation.inventory.drop(ana, 2);
+    simulation.inventory.use(ana, 1);
+    Object.assign(ana.state, { backpack: 'hikingBackpack', vest: 'lightVest', clothing: 'hoodie' });
+    ana.state.slots[25]!.kind = 'wood';
+    ana.state.slots[25]!.quantity = 4;
     ana.tally.zombiesKilled = 3;
     simulation.survival.damage(ana, 999);
     simulation.removePlayer('a');
     const back = simulation.addPlayer({ sessionId: 'a2', uid: 'uid-ana', displayName: 'Ana' });
     expect(back.state.status).toBe('dead');
-    expect(back.state.inventory.medkit).toBe(0);
+    expect(countOf(back.state, 'firstAidKit')).toBe(0);
+    expect(countOf(back.state, 'wood')).toBe(4);
+    expect(back.state.slots[1]).toMatchObject({ kind: 'pistol', loaded: 12 });
+    expect(back.state).toMatchObject({
+      activeSlot: 1,
+      backpack: 'hikingBackpack',
+      vest: 'lightVest',
+      clothing: 'hoodie',
+    });
     expect(back.tally.zombiesKilled).toBe(3);
     expect(simulation.buildResult()).toBeNull();
     expect(simulation.world.departed.size).toBe(0);

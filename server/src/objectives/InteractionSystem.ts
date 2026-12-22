@@ -1,4 +1,5 @@
 import { findInteraction, NOISE, WORK_SECONDS, type Interaction } from '@brownout/shared';
+import { removeItem } from '../inventory/bag.js';
 import type { InventorySystem } from '../inventory/InventorySystem.js';
 import type { PlayerSession } from '../players/PlayerSession.js';
 import type { World } from '../rooms/World.js';
@@ -56,8 +57,7 @@ export class InteractionSystem {
         );
       case 'barricade':
         return this.work(session, interaction.id, WORK_SECONDS.barricade, dt, () => {
-          session.state.inventory.wood -= 1;
-          barricades.addPlank(interaction.id);
+          if (removeItem(session.state, 'wood', 1) > 0) barricades.addPlank(interaction.id);
         });
       // The stash is a menu on the client; its transfers arrive as messages.
       case 'stash':

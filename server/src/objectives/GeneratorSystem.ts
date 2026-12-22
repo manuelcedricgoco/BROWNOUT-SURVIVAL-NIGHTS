@@ -1,4 +1,5 @@
 import { FUEL_SECONDS_PER_CAN, isGeneratorRunning, type NightDefinition } from '@brownout/shared';
+import { removeItem } from '../inventory/bag.js';
 import type { PlayerSession } from '../players/PlayerSession.js';
 import type { World } from '../rooms/World.js';
 
@@ -23,15 +24,14 @@ export class GeneratorSystem {
 
   addScrap(session: PlayerSession): void {
     const { state } = this.world;
-    if (session.state.inventory.scrap < 1 || state.scrapDelivered >= state.scrapRequired) return;
-    session.state.inventory.scrap -= 1;
+    if (state.scrapDelivered >= state.scrapRequired) return;
+    if (removeItem(session.state, 'scrap', 1) < 1) return;
     state.scrapDelivered += 1;
   }
 
   addFuel(session: PlayerSession): void {
     const { state } = this.world;
-    if (session.state.inventory.fuel < 1) return;
-    session.state.inventory.fuel -= 1;
+    if (removeItem(session.state, 'fuel', 1) < 1) return;
     session.tally.fuelDelivered += 1;
     state.fuelDelivered += 1;
     state.generatorFuel += FUEL_SECONDS_PER_CAN;
