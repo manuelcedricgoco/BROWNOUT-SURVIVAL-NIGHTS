@@ -1,0 +1,90 @@
+# Network protocol
+
+Clients use [`@colyseus/sdk`](https://docs.colyseus.io). Message names and payload types are in
+`shared/src/protocols/messages.ts`, validation in `shared/src/schemas/messages.ts`.
+
+## HTTP
+
+| Route               | Purpose                                                                           |
+| ------------------- | --------------------------------------------------------------------------------- |
+| `GET /health`       | Returns `{"status":"ok"}`. For hosting health checks and to wake a sleeping host. |
+| `POST /matchmake/*` | Used by the Colyseus SDK. Needs `Authorization: Bearer <Firebase ID token>`.      |
+
+## Joining
+
+There is one room type, `survival`. Build options with `buildJoinOptions()`, which adds the protocol
+version.
+
+| Option            | Type    | Notes                                      |
+| ----------------- | ------- | ------------------------------------------ |
+| `protocolVersion` | number  | Must equal the server's `PROTOCOL_VERSION` |
+| `startNight`      | 1 to 7  | Must be unlocked by the player             |
+| `isPrivate`       | boolean | Private rooms are joined by code only      |
+
+| SDK call                            | Use                                               |
+| ----------------------------------- | ------------------------------------------------- |
+| `joinOrCreate('survival', options)` | Quick play with others starting on the same night |
+| `create('survival', options)`       | New room                                          |
+| `joinById(code, options)`           | Join with a code, in capitals                     |
+| `reconnect(token)`                  | Return within 30 seconds of dropping              |
+
+The room ID is the room code: six characters without the easily confused 0, 1, I and O. `reconnect`
+takes `room.reconnectionToken`, which changes with every connection. The SDK sets the new one just
+after `onReconnect`, not before.
+
+A reconnection token only names a place. Whoever comes back must send `authenticate` with an ID token
+of the same account within 10 seconds. Until then the player stays marked as disconnected and every
+other message is ignored. No token, or another account's, ends the visit with code 4401.
+
+| Error code | Meaning                                         |
+| ---------- | ----------------------------------------------- |
+| 4401       | Missing, invalid, expired or revoked token      |
+| 4403       | No profile yet, or the starting night is locked |
+| 4409       | This account is already in the room             |
+| 4422       | Invalid options                                 |
+| 4426       | The client is out of date                       |
+| 4503       | Firebase could not be reached                   |
+
+These codes are in the response body; the HTTP status is 500. Colyseus itself uses 520 to 529, mostly for rooms
+that are full or gone. The client treats 500 to 504 without such a body as a host whose server is not ready.
+
+## Client to server
+
+| Message            | Payload                                                     | Notes                                  |
+| ------------------ | ----------------------------------------------------------- | -------------------------------------- |
+| `input`            | `{ seq, moveX, moveZ, yaw, pitch, sprint, jump, interact }` | One per 50 ms tick, `seq` increasing   |
+| `attack`           | `{ yaw, pitch }`                                            | Uses the selected weapon               |
+| `reload`           | none                                                        |                                        |
+| `selectWeapon`     | `{ weapon }`                                                | `bolo`, `pistol` or `shotgun`          |
+| `useItem`          | `{ item }`                                                  | `food`, `water`, `medkit` or `battery` |
+| `dropItem`         | `{ item }`                                                  | Leaves one bundle on the ground        |
+| `transferItem`     | `{ item, direction }`                                       | `store` or `take`, next to the stash   |
+| `toggleFlashlight` | none                                                        |                                        |
+| `setReady`         | `{ ready }`                                                 | In the lobby                           |
+| `startMatch`       | none                                                        | Host only, once the others are ready   |
+| `authenticate`     | `{ idToken }`                                               | First message after a reconnection     |
+
+`moveX` and `moveZ` are -1 to 1, relative to where the player faces. Angles are radians: yaw 0 faces
+north (+z) and turns towards east (+x); positive pitch looks down.
+
+A payload that fails validation disconnects the client, as do more than 60 messages a second.
+Actions that are valid but not possible now, such as reloading a full magazine, are ignored.
+
+## Server to client
+
+| Message           | Payload                               | Sent to     |
+| ----------------- | ------------------------------------- | ----------- |
+| `attackPerformed` | `{ sessionId, weapon, hit }`          | Everyone    |
+| `zombieDied`      | `{ zombieId, kind, killerSessionId }` | Everyone    |
+| `playerHurt`      | `{ damage }`                          | That player |
+| `itemPickedUp`    | `{ kind, quantity }`                  | That player |
+| `matchEnded`      | Match result without UIDs             | Everyone    |
+
+## Room state
+
+Defined in `shared/src/schemas/state.ts` and sent as changes 20 times a second: `phase`, `night`,
+`phaseRemaining`, `phaseLength`, `hostSessionId`, `outcome`, generator and objective values, the shared
+`stash`, and the maps `players`, `zombies`, `items` and `barricades`. Everyone in the room receives all of it, so it must never contain private data.
+
+A zombie's position is sent on every tick when a player is within 12 m, on every second tick within
+30 m and on every fourth beyond that. A change of `mode` is sent at once.

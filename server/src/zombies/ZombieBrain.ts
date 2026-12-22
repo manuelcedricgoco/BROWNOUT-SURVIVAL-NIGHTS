@@ -1,0 +1,254 @@
+import {
+  distanceSquared,
+  hasLineOfSight,
+  ITEM_SPAWNS,
+  PLAYER_RADIUS,
+  ZOMBIES,
+  type BarricadeId,
+  type Point,
+  type ZombieMode,
+} from '@brownout/shared';
+import type { BarricadeSystem } from '../objectives/BarricadeSystem.js';
+import type { PlayerSession } from '../players/PlayerSession.js';
+import type { World, ZombieEntity } from '../rooms/World.js';
+import type { SurvivalSystem } from '../survival/SurvivalSystem.js';
+import { findVisiblePlayer } from './senses.js';
+import type { ZombieMover } from './ZombieMover.js';
+
+/** Zombies look around four times a second. Spawn times spread this over different ticks. */
+const THINK_MS = 250;
+const HEAR_MS = 1000;
+/** For this long after losing sight, a hunter still knows where its target is. */
+const MEMORY_MS = 1500;
+const GIVE_UP_CHASE_MS = 12_000;
+const SEARCH_MS = 9000;
+const SEARCH_RADIUS = 6;
+/** Gives up on places it cannot reach. */
+const WALK_TIMEOUT_MS = 45_000;
+const PATROL_RADIUS = 22;
+const ARRIVED = 1.2;
+
+/** Fraction of full speed in each state that walks. */
+const PACE = { patrol: 0.4, investigate: 0.75, chase: 1, search: 0.55, return: 0.5 } as const;
+
+/**
+ * The state machine behind every zombie:
+ *
+ *   idle <-> patrol
+ *   hears something:        investigate -> search -> return -> idle
+ *   sees someone:           detect -> chase <-> attack
+ *   loses them:             chase -> search -> return -> idle
+ *   a barricade in the way: attack it, then carry on
+ */
+export class ZombieBrain {
+  /** Barricade each attacking zombie is hitting, and what it was doing before. */
+  private readonly breaking = new Map<string, { id: BarricadeId; resume: ZombieMode }>();
+
+  constructor(
+    private readonly world: World,
+    private readonly mover: ZombieMover,
+    private readonly barricades: BarricadeSystem,
+    private readonly survival: SurvivalSystem,
+  ) {}
+
+  update(zombie: ZombieEntity, players: readonly PlayerSession[], dt: number): void {
+    const { now } = this.world;
+    if (now >= zombie.nextThinkAt) {
+      zombie.nextThinkAt = now + THINK_MS;
+      this.look(zombie, players);
+    }
+    switch (zombie.state.mode) {
+      case 'idle':
+        if (now >= zombie.modeUntil) this.startPatrol(zombie);
+        break;
+      case 'patrol':
+      case 'return':
+        this.walk(zombie, PACE[zombie.state.mode], dt);
+        if (this.hasArrived(zombie) || now >= zombie.modeUntil) this.startIdle(zombie);
+        break;
+      case 'investigate':
+        this.walk(zombie, PACE.investigate, dt);
+        if (this.hasArrived(zombie) || now >= zombie.modeUntil) this.startSearch(zombie);
+        break;
+      case 'detect':
+        this.mover.face(zombie, zombie.goal);
+        if (now >= zombie.modeUntil) this.finishDetecting(zombie);
+        break;
+      case 'chase':
+        this.chase(zombie, dt);
+        break;
+      case 'attack':
+        this.attack(zombie);
+        break;
+      case 'search':
+        this.search(zombie, dt);
+        break;
+      case 'dead':
+        break;
+    }
+  }
+
+  /** Reacts to a noise, unless it is busy hunting. */
+  hear(zombie: ZombieEntity, at: Point): void {
+    const { mode } = zombie.state;
+    if (mode === 'detect' || mode === 'chase' || mode === 'attack') return;
+    if (this.world.now < zombie.nextHearAt) return;
+    zombie.nextHearAt = this.world.now + HEAR_MS;
+    this.investigate(zombie, at);
+  }
+
+  investigate(zombie: ZombieEntity, at: Point): void {
+    zombie.goal = { x: at.x, z: at.z };
+    this.enter(zombie, 'investigate', WALK_TIMEOUT_MS);
+  }
+
+  /** Being hurt always gives the attacker away. */
+  provoke(zombie: ZombieEntity, attacker: PlayerSession): void {
+    const { mode } = zombie.state;
+    if (mode === 'chase' || mode === 'attack') return;
+    this.startChase(zombie, attacker);
+  }
+
+  forget(id: string): void {
+    this.breaking.delete(id);
+  }
+
+  private look(zombie: ZombieEntity, players: readonly PlayerSession[]): void {
+    const { mode } = zombie.state;
+    if (mode === 'attack') return;
+    const seen = findVisiblePlayer(this.world, zombie, players);
+    if (!seen) return;
+    zombie.target = seen.sessionId;
+    zombie.lastSeenAt = this.world.now;
+    zombie.goal = { x: seen.state.x, z: seen.state.z };
+    if (mode === 'chase' || mode === 'detect') return;
+    // Someone it was just looking for does not surprise it.
+    if (mode === 'search') this.enter(zombie, 'chase', GIVE_UP_CHASE_MS);
+    else this.enter(zombie, 'detect', ZOMBIES[zombie.state.kind].reactionMs);
+  }
+
+  private finishDetecting(zombie: ZombieEntity): void {
+    if (this.world.now - zombie.lastSeenAt <= THINK_MS * 2) {
+      this.enter(zombie, 'chase', GIVE_UP_CHASE_MS);
+    } else {
+      this.investigate(zombie, zombie.goal);
+    }
+  }
+
+  private chase(zombie: ZombieEntity, dt: number): void {
+    const { now } = this.world;
+    const target = this.targetOf(zombie);
+    if (!target) {
+      this.startSearch(zombie);
+      return;
+    }
+    const sinceSeen = now - zombie.lastSeenAt;
+    if (sinceSeen <= MEMORY_MS) zombie.goal = { x: target.state.x, z: target.state.z };
+
+    if (this.canReach(zombie, target)) {
+      this.mover.face(zombie, target.state);
+      if (now >= zombie.nextAttackAt) this.startAttack(zombie);
+      return;
+    }
+    this.walk(zombie, PACE.chase, dt);
+    if (sinceSeen > GIVE_UP_CHASE_MS || (sinceSeen > MEMORY_MS && this.hasArrived(zombie))) {
+      this.startSearch(zombie);
+    }
+  }
+
+  private attack(zombie: ZombieEntity): void {
+    const { now } = this.world;
+    const breaking = this.breaking.get(zombie.id);
+    const target = this.targetOf(zombie);
+    if (!breaking && target) this.mover.face(zombie, target.state);
+    if (now < zombie.strikeAt) return;
+
+    const { damage, barricadeDamage, attackCooldownMs } = ZOMBIES[zombie.state.kind];
+    zombie.nextAttackAt = now + attackCooldownMs;
+    if (breaking) {
+      this.breaking.delete(zombie.id);
+      this.barricades.damage(breaking.id, barricadeDamage);
+      this.enter(zombie, breaking.resume, WALK_TIMEOUT_MS);
+      return;
+    }
+    // The wind-up gives the player time to step back.
+    if (target && this.canReach(zombie, target)) this.survival.damage(target, damage);
+    this.enter(zombie, 'chase', GIVE_UP_CHASE_MS);
+  }
+
+  private search(zombie: ZombieEntity, dt: number): void {
+    const { now, random } = this.world;
+    if (now >= zombie.modeUntil) {
+      zombie.goal = zombie.home;
+      zombie.target = null;
+      this.enter(zombie, 'return', WALK_TIMEOUT_MS);
+      return;
+    }
+    this.walk(zombie, PACE.search, dt);
+    if (this.hasArrived(zombie)) {
+      const angle = random() * Math.PI * 2;
+      const distance = (0.4 + 0.6 * random()) * SEARCH_RADIUS;
+      const { x, z } = zombie.state;
+      zombie.goal = { x: x + Math.sin(angle) * distance, z: z + Math.cos(angle) * distance };
+    }
+  }
+
+  private walk(zombie: ZombieEntity, pace: number, dt: number): void {
+    const { state } = zombie;
+    const blocking = this.mover.walk(zombie, pace, dt);
+    if (blocking === null || this.world.now < zombie.nextAttackAt) return;
+    this.breaking.set(zombie.id, { id: blocking, resume: state.mode });
+    this.startAttack(zombie);
+  }
+
+  private startIdle(zombie: ZombieEntity): void {
+    this.enter(zombie, 'idle', 2000 + this.world.random() * 5000);
+  }
+
+  private startPatrol(zombie: ZombieEntity): void {
+    const nearby = ITEM_SPAWNS.filter(
+      (point) => distanceSquared(point, zombie.home) < PATROL_RADIUS ** 2,
+    );
+    zombie.goal = nearby.length > 0 ? this.world.pick(nearby) : zombie.home;
+    this.enter(zombie, 'patrol', WALK_TIMEOUT_MS);
+  }
+
+  private startSearch(zombie: ZombieEntity): void {
+    this.enter(zombie, 'search', SEARCH_MS);
+  }
+
+  private startChase(zombie: ZombieEntity, target: PlayerSession): void {
+    zombie.target = target.sessionId;
+    zombie.lastSeenAt = this.world.now;
+    zombie.goal = { x: target.state.x, z: target.state.z };
+    this.enter(zombie, 'chase', GIVE_UP_CHASE_MS);
+  }
+
+  private startAttack(zombie: ZombieEntity): void {
+    zombie.strikeAt = this.world.now + ZOMBIES[zombie.state.kind].windupMs;
+    this.enter(zombie, 'attack', 0);
+  }
+
+  private enter(zombie: ZombieEntity, mode: ZombieMode, durationMs: number): void {
+    zombie.state.mode = mode;
+    zombie.modeUntil = this.world.now + durationMs;
+  }
+
+  /** The hunted player, while they can still be attacked. */
+  private targetOf(zombie: ZombieEntity): PlayerSession | null {
+    const session = zombie.target === null ? undefined : this.world.sessions.get(zombie.target);
+    return session?.state.connected && session.state.status === 'alive' ? session : null;
+  }
+
+  private canReach({ state }: ZombieEntity, target: PlayerSession): boolean {
+    const reach = ZOMBIES[state.kind].attackRange + PLAYER_RADIUS;
+    return (
+      distanceSquared(state, target.state) <= reach * reach &&
+      hasLineOfSight(state, target.state, 1, this.barricades.colliders)
+    );
+  }
+
+  private hasArrived(zombie: ZombieEntity): boolean {
+    return distanceSquared(zombie.state, zombie.goal) < ARRIVED ** 2;
+  }
+}

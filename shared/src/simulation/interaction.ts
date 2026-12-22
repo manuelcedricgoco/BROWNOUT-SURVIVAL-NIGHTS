@@ -1,0 +1,118 @@
+import { roomFor, type ItemCounts, type ItemKind } from '../constants/items.js';
+import { INTERACT_RANGE } from '../constants/player.js';
+import { BARRICADE_MAX_HEALTH } from '../constants/safehouse.js';
+import {
+  BARRICADE_IDS,
+  BARRICADES,
+  GENERATOR,
+  STASH,
+  type BarricadeId,
+  type Point,
+} from '../constants/world.js';
+import type { PlayerStatus } from '../types/game.js';
+import { distanceSquared, distanceToStructure } from './collision.js';
+
+/** What the interact button does for a player right now. */
+export type Interaction =
+  | { type: 'revive'; id: string }
+  | { type: 'repair' }
+  | { type: 'refuel' }
+  | { type: 'pickUp'; id: string }
+  | { type: 'barricade'; id: BarricadeId }
+  | { type: 'stash' }
+  /** Something is in reach, but the player lacks what it needs. Only used for prompts. */
+  | { type: 'unavailable'; reason: 'needsScrap' | 'needsFuel' | 'needsWood' | 'noRoom' };
+
+interface InteractingPlayer extends Point {
+  readonly inventory: Readonly<ItemCounts>;
+}
+
+/** The parts of the room state this needs, so both the server and the client can pass theirs. */
+interface InteractionState {
+  readonly scrapDelivered: number;
+  readonly scrapRequired: number;
+  readonly generatorFuel: number;
+  readonly players: ReadableMap<Point & { readonly status: PlayerStatus }>;
+  readonly items: ReadableMap<Point & { readonly kind: ItemKind }>;
+  readonly barricades: ReadableMap<number>;
+}
+
+interface ReadableMap<T> {
+  forEach(callback: (value: T, key: string) => void): void;
+  get(key: string): T | undefined;
+}
+
+/**
+ * Finds the most important thing in reach. The server acts on the result and the client shows it as
+ * a prompt, so the two always agree.
+ */
+export function findInteraction(
+  state: InteractionState,
+  player: InteractingPlayer,
+  sessionId: string,
+): Interaction | null {
+  const range = INTERACT_RANGE ** 2;
+  let unavailable: Interaction | null = null;
+
+  const downed = nearest(state.players, player, range, (other, id) => {
+    return id !== sessionId && other.status === 'downed';
+  });
+  if (downed !== null) return { type: 'revive', id: downed };
+
+  if (distanceToStructure(player, GENERATOR) <= INTERACT_RANGE) {
+    const broken = state.scrapDelivered < state.scrapRequired;
+    if (broken && player.inventory.scrap > 0) return { type: 'repair' };
+    if (player.inventory.fuel > 0) return { type: 'refuel' };
+    unavailable = { type: 'unavailable', reason: broken ? 'needsScrap' : 'needsFuel' };
+  }
+
+  const item = nearest(state.items, player, range, ({ kind }) => {
+    return roomFor(player.inventory, kind) > 0;
+  });
+  if (item !== null) return { type: 'pickUp', id: item };
+
+  if (distanceToStructure(player, STASH) <= INTERACT_RANGE) return { type: 'stash' };
+
+  for (const id of BARRICADE_IDS) {
+    if (distanceToStructure(player, BARRICADES[id]) > INTERACT_RANGE) continue;
+    if ((state.barricades.get(id) ?? 0) >= BARRICADE_MAX_HEALTH) continue;
+    if (player.inventory.wood > 0) return { type: 'barricade', id };
+    unavailable ??= { type: 'unavailable', reason: 'needsWood' };
+  }
+
+  if (nearest(state.items, player, range, () => true) !== null) {
+    unavailable ??= { type: 'unavailable', reason: 'noRoom' };
+  }
+  return unavailable;
+}
+
+/** Whether the generator is powering the plaza and safehouse. The grid only fails at night. */
+export function isGeneratorRunning(state: {
+  readonly phase: string;
+  readonly generatorFuel: number;
+  readonly scrapDelivered: number;
+  readonly scrapRequired: number;
+}): boolean {
+  return (
+    state.phase === 'night' &&
+    state.generatorFuel > 0 &&
+    state.scrapDelivered >= state.scrapRequired
+  );
+}
+
+function nearest<T extends Point>(
+  entries: ReadableMap<T>,
+  from: Point,
+  range: number,
+  accept: (value: T, key: string) => boolean,
+): string | null {
+  let best: string | null = null;
+  let bestDistance = range;
+  entries.forEach((value, key) => {
+    const distance = distanceSquared(from, value);
+    if (distance > bestDistance || !accept(value, key)) return;
+    bestDistance = distance;
+    best = key;
+  });
+  return best;
+}

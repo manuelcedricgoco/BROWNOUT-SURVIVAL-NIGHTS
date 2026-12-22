@@ -1,0 +1,504 @@
+import {
+  ClientMessage,
+  findInteraction,
+  ITEMS,
+  PLAYER_EYE_HEIGHT,
+  ServerMessage,
+  WEAPONS,
+  type PlayerState,
+  type ServerMessagePayloads,
+  type SurvivalState,
+} from '@brownout/shared';
+import { MatchAudio } from '../audio/MatchAudio';
+import { SoundBoard } from '../audio/SoundBoard';
+import { Controls, isTouchDevice, type ControlAction } from '../controls/Controls';
+import { DesktopControls } from '../controls/DesktopControls';
+import { TouchControls } from '../controls/TouchControls';
+import { ammoOf, nextWeapon, ownsWeapon } from '../inventory/weapons';
+import { ConnectionMonitor } from '../multiplayer/ConnectionMonitor';
+import type { SurvivalRoomConnection } from '../multiplayer/NetworkClient';
+import { LocalPlayer } from '../player/LocalPlayer';
+import { Spectator } from '../player/Spectator';
+import { TownScene, type CameraView } from '../scenes/TownScene';
+import { el } from '../ui/dom';
+import { enterFullscreen, leaveFullscreen } from '../ui/fullscreen';
+import { Hud } from '../ui/Hud';
+import { InventoryPanel } from '../ui/InventoryPanel';
+import { LobbyPanel } from '../ui/LobbyPanel';
+import { PauseMenu } from '../ui/PauseMenu';
+import type { MatchSummary } from '../ui/ResultsScreen';
+import { loadSettings, saveSettings, type Settings } from './settings';
+
+export interface MatchEnding {
+  readonly summary?: MatchSummary;
+  readonly notice?: string;
+}
+
+const DOWNED_EYE_HEIGHT = 0.5;
+const CONNECTION_CHECK_MS = 500;
+/** Pause before trying again when no ID token can be had. */
+const TOKEN_RETRY_MS = 1500;
+/** Browsers may report the Esc that released the mouse as a key press as well. */
+const ESCAPE_REPEAT_MS = 300;
+
+/** Marks the extra step in the browser's history that catches the back button. */
+const MATCH_ENTRY = { match: true };
+
+export interface SessionCallbacks {
+  /** A current Firebase ID token, to prove who is reconnecting. */
+  getIdToken: () => Promise<string>;
+  /** The room can be rejoined with a new token, which changes with every reconnection. */
+  seatChanged: () => void;
+  /** Something to tell the player about the connection, or null when all is well. */
+  warn: (warning: string | null) => void;
+  logout: () => void;
+  ended: (ending: MatchEnding) => void;
+}
+
+/** One visit to a room: connects the network, controls, 3D scene, sound and HUD. */
+export class GameSession {
+  private readonly controls: Controls;
+  private readonly canvas: HTMLCanvasElement;
+  private readonly connection: ConnectionMonitor;
+  private device: DesktopControls | TouchControls;
+  private readonly scene: TownScene;
+  private readonly sounds = new SoundBoard();
+  private readonly audio = new MatchAudio(this.sounds);
+  private readonly spectator = new Spectator();
+  private readonly hud: Hud;
+  private readonly lobby: LobbyPanel;
+  private readonly inventory: InventoryPanel;
+  private readonly menu: PauseMenu;
+  private readonly listeners = new AbortController();
+  private player: LocalPlayer | null = null;
+  /** Whether the socket is open. The server decides when the player is back in the match. */
+  private connected = true;
+  private leaving = false;
+  private disposed = false;
+  private connectionTimer = 0;
+  private menuOpenedAt = 0;
+  private showPerformance = false;
+  private attackCooldown = 0;
+  private eyeHeight = PLAYER_EYE_HEIGHT;
+
+  constructor(
+    private readonly container: HTMLElement,
+    private readonly room: SurvivalRoomConnection,
+    private readonly callbacks: SessionCallbacks,
+  ) {
+    const touch = isTouchDevice();
+    this.canvas = el('canvas', { attributes: { 'aria-label': 'Game view', tabindex: '0' } });
+    container.append(this.canvas);
+    this.scene = new TownScene(this.canvas, room.sessionId, touch);
+    this.controls = new Controls((action) => this.handleAction(action));
+    this.device = this.createDevice(touch);
+    this.hud = new Hud(container, room.sessionId, touch);
+
+    const leave = (): void => this.leave();
+    this.lobby = new LobbyPanel(room.sessionId, room.roomId, {
+      setReady: (ready) => {
+        room.send(ClientMessage.SetReady, { ready });
+        if (ready) this.prepareScreen();
+      },
+      startMatch: () => {
+        room.send(ClientMessage.StartMatch);
+        this.prepareScreen();
+      },
+      leave,
+    });
+    this.inventory = new InventoryPanel({
+      useItem: (item) => room.send(ClientMessage.UseItem, { item }),
+      dropItem: (item) => room.send(ClientMessage.DropItem, { item }),
+      transferItem: (item, direction) => room.send(ClientMessage.TransferItem, { item, direction }),
+      close: () => this.closeInventory(),
+    });
+    const settings = loadSettings();
+    this.menu = new PauseMenu({
+      settings,
+      changeSettings: (changed) => {
+        this.applySettings(changed);
+        saveSettings(changed);
+      },
+      resume: () => this.resume(),
+      leave,
+      logout: callbacks.logout,
+    });
+    this.connection = new ConnectionMonitor({
+      ping: (answered) => room.ping(answered),
+      close: () => room.connection.close(),
+    });
+    container.append(this.lobby.root, this.inventory.root, this.menu.root);
+    this.applySettings(settings);
+    this.describeDevice(touch);
+
+    const unlock = (): void => this.sounds.unlock();
+    const { signal } = this.listeners;
+    for (const event of ['pointerdown', 'keydown'] as const) {
+      document.addEventListener(event, unlock, { signal });
+    }
+    // Whoever has both a touchscreen and a mouse gets the controls for the one they are using.
+    document.addEventListener('pointerdown', (event) => this.followPointer(event), {
+      signal,
+      capture: true,
+    });
+    document.addEventListener('keydown', (event) => this.onEscape(event), {
+      signal,
+      capture: true,
+    });
+    // The back button on Android opens the menu instead of leaving the match by accident.
+    if (!isMatchEntry(history.state)) history.pushState(MATCH_ENTRY, '');
+    window.addEventListener('popstate', () => this.onBack(), { signal });
+  }
+
+  start(): void {
+    const { room } = this;
+    room.onStateChange((state) => {
+      this.connection.heard();
+      const server = state.players.get(room.sessionId);
+      if (!server) return;
+      if (!this.player) {
+        this.controls.face(server.yaw, server.pitch);
+        this.player = new LocalPlayer(server, this.controls, (input) => {
+          if (this.connected) room.send(ClientMessage.Input, input);
+        });
+      }
+      this.player.reconcile(server);
+    });
+    room.onDrop(() => {
+      this.connected = false;
+      this.connection.dropped();
+    });
+    room.onReconnect(() => {
+      this.connected = true;
+      this.connection.restored();
+      // The SDK stores the new reconnection token right after this event, not before it.
+      queueMicrotask(() => {
+        if (this.disposed) return;
+        this.callbacks.seatChanged();
+        void this.authenticate();
+      });
+    });
+    room.onLeave(() => {
+      const notice = `You were disconnected. If the match is still on, join with code ${room.roomId} to continue.`;
+      this.finish(this.leaving ? {} : { notice });
+    });
+
+    this.on(ServerMessage.AttackPerformed, ({ sessionId, weapon, hit }) => {
+      if (sessionId === room.sessionId) {
+        if (hit) {
+          this.hud.markHit(false);
+          this.scene.showHit();
+          this.sounds.play('hit');
+        }
+        return;
+      }
+      this.scene.teammates.playAttack(sessionId);
+      const shooter = room.state.players.get(sessionId);
+      if (shooter) this.sounds.play(weapon, shooter);
+    });
+    this.on(ServerMessage.ZombieDied, ({ zombieId, killerSessionId }) => {
+      this.scene.showDeath(zombieId);
+      if (killerSessionId === room.sessionId) this.hud.markHit(true);
+    });
+    this.on(ServerMessage.PlayerHurt, () => {
+      this.hud.flashHurt();
+      this.sounds.play('hurt');
+    });
+    this.on(ServerMessage.ItemPickedUp, ({ kind, quantity }) => {
+      this.hud.showToast(ITEMS[kind].name + (quantity > 1 ? ` x${quantity}` : ''));
+      this.sounds.play('pickup');
+    });
+    this.on(ServerMessage.MatchEnded, (summary) => {
+      this.leaving = true;
+      void room.leave();
+      this.finish({ summary });
+    });
+
+    // A timer and not the render loop, which stops while the page is hidden.
+    this.connectionTimer = window.setInterval(() => this.checkConnection(), CONNECTION_CHECK_MS);
+    this.scene.run((deltaSeconds) => this.frame(deltaSeconds));
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    window.clearInterval(this.connectionTimer);
+    this.callbacks.warn(null);
+    this.listeners.abort();
+    if (isMatchEntry(history.state)) history.back();
+    void leaveFullscreen();
+    this.room.removeAllListeners();
+    this.device.dispose();
+    this.hud.dispose();
+    this.sounds.dispose();
+    this.scene.dispose();
+  }
+
+  private frame(deltaSeconds: number): void {
+    const { state, sessionId } = this.room;
+    const server = state.players?.get(sessionId);
+    if (!server || !this.player) return;
+
+    const alive = server.status === 'alive';
+    const online = this.connected && server.connected;
+    const attack = this.controls.takeAttack();
+    if (online) this.player.update(deltaSeconds, alive);
+    this.attackCooldown = Math.max(0, this.attackCooldown - deltaSeconds);
+    if (attack.active && alive && online) this.attack(server);
+    if (!alive && this.inventory.isOpen) this.closeInventory();
+
+    this.scene.weapon.update({
+      weapon: server.weapon,
+      visible: alive,
+      lowered: server.reloading || server.workProgress > 0,
+      moving: Math.hypot(this.controls.moveX, this.controls.moveZ) > 0.1,
+      deltaSeconds,
+    });
+
+    const watched =
+      server.status === 'dead' ? this.spectator.pickTarget(state, attack.pressed) : null;
+    const view = this.cameraView(alive, watched, deltaSeconds);
+    // Whoever is being watched lights the way for the spectator too.
+    const lit = watched === null ? alive && server.flashlightOn : isLit(state, watched);
+    this.scene.render(state, view, lit, deltaSeconds);
+    this.audio.update(state, view, alive ? server.health : 0, deltaSeconds);
+
+    const inLobby = state.phase === 'lobby';
+    this.lobby.root.hidden = !inLobby;
+    if (inLobby) this.lobby.update(state);
+    this.inventory.update(state, server);
+    this.hud.update({
+      state,
+      player: server,
+      stamina: this.player.stamina,
+      connected: online,
+      ping: this.connection.ping,
+      spectating: watched === null ? null : (state.players.get(watched)?.displayName ?? null),
+      needsClick:
+        this.device instanceof DesktopControls &&
+        !this.device.captured &&
+        !this.menu.isOpen &&
+        !this.inventory.isOpen,
+      performance: this.showPerformance ? this.scene.performance : null,
+    });
+    // Decides which touch buttons make sense right now; see ui/styles.css.
+    this.container.dataset['mode'] =
+      inLobby || this.menu.isOpen || this.inventory.isOpen ? 'panel' : server.status;
+    if (this.device instanceof TouchControls) {
+      this.device.setUsable(findInteraction(state, server, sessionId) !== null);
+    }
+  }
+
+  /** Tells the server who came back. Until it agrees, the player stands still and is ignored. */
+  private async authenticate(): Promise<void> {
+    const { room } = this;
+    const token = room.reconnectionToken;
+    const current = (): boolean => !this.disposed && room.reconnectionToken === token;
+    try {
+      const idToken = await this.callbacks.getIdToken();
+      if (current()) room.send(ClientMessage.Authenticate, { idToken });
+    } catch (error) {
+      console.error('No ID token for reconnecting:', error);
+      // Start over with a new connection, which also asks for a new token.
+      window.setTimeout(() => {
+        if (current()) room.connection.close();
+      }, TOKEN_RETRY_MS);
+    }
+  }
+
+  private checkConnection(): void {
+    const state = this.connection.check(navigator.onLine);
+    const seconds = state.status === 'lost' ? state.secondsLeft : 0;
+    this.callbacks.warn(
+      state.status === 'good'
+        ? null
+        : state.status === 'unstable'
+          ? 'Your connection is unstable.'
+          : `Connection lost. Reconnecting; your place is held for ${seconds} s.`,
+    );
+  }
+
+  private createDevice(touch: boolean): DesktopControls | TouchControls {
+    return touch
+      ? new TouchControls(this.container, this.controls)
+      : new DesktopControls(this.canvas, this.controls);
+  }
+
+  private describeDevice(touch: boolean): void {
+    this.container.classList.toggle('touch-mode', touch);
+    this.hud.setTouch(touch);
+    this.menu.setTouch(touch);
+  }
+
+  private followPointer(event: PointerEvent): void {
+    const touch = event.pointerType !== 'mouse';
+    if (touch === this.device instanceof TouchControls) return;
+    this.device.dispose();
+    this.device = this.createDevice(touch);
+    this.describeDevice(touch);
+    // The click landed on the touch controls that were just removed, so the canvas never gets it.
+    if (event.target instanceof Element && event.target.closest('.touch')) {
+      event.stopPropagation();
+      this.capture();
+    }
+  }
+
+  private onEscape(event: KeyboardEvent): void {
+    if (event.code !== 'Escape' || event.repeat || this.inventory.isOpen) return;
+    if (this.menu.isOpen) {
+      if (performance.now() - this.menuOpenedAt > ESCAPE_REPEAT_MS) this.resume();
+    } else if (!(this.device instanceof DesktopControls && this.device.captured)) {
+      this.handleAction({ type: 'menu' });
+    }
+  }
+
+  private onBack(): void {
+    history.pushState(MATCH_ENTRY, '');
+    if (this.inventory.isOpen) this.closeInventory();
+    else if (this.menu.isOpen) this.resume();
+    else this.handleAction({ type: 'menu' });
+  }
+
+  /** Taking the mouse or the full screen needs a click or tap, so this runs inside one. */
+  private prepareScreen(): void {
+    if (this.device instanceof TouchControls) void enterFullscreen(true);
+    else this.capture();
+  }
+
+  private cameraView(alive: boolean, watched: string | null, deltaSeconds: number): CameraView {
+    const { yaw, pitch } = this.controls;
+    const teammate = watched === null ? null : this.scene.teammates.positionOf(watched);
+    if (teammate) return this.spectator.view(teammate, yaw, pitch);
+
+    const eyeTarget = alive ? PLAYER_EYE_HEIGHT : DOWNED_EYE_HEIGHT;
+    this.eyeHeight += (eyeTarget - this.eyeHeight) * Math.min(1, deltaSeconds * 6);
+    const position = this.player?.renderPosition ?? { x: 0, y: 0, z: 0 };
+    return { x: position.x, y: position.y + this.eyeHeight, z: position.z, yaw, pitch };
+  }
+
+  /** Plays the attack at once and asks the server to resolve it. */
+  private attack(server: PlayerState): void {
+    const { phase } = this.room.state;
+    if (this.attackCooldown > 0 || server.reloading) return;
+    if (phase === 'lobby' || phase === 'ended') return;
+
+    const ammo = ammoOf(server);
+    if (ammo && ammo.magazine === 0) {
+      if (ammo.reserve > 0) this.room.send(ClientMessage.Reload);
+      else this.hud.showToast('Out of ammunition');
+      this.sounds.play('dryFire');
+      this.attackCooldown = 0.5;
+      return;
+    }
+    this.attackCooldown = WEAPONS[server.weapon].cooldownMs / 1000;
+    this.scene.weapon.attack();
+    this.sounds.play(server.weapon);
+    this.room.send(ClientMessage.Attack, { yaw: this.controls.yaw, pitch: this.controls.pitch });
+  }
+
+  private handleAction(action: ControlAction): void {
+    if (this.disposed) return;
+    const { state, sessionId } = this.room;
+    if (action.type === 'menu') {
+      if (state.phase === 'lobby' || this.menu.isOpen) return;
+      this.menuOpenedAt = performance.now();
+      this.menu.setOpen(true);
+      this.releaseControls();
+      return;
+    }
+    const server = state.players?.get(sessionId);
+    if (!server?.connected || !this.connected) return;
+    switch (action.type) {
+      case 'reload':
+        this.room.send(ClientMessage.Reload);
+        break;
+      case 'flashlight':
+        this.room.send(ClientMessage.ToggleFlashlight);
+        break;
+      case 'useItem':
+        this.room.send(ClientMessage.UseItem, { item: action.item });
+        break;
+      case 'selectWeapon':
+        if (ownsWeapon(server, action.weapon)) {
+          this.room.send(ClientMessage.SelectWeapon, { weapon: action.weapon });
+        }
+        break;
+      case 'nextWeapon':
+        this.room.send(ClientMessage.SelectWeapon, { weapon: nextWeapon(server) });
+        break;
+      case 'inventory':
+        if (this.inventory.isOpen) this.closeInventory();
+        else this.openInventory(server);
+        break;
+      case 'interact':
+        if (findInteraction(state, server, sessionId)?.type === 'stash') {
+          this.openInventory(server);
+        }
+        break;
+    }
+  }
+
+  private openInventory(server: PlayerState): void {
+    const { phase } = this.room.state;
+    if (phase === 'lobby' || phase === 'ended' || server.status !== 'alive') return;
+    this.inventory.setOpen(true);
+    this.releaseControls();
+    if (this.device instanceof DesktopControls) this.device.openPanel();
+  }
+
+  private closeInventory(): void {
+    this.inventory.setOpen(false);
+    this.capture();
+  }
+
+  private resume(): void {
+    this.menu.setOpen(false);
+    this.capture();
+  }
+
+  private releaseControls(): void {
+    if (this.device instanceof TouchControls) this.device.release();
+    else this.controls.release();
+  }
+
+  private capture(): void {
+    if (this.device instanceof DesktopControls) this.device.capture();
+  }
+
+  private applySettings(settings: Settings): void {
+    const { sensitivity, volume, quality, buttonScale, showPerformance } = settings;
+    this.container.style.setProperty('--button-scale', String(buttonScale));
+    this.showPerformance = showPerformance;
+    this.scene.setMeasuring(showPerformance);
+    this.controls.sensitivity = sensitivity;
+    this.sounds.setVolume(volume);
+    this.scene.setQuality(quality);
+  }
+
+  private leave(): void {
+    this.leaving = true;
+    void this.room.leave();
+    this.finish({});
+  }
+
+  /** Several events can end a session, often together; only the first one counts. */
+  private finish(ending: MatchEnding): void {
+    if (this.disposed) return;
+    this.callbacks.ended(ending);
+  }
+
+  private on<Type extends keyof ServerMessagePayloads>(
+    type: Type,
+    handler: (payload: ServerMessagePayloads[Type]) => void,
+  ): void {
+    this.room.onMessage(type, handler);
+  }
+}
+
+function isMatchEntry(entry: unknown): boolean {
+  return typeof entry === 'object' && entry !== null && 'match' in entry;
+}
+
+function isLit(state: SurvivalState, sessionId: string): boolean {
+  return state.players.get(sessionId)?.flashlightOn ?? false;
+}

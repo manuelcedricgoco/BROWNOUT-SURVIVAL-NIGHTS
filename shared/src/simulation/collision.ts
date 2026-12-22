@@ -1,0 +1,191 @@
+import { STRUCTURES, WORLD_HALF_SIZE, type Point, type Structure } from '../constants/world.js';
+
+export interface Vec3 {
+  x: number;
+  y: number;
+  z: number;
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+/** Lets feet resting on a surface count as above it despite rounding. */
+const STEP_TOLERANCE = 0.01;
+
+/**
+ * Moves a circle out of every structure it overlaps and keeps it inside the world. Structures no
+ * higher than `feet` are ignored, because the circle is on top of them.
+ */
+export function resolveCircle(
+  position: Point,
+  radius: number,
+  structures: readonly Structure[] = STRUCTURES,
+  feet = 0,
+): { x: number; z: number } {
+  let { x, z } = position;
+
+  // Two passes settle the corner case of being pushed from one box into its neighbour.
+  for (let pass = 0; pass < 2; pass += 1) {
+    for (const box of structures) {
+      if (box.height <= feet + STEP_TOLERANCE) continue;
+      const halfWidth = box.width / 2;
+      const halfDepth = box.depth / 2;
+      const nearestX = clamp(x, box.x - halfWidth, box.x + halfWidth);
+      const nearestZ = clamp(z, box.z - halfDepth, box.z + halfDepth);
+      const dx = x - nearestX;
+      const dz = z - nearestZ;
+      const distanceSquared = dx * dx + dz * dz;
+      if (distanceSquared >= radius * radius) continue;
+
+      if (distanceSquared > 1e-9) {
+        const distance = Math.sqrt(distanceSquared);
+        x = nearestX + (dx / distance) * radius;
+        z = nearestZ + (dz / distance) * radius;
+      } else {
+        // The centre is inside the box: leave through the closest face.
+        const overlapX = halfWidth - Math.abs(x - box.x);
+        const overlapZ = halfDepth - Math.abs(z - box.z);
+        if (overlapX < overlapZ) x = box.x + (x < box.x ? -1 : 1) * (halfWidth + radius);
+        else z = box.z + (z < box.z ? -1 : 1) * (halfDepth + radius);
+      }
+    }
+  }
+
+  const limit = WORLD_HALF_SIZE - radius;
+  return { x: clamp(x, -limit, limit), z: clamp(z, -limit, limit) };
+}
+
+/** Height of the highest surface under a circle that its feet are at or above. */
+export function groundHeight(
+  position: Point,
+  radius: number,
+  feet: number,
+  structures: readonly Structure[] = STRUCTURES,
+): number {
+  // By far the most common case: standing on the ground, where nothing can be underneath.
+  if (feet <= 0) return 0;
+  let ground = 0;
+  for (const box of structures) {
+    if (box.height > feet + STEP_TOLERANCE || box.height <= ground) continue;
+    if (distanceToStructure(position, box) < radius) ground = box.height;
+  }
+  return ground;
+}
+
+/** Unit view direction. Yaw 0 faces +z, positive yaw turns towards +x, positive pitch looks down. */
+export function directionFromAngles(yaw: number, pitch: number): Vec3 {
+  const horizontal = Math.cos(pitch);
+  return {
+    x: Math.sin(yaw) * horizontal,
+    y: -Math.sin(pitch),
+    z: Math.cos(yaw) * horizontal,
+  };
+}
+
+/** Distance along the ray to the first structure, or `maxDistance` when nothing is in the way. */
+export function raycastStructures(
+  origin: Vec3,
+  direction: Vec3,
+  maxDistance: number,
+  structures: readonly Structure[] = STRUCTURES,
+): number {
+  let nearest = maxDistance;
+  for (const box of structures) {
+    const distance = rayBox(origin, direction, box);
+    if (distance !== null && distance < nearest) nearest = distance;
+  }
+  return nearest;
+}
+
+function rayBox(origin: Vec3, direction: Vec3, box: Structure): number | null {
+  let enter = 0;
+  let exit = Infinity;
+  // Zombies cast many of these every tick, so this avoids creating objects.
+  for (let axis = 0; axis < 3; axis += 1) {
+    const start = axis === 0 ? origin.x : axis === 1 ? origin.y : origin.z;
+    const slope = axis === 0 ? direction.x : axis === 1 ? direction.y : direction.z;
+    const centre = axis === 0 ? box.x : axis === 1 ? box.height / 2 : box.z;
+    const half = (axis === 0 ? box.width : axis === 1 ? box.height : box.depth) / 2;
+    const min = centre - half;
+    const max = centre + half;
+    if (Math.abs(slope) < 1e-9) {
+      if (start < min || start > max) return null;
+      continue;
+    }
+    const a = (min - start) / slope;
+    const b = (max - start) / slope;
+    enter = Math.max(enter, Math.min(a, b));
+    exit = Math.min(exit, Math.max(a, b));
+    if (enter > exit) return null;
+  }
+  return enter;
+}
+
+export interface CylinderHit {
+  distance: number;
+  /** Height of the hit above the ground. */
+  height: number;
+}
+
+/** Intersects a ray with an upright cylinder standing on the ground. */
+export function rayCylinder(
+  origin: Vec3,
+  direction: Vec3,
+  centre: Point,
+  radius: number,
+  height: number,
+): CylinderHit | null {
+  const ox = origin.x - centre.x;
+  const oz = origin.z - centre.z;
+  const a = direction.x * direction.x + direction.z * direction.z;
+  const c = ox * ox + oz * oz - radius * radius;
+
+  const b = ox * direction.x + oz * direction.z;
+
+  // Already touching: a swing or shot at point-blank range connects unless it faces away.
+  if (c <= 0) {
+    if (b > 0) return null;
+    const middle = a < 1e-9 ? origin.y : origin.y - (direction.y * b) / a;
+    return { distance: 0, height: clamp(middle, 0, height) };
+  }
+  if (a < 1e-9) return null;
+
+  const discriminant = b * b - a * c;
+  if (discriminant < 0) return null;
+  const distance = (-b - Math.sqrt(discriminant)) / a;
+  if (distance < 0) return null;
+  const hitHeight = origin.y + direction.y * distance;
+  if (hitHeight < 0 || hitHeight > height) return null;
+  return { distance, height: hitHeight };
+}
+
+/** Whether nothing stands between two points at the given height. */
+export function hasLineOfSight(
+  from: Point,
+  to: Point,
+  height: number,
+  structures: readonly Structure[] = STRUCTURES,
+): boolean {
+  const dx = to.x - from.x;
+  const dz = to.z - from.z;
+  const distance = Math.hypot(dx, dz);
+  if (distance < 1e-6) return true;
+  const direction = { x: dx / distance, y: 0, z: dz / distance };
+  // Not a spread: room state objects keep their fields on the prototype.
+  const origin = { x: from.x, y: height, z: from.z };
+  return raycastStructures(origin, direction, distance, structures) >= distance;
+}
+
+export function distanceSquared(a: Point, b: Point): number {
+  const dx = a.x - b.x;
+  const dz = a.z - b.z;
+  return dx * dx + dz * dz;
+}
+
+/** Distance from a point to the nearest edge of a structure's footprint. */
+export function distanceToStructure(point: Point, box: Structure): number {
+  const dx = Math.max(0, Math.abs(point.x - box.x) - box.width / 2);
+  const dz = Math.max(0, Math.abs(point.z - box.z) - box.depth / 2);
+  return Math.hypot(dx, dz);
+}

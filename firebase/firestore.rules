@@ -1,0 +1,55 @@
+rules_version = '2';
+
+// The game server writes through the Admin SDK, which bypasses these rules. Everything a player
+// could gain from falsifying is therefore read-only here.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    // Mirrors displayNameSchema in shared/src/schemas/messages.ts.
+    function validDisplayName(name) {
+      return name is string
+        && name.size() >= 3
+        && name.size() <= 20
+        && name.matches('^[A-Za-z0-9_][A-Za-z0-9_ ]*[A-Za-z0-9_]$');
+    }
+
+    match /users/{uid} {
+      allow get: if isOwner(uid);
+
+      allow create: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(['displayName', 'createdAt', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['displayName', 'createdAt', 'updatedAt'])
+        && validDisplayName(request.resource.data.displayName)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if isOwner(uid)
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['displayName', 'updatedAt'])
+        && validDisplayName(request.resource.data.displayName)
+        && request.resource.data.updatedAt == request.time;
+    }
+
+    match /playerStats/{uid} {
+      allow get: if isOwner(uid);
+    }
+
+    match /campaignProgress/{uid} {
+      allow get: if isOwner(uid);
+    }
+
+    match /achievements/{uid} {
+      allow get: if isOwner(uid);
+    }
+
+    match /matchHistory/{matchId} {
+      allow get, list: if request.auth != null
+        && request.auth.uid in resource.data.participantUids;
+    }
+
+    // Everything not matched above is denied by default.
+  }
+}

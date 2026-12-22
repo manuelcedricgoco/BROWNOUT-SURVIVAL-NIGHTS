@@ -1,0 +1,180 @@
+import { randomUUID } from 'node:crypto';
+import {
+  TICK_MS,
+  TICK_SECONDS,
+  type MatchOutcome,
+  type MatchPlayerResult,
+  type MatchResult,
+} from '@brownout/shared';
+import { CombatSystem } from '../combat/CombatSystem.js';
+import { InventorySystem } from '../inventory/InventorySystem.js';
+import { BarricadeSystem } from '../objectives/BarricadeSystem.js';
+import { GeneratorSystem } from '../objectives/GeneratorSystem.js';
+import { InteractionSystem } from '../objectives/InteractionSystem.js';
+import { NightDirector } from '../objectives/NightDirector.js';
+import { createSession, type PlayerSession, type PlayerTally } from '../players/PlayerSession.js';
+import { PlayerSystem } from '../players/PlayerSystem.js';
+import { SurvivalSystem } from '../survival/SurvivalSystem.js';
+import { SpawnDirector } from '../zombies/SpawnDirector.js';
+import { ZombieSystem } from '../zombies/ZombieSystem.js';
+import { World } from './World.js';
+
+/**
+ * The whole game with no networking or database, so tests can run it directly and the room stays
+ * a thin adapter.
+ */
+export class Simulation {
+  readonly world: World;
+  readonly players: PlayerSystem;
+  readonly survival: SurvivalSystem;
+  readonly zombies: ZombieSystem;
+  readonly combat: CombatSystem;
+  readonly inventory: InventorySystem;
+  readonly generator: GeneratorSystem;
+  readonly barricades: BarricadeSystem;
+  readonly director: NightDirector;
+  private readonly interactions: InteractionSystem;
+  private readonly spawner: SpawnDirector;
+  private readonly timeScale: number;
+  private readonly matchId = randomUUID();
+
+  constructor(options: { timeScale?: number; random?: () => number } = {}) {
+    this.timeScale = options.timeScale ?? 1;
+    this.world = new World(options.random);
+    this.players = new PlayerSystem(this.world);
+    this.survival = new SurvivalSystem(this.world);
+    this.barricades = new BarricadeSystem(this.world);
+    this.zombies = new ZombieSystem(this.world, this.survival, this.barricades);
+    this.spawner = new SpawnDirector(this.world, this.zombies);
+    this.combat = new CombatSystem(this.world, this.zombies);
+    this.inventory = new InventorySystem(this.world);
+    this.generator = new GeneratorSystem(this.world);
+    this.interactions = new InteractionSystem(this.world, {
+      survival: this.survival,
+      inventory: this.inventory,
+      generator: this.generator,
+      barricades: this.barricades,
+    });
+    this.director = new NightDirector(this.world, {
+      players: this.players,
+      survival: this.survival,
+      zombies: this.zombies,
+      spawner: this.spawner,
+      inventory: this.inventory,
+      generator: this.generator,
+    });
+  }
+
+  addPlayer(player: { sessionId: string; uid: string; displayName: string }): PlayerSession {
+    const { world } = this;
+    const session = createSession(player);
+    world.sessions.set(session.sessionId, session);
+    this.players.spawn(session);
+
+    const previous = world.departed.get(player.uid);
+    if (previous) {
+      world.departed.delete(player.uid);
+      this.players.resume(session, previous);
+    }
+    world.state.players.set(session.sessionId, session.state);
+    if (!world.state.hostSessionId) world.state.hostSessionId = session.sessionId;
+    return session;
+  }
+
+  removePlayer(sessionId: string): void {
+    const { world } = this;
+    const session = world.sessions.get(sessionId);
+    if (!session) return;
+    world.sessions.delete(sessionId);
+    world.state.players.delete(sessionId);
+    if (world.state.phase !== 'lobby') world.departed.set(session.uid, session);
+    this.reassignHost();
+  }
+
+  setConnected(sessionId: string, connected: boolean): void {
+    const session = this.world.sessions.get(sessionId);
+    if (!session) return;
+    session.state.connected = connected;
+    if (!connected) this.players.release(session);
+    this.reassignHost();
+  }
+
+  setReady(sessionId: string, ready: boolean): void {
+    const session = this.world.sessions.get(sessionId);
+    if (session && this.world.state.phase === 'lobby') session.state.ready = ready;
+  }
+
+  /** Only the host can start, once every other connected player is ready. */
+  start(sessionId: string, startNight: number): void {
+    const { state, sessions } = this.world;
+    if (state.phase !== 'lobby' || sessionId !== state.hostSessionId) return;
+    for (const [id, { state: player }] of sessions) {
+      if (id !== sessionId && player.connected && !player.ready) return;
+    }
+    for (const session of sessions.values()) this.players.spawn(session);
+    this.director.start(startNight);
+  }
+
+  /** Advances the game by one fixed tick. */
+  step(): void {
+    const { world } = this;
+    world.now += TICK_MS;
+    this.players.update();
+    if (!world.isPlaying) {
+      world.noises.length = 0;
+      return;
+    }
+
+    this.combat.update();
+    this.interactions.update(TICK_SECONDS);
+    this.zombies.update(TICK_SECONDS);
+    this.survival.update(TICK_SECONDS);
+    this.generator.update(TICK_SECONDS * this.timeScale);
+    this.spawner.update(TICK_SECONDS * this.timeScale);
+    this.director.update(TICK_SECONDS * this.timeScale);
+  }
+
+  drainEvents(): World['events'] {
+    return this.world.events.splice(0);
+  }
+
+  /** Null when nothing worth recording happened, such as leaving before the first nightfall. */
+  buildResult(): MatchResult | null {
+    const { world } = this;
+    const { phase, outcome, night } = world.state;
+    if (phase === 'lobby') return null;
+    if ((phase === 'day' || phase === 'dusk') && world.nightsCompleted === 0) return null;
+
+    const players = [...world.sessions.values(), ...world.departed.values()].map(
+      ({ uid, state, tally }) => toPlayerResult(uid, state.displayName, tally),
+    );
+    const finalOutcome: MatchOutcome = outcome === '' ? 'abandoned' : outcome;
+    return {
+      matchId: this.matchId,
+      outcome: finalOutcome,
+      startNight: world.startNight,
+      finalNight: night,
+      nightsCompleted: world.nightsCompleted,
+      durationSeconds: Math.round(world.elapsedSeconds),
+      zombiesSpawned: world.zombiesSpawned,
+      players,
+    };
+  }
+
+  private reassignHost(): void {
+    const { state, sessions } = this.world;
+    if (sessions.get(state.hostSessionId)?.state.connected) return;
+    const next = [...sessions.values()].find((session) => session.state.connected);
+    state.hostSessionId = next?.sessionId ?? '';
+  }
+}
+
+function toPlayerResult(uid: string, displayName: string, tally: PlayerTally): MatchPlayerResult {
+  return {
+    uid,
+    displayName,
+    ...tally,
+    completedNights: [...tally.completedNights],
+    secondsPlayed: Math.round(tally.secondsPlayed),
+  };
+}

@@ -1,0 +1,11 @@
+{
+  "name": "BROWNOUT: SURVIVAL NIGHTS",
+  "short_name": "BROWNOUT",
+  "description": "When the lights go out, the dead come alive.",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0b0d0c",
+  "theme_color": "#0b0d0c",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

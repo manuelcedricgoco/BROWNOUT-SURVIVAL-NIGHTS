@@ -1,0 +1,112 @@
+import {
+  distanceSquared,
+  hasLineOfSight,
+  isGeneratorRunning,
+  LIT_AREA,
+  LIT_AREA_SPEED_FACTOR,
+  resolveCircle,
+  ZOMBIES,
+  type BarricadeId,
+  type Point,
+} from '@brownout/shared';
+import type { BarricadeSystem } from '../objectives/BarricadeSystem.js';
+import type { World, ZombieEntity } from '../rooms/World.js';
+import { cellIndex, FlowField } from './FlowField.js';
+
+/** Closer than this, zombies walk straight at their goal when nothing is in between. */
+const DIRECT_DISTANCE = 4;
+/** Fields kept per room, about 29 KB each. */
+const MAX_FIELDS = 64;
+
+/** Walks zombies around the town. */
+export class ZombieMover {
+  /** Least recently used first. */
+  private readonly fields = new Map<number, FlowField>();
+  private fieldsVersion = 0;
+
+  constructor(
+    private readonly world: World,
+    private readonly barricades: BarricadeSystem,
+  ) {}
+
+  /** Returns the barricade that has to be broken before the zombie can go on, if any. */
+  walk(zombie: ZombieEntity, pace: number, dt: number): BarricadeId | null {
+    const { state, goal } = zombie;
+    const { radius } = ZOMBIES[state.kind];
+    const direct =
+      distanceSquared(state, goal) < DIRECT_DISTANCE ** 2 &&
+      hasLineOfSight(state, goal, 0.3, this.barricades.colliders);
+    const next = direct ? goal : (this.fieldTo(goal).nextWaypoint(state) ?? goal);
+
+    const blocking = this.barricades.findBlocking(state, next, radius + 0.35);
+    if (blocking !== null) {
+      this.face(zombie, next);
+      return blocking;
+    }
+
+    const dx = next.x - state.x;
+    const dz = next.z - state.z;
+    const distance = Math.hypot(dx, dz);
+    const step = Math.min(distance, zombie.speed * pace * this.lightFactor(state) * dt);
+    const push = this.separation(zombie, radius);
+    const scale = distance > 1e-6 ? step / distance : 0;
+    const position = resolveCircle(
+      { x: state.x + dx * scale + push.x * dt, z: state.z + dz * scale + push.z * dt },
+      radius,
+      this.barricades.colliders,
+    );
+    state.x = position.x;
+    state.z = position.z;
+    this.face(zombie, next);
+    return null;
+  }
+
+  face(zombie: ZombieEntity, point: Point): void {
+    const dx = point.x - zombie.state.x;
+    const dz = point.z - zombie.state.z;
+    if (dx * dx + dz * dz > 1e-4) zombie.state.yaw = Math.atan2(dx, dz);
+  }
+
+  private lightFactor(at: Point): number {
+    if (!isGeneratorRunning(this.world.state)) return 1;
+    return distanceSquared(at, LIT_AREA) < LIT_AREA.radius ** 2 ? LIT_AREA_SPEED_FACTOR : 1;
+  }
+
+  private fieldTo(goal: Point): FlowField {
+    if (this.fieldsVersion !== this.barricades.version) {
+      this.fields.clear();
+      this.fieldsVersion = this.barricades.version;
+    }
+    const key = cellIndex(goal);
+    const field =
+      this.fields.get(key) ?? new FlowField(goal, (id) => this.barricades.isStanding(id));
+    this.fields.delete(key);
+    this.fields.set(key, field);
+    if (this.fields.size > MAX_FIELDS) {
+      for (const oldest of this.fields.keys()) {
+        this.fields.delete(oldest);
+        break;
+      }
+    }
+    return field;
+  }
+
+  /** Keeps a horde from collapsing into a single point. */
+  private separation(zombie: ZombieEntity, radius: number): Point {
+    let x = 0;
+    let z = 0;
+    for (const other of this.world.zombies.values()) {
+      if (other === zombie) continue;
+      const dx = zombie.state.x - other.state.x;
+      const dz = zombie.state.z - other.state.z;
+      const spacing = radius + ZOMBIES[other.state.kind].radius;
+      const squared = dx * dx + dz * dz;
+      if (squared >= spacing * spacing || squared < 1e-8) continue;
+      const distance = Math.sqrt(squared);
+      const strength = ((spacing - distance) / spacing) * 3;
+      x += (dx / distance) * strength;
+      z += (dz / distance) * strength;
+    }
+    return { x, z };
+  }
+}

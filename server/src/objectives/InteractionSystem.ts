@@ -1,0 +1,83 @@
+import { findInteraction, NOISE, WORK_SECONDS, type Interaction } from '@brownout/shared';
+import type { InventorySystem } from '../inventory/InventorySystem.js';
+import type { PlayerSession } from '../players/PlayerSession.js';
+import type { World } from '../rooms/World.js';
+import type { SurvivalSystem } from '../survival/SurvivalSystem.js';
+import type { BarricadeSystem } from './BarricadeSystem.js';
+import type { GeneratorSystem } from './GeneratorSystem.js';
+
+const PICK_UP_INTERVAL_MS = 250;
+
+interface InteractionSystems {
+  readonly survival: SurvivalSystem;
+  readonly inventory: InventorySystem;
+  readonly generator: GeneratorSystem;
+  readonly barricades: BarricadeSystem;
+}
+
+/** Carries out whatever a player holding the interact button is standing next to. */
+export class InteractionSystem {
+  constructor(
+    private readonly world: World,
+    private readonly systems: InteractionSystems,
+  ) {}
+
+  update(dt: number): void {
+    for (const session of this.world.sessions.values()) {
+      const interaction =
+        session.interacting && session.state.status === 'alive'
+          ? findInteraction(this.world.state, session.state, session.sessionId)
+          : null;
+      const progress = interaction ? this.perform(session, interaction, dt) : 0;
+      if (progress === 0) session.work = null;
+      session.state.workProgress = progress;
+    }
+  }
+
+  /** Returns the progress of work that takes time, from 0 to 1. */
+  private perform(session: PlayerSession, interaction: Interaction, dt: number): number {
+    const { survival, inventory, generator, barricades } = this.systems;
+    switch (interaction.type) {
+      case 'revive':
+        return survival.revive(session, interaction.id, dt);
+      case 'pickUp':
+        if (this.world.now >= session.nextPickUpAt) {
+          session.nextPickUpAt = this.world.now + PICK_UP_INTERVAL_MS;
+          inventory.pickUp(session, interaction.id);
+        }
+        return 0;
+      case 'repair':
+        return this.work(session, 'repair', WORK_SECONDS.repair, dt, () =>
+          generator.addScrap(session),
+        );
+      case 'refuel':
+        return this.work(session, 'refuel', WORK_SECONDS.refuel, dt, () =>
+          generator.addFuel(session),
+        );
+      case 'barricade':
+        return this.work(session, interaction.id, WORK_SECONDS.barricade, dt, () => {
+          session.state.inventory.wood -= 1;
+          barricades.addPlank(interaction.id);
+        });
+      // The stash is a menu on the client; its transfers arrive as messages.
+      case 'stash':
+      case 'unavailable':
+        return 0;
+    }
+  }
+
+  private work(
+    session: PlayerSession,
+    key: string,
+    seconds: number,
+    dt: number,
+    complete: () => void,
+  ): number {
+    if (session.work?.key !== key) session.work = { key, seconds: 0 };
+    session.work.seconds += dt;
+    if (session.work.seconds < seconds) return session.work.seconds / seconds;
+    this.world.makeNoise(session.state, NOISE.work);
+    complete();
+    return 0;
+  }
+}

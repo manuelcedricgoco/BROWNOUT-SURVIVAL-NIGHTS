@@ -1,0 +1,109 @@
+import { Client, MatchMakeError, type Room } from '@colyseus/sdk';
+import {
+  buildJoinOptions,
+  ClientMessage,
+  JoinErrorCode,
+  SURVIVAL_ROOM,
+  type SurvivalState,
+} from '@brownout/shared';
+
+export type SurvivalRoomConnection = Room<unknown, SurvivalState>;
+
+export type JoinRequest =
+  | { mode: 'quick'; startNight: number }
+  | { mode: 'private'; startNight: number }
+  | { mode: 'code'; code: string };
+
+export class NetworkClient {
+  constructor(
+    private readonly serverUrl: string,
+    private readonly getIdToken: (refresh?: boolean) => Promise<string>,
+  ) {}
+
+  /**
+   * Free hosts stop a server that nobody uses and take about a minute to start it again. Calling
+   * this when the page opens lets that happen while the player logs in.
+   */
+  wake(): void {
+    const address = this.serverUrl.replace(/^ws/, 'http').replace(/\/$/, '');
+    // Only the request matters, so the answer may stay unreadable to this page.
+    fetch(`${address}/health`, { mode: 'no-cors' }).catch(() => undefined);
+  }
+
+  async join(request: JoinRequest): Promise<SurvivalRoomConnection> {
+    try {
+      return await this.enter(request, await this.getIdToken());
+    } catch (error) {
+      const refused =
+        error instanceof MatchMakeError && Number(error.code) === JoinErrorCode.Unauthenticated;
+      if (!refused) throw error;
+      // The token can be stale, for example when the device's clock is wrong. A new one settles it.
+      return this.enter(request, await this.getIdToken(true));
+    }
+  }
+
+  /**
+   * Takes back the place this player still holds in a room, for example after a page reload. The
+   * reconnection token names the place; the ID token proves that it is theirs.
+   */
+  async resume(reconnectionToken: string): Promise<SurvivalRoomConnection> {
+    const idToken = await this.getIdToken();
+    const room = await new Client(this.serverUrl).reconnect<SurvivalState>(reconnectionToken);
+    room.send(ClientMessage.Authenticate, { idToken });
+    return prepare(room);
+  }
+
+  private async enter(request: JoinRequest, idToken: string): Promise<SurvivalRoomConnection> {
+    // The token goes in a header of the matchmaking request. Setting client.auth.token would also
+    // put it in the WebSocket URL, where proxies can log it.
+    const client = new Client(this.serverUrl, {
+      headers: { Authorization: `Bearer ${idToken}` },
+    });
+    switch (request.mode) {
+      case 'quick':
+        return prepare(
+          await client.joinOrCreate<SurvivalState>(
+            SURVIVAL_ROOM,
+            buildJoinOptions({ startNight: request.startNight }),
+          ),
+        );
+      case 'private':
+        return prepare(
+          await client.create<SurvivalState>(
+            SURVIVAL_ROOM,
+            buildJoinOptions({ startNight: request.startNight, isPrivate: true }),
+          ),
+        );
+      case 'code':
+        return prepare(
+          await client.joinById<SurvivalState>(
+            request.code.trim().toUpperCase(),
+            buildJoinOptions({ startNight: 1 }),
+          ),
+        );
+    }
+  }
+}
+
+/** Keeps trying for as long as the server holds the place, however short the visit was so far. */
+function prepare(room: SurvivalRoomConnection): SurvivalRoomConnection {
+  Object.assign(room.reconnection, { minUptime: 0, maxDelay: 2000, maxRetries: 20 });
+  return room;
+}
+
+/** Colyseus uses 520 to 529 for its own refusals. */
+export function describeJoinError(error: unknown): string {
+  if (error instanceof MatchMakeError) {
+    // The server writes these messages for players.
+    if ((Object.values(JoinErrorCode) as number[]).includes(error.code)) return error.message;
+    // An answer from the host's proxy: the game server is starting, restarting or gone.
+    if (error.code >= 500 && error.code <= 504) {
+      return 'The game server is not ready yet. Wait a minute, then try again.';
+    }
+    if (error.code >= 520 && error.code <= 529) {
+      return 'That room is full, has ended, or does not exist.';
+    }
+    // The SDK also wraps failed requests in this class, without a usable code.
+  }
+  return 'Cannot reach the game server. Check your connection, then try again in a minute.';
+}

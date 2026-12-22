@@ -1,0 +1,73 @@
+import { InventoryState, PlayerState, STARTING_ITEMS, type PlayerInput } from '@brownout/shared';
+
+/** What one player did during a match. Saved to Firestore when the match ends. */
+export interface PlayerTally {
+  completedNights: number[];
+  nightsSurvived: number;
+  highestNightSurvived: number;
+  zombiesKilled: number;
+  timesDowned: number;
+  deaths: number;
+  revives: number;
+  fuelDelivered: number;
+  secondsPlayed: number;
+}
+
+export function createTally(): PlayerTally {
+  return {
+    completedNights: [],
+    nightsSurvived: 0,
+    highestNightSurvived: 0,
+    zombiesKilled: 0,
+    timesDowned: 0,
+    deaths: 0,
+    revives: 0,
+    fuelDelivered: 0,
+    secondsPlayed: 0,
+  };
+}
+
+/** Server-only data about a player in a room, next to the state that is replicated. */
+export interface PlayerSession {
+  readonly sessionId: string;
+  readonly uid: string;
+  readonly state: PlayerState;
+  tally: PlayerTally;
+  /** Inputs received but not simulated yet. */
+  readonly inputs: PlayerInput[];
+  /** Highest sequence number received; older or repeated inputs are ignored. */
+  receivedSeq: number;
+  /** Ticks of movement the player may still simulate. Refills by one per tick. */
+  inputBudget: number;
+  interacting: boolean;
+  /** What the player is holding the interact button for, and for how long. */
+  work: { readonly key: string; seconds: number } | null;
+  /** Simulation times in milliseconds. */
+  nextAttackAt: number;
+  nextPickUpAt: number;
+  reloadDoneAt: number;
+}
+
+export function createSession(options: {
+  sessionId: string;
+  uid: string;
+  displayName: string;
+}): PlayerSession {
+  return {
+    sessionId: options.sessionId,
+    uid: options.uid,
+    state: new PlayerState({
+      displayName: options.displayName,
+      inventory: new InventoryState({ ...STARTING_ITEMS }),
+    }),
+    tally: createTally(),
+    inputs: [],
+    receivedSeq: 0,
+    inputBudget: 0,
+    interacting: false,
+    work: null,
+    nextAttackAt: 0,
+    nextPickUpAt: 0,
+    reloadDoneAt: 0,
+  };
+}

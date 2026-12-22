@@ -1,0 +1,98 @@
+import { MAX_PLAYERS_PER_ROOM, type SurvivalState } from '@brownout/shared';
+import { button, el } from './dom';
+
+export interface LobbyCallbacks {
+  setReady: (ready: boolean) => void;
+  startMatch: () => void;
+  leave: () => void;
+}
+
+/** The waiting room: who is here, who is ready, and the code to share. */
+export class LobbyPanel {
+  readonly root: HTMLElement;
+  private readonly players = el('ul', { class: 'lobby-players' });
+  private readonly hint = el('p', { class: 'muted', attributes: { role: 'status' } });
+  private readonly startButton: HTMLButtonElement;
+  private readonly readyButton: HTMLButtonElement;
+  private ready = false;
+  private key = '';
+
+  constructor(
+    private readonly sessionId: string,
+    roomCode: string,
+    callbacks: LobbyCallbacks,
+  ) {
+    this.startButton = button('Start game', callbacks.startMatch, 'primary');
+    this.readyButton = button('', () => callbacks.setReady(!this.ready), 'primary');
+    const code = el('code', { text: roomCode });
+    const copy = button('Copy', () => {
+      // Clipboard access needs a secure page; selecting the code always works.
+      const select = (): void => window.getSelection()?.selectAllChildren(code);
+      if (!navigator.clipboard) {
+        select();
+        return;
+      }
+      navigator.clipboard.writeText(roomCode).then(() => {
+        copy.textContent = 'Copied';
+        window.setTimeout(() => (copy.textContent = 'Copy'), 1500);
+      }, select);
+    });
+    this.root = el('section', { class: 'panel lobby' }, [
+      el('h2', { text: 'Gather in the safehouse' }),
+      el('div', { class: 'room-code' }, [
+        el('span', { class: 'muted', text: 'Room code' }),
+        code,
+        copy,
+      ]),
+      this.players,
+      this.hint,
+      el('p', { class: 'muted rotate-hint', text: 'Turn your phone sideways for the best view.' }),
+      this.startButton,
+      this.readyButton,
+      button('Leave room', callbacks.leave),
+    ]);
+  }
+
+  update(state: SurvivalState): void {
+    const players = [...state.players.entries()].map(([id, player]) => ({
+      id,
+      name: player.displayName,
+      host: id === state.hostSessionId,
+      ready: player.ready,
+      connected: player.connected,
+    }));
+    const key = JSON.stringify(players);
+    if (key === this.key) return;
+    this.key = key;
+
+    this.players.replaceChildren(
+      ...players.map(({ id, name, host, ready, connected }) => {
+        const status = !connected ? 'Reconnecting' : host ? 'Host' : ready ? 'Ready' : 'Not ready';
+        const tone = !connected ? 'offline' : host || ready ? 'ready' : 'waiting';
+        return el('li', { class: tone }, [
+          el('span', { text: id === this.sessionId ? `${name} (you)` : name }),
+          el('span', { class: 'status', text: status }),
+        ]);
+      }),
+    );
+
+    const isHost = state.hostSessionId === this.sessionId;
+    this.ready = players.find(({ id }) => id === this.sessionId)?.ready ?? false;
+    // The same rule the server applies when the host presses Start.
+    const waiting = players.filter(
+      ({ id, ready, connected }) => id !== state.hostSessionId && connected && !ready,
+    );
+    this.startButton.hidden = !isHost;
+    this.startButton.disabled = waiting.length > 0;
+    this.readyButton.hidden = isHost;
+    this.readyButton.textContent = this.ready ? 'Unready' : 'Ready';
+    const count = `${players.length} of ${MAX_PLAYERS_PER_ROOM} players.`;
+    if (waiting.length > 0) {
+      this.hint.textContent = `${count} Waiting for ${waiting.map(({ name }) => name).join(', ')}.`;
+    } else {
+      this.hint.textContent = isHost
+        ? `${count} Everyone is ready.`
+        : `${count} The host can start the game.`;
+    }
+  }
+}

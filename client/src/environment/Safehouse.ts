@@ -1,0 +1,84 @@
+import type { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import type { Mesh } from '@babylonjs/core/Meshes/mesh';
+import type { Scene } from '@babylonjs/core/scene';
+import {
+  BARRICADE_IDS,
+  BARRICADES,
+  GENERATOR,
+  isGeneratorRunning,
+  PLANK_HEALTH,
+  type BarricadeId,
+  type SurvivalState,
+} from '@brownout/shared';
+import { MeshSketch } from './MeshSketch';
+import { createMaterial, createPaintedMaterial } from './materials';
+
+interface BarricadeView {
+  readonly node: TransformNode;
+  readonly planks: readonly Mesh[];
+  health: number;
+  shake: number;
+}
+
+/** The parts of the base that change: planks over the openings and the generator's status lamp. */
+export class Safehouse {
+  private readonly barricades: Readonly<Record<BarricadeId, BarricadeView>>;
+  private readonly status: StandardMaterial;
+
+  constructor(scene: Scene) {
+    const material = createPaintedMaterial(scene, 'planks');
+    this.barricades = Object.fromEntries(
+      BARRICADE_IDS.map((id) => [id, this.buildBarricade(scene, id, material)]),
+    ) as Record<BarricadeId, BarricadeView>;
+
+    this.status = createMaterial(scene, 'generator-status', '#000000', '#ff3020');
+    const { x, z, height } = GENERATOR;
+    const bulb = new MeshSketch()
+      .blob('#ffffff', 0.22, 0.22, { x: x - 0.9, y: height + 0.1, z })
+      .build('generator-status', scene, this.status);
+    bulb.freezeWorldMatrix();
+  }
+
+  update(state: SurvivalState, time: number, deltaSeconds: number): void {
+    for (const id of BARRICADE_IDS) {
+      const view = this.barricades[id];
+      const health = state.barricades.get(id) ?? 0;
+      if (health < view.health) view.shake = 1;
+      view.health = health;
+      view.shake = Math.max(0, view.shake - deltaSeconds * 4);
+      const standing = Math.ceil(health / PLANK_HEALTH);
+      view.planks.forEach((plank, index) => plank.setEnabled(index < standing));
+      view.node.rotation.x = Math.sin(time * 60) * 0.05 * view.shake;
+    }
+
+    if (isGeneratorRunning(state)) {
+      this.status.emissiveColor.set(0.2, 1, 0.3);
+    } else if (state.scrapDelivered < state.scrapRequired) {
+      const blink = Math.sin(time * 6) > 0 ? 1 : 0.15;
+      this.status.emissiveColor.set(blink, 0.15 * blink, 0.1 * blink);
+    } else {
+      this.status.emissiveColor.set(1, state.generatorFuel > 0 ? 0.7 : 0.35, 0.05);
+    }
+  }
+
+  private buildBarricade(scene: Scene, id: BarricadeId, material: StandardMaterial): BarricadeView {
+    const { x, z, width, depth } = BARRICADES[id];
+    const node = new TransformNode(`barricade-${id}`, scene);
+    node.position.set(x, 0, z);
+    if (depth > width) node.rotation.y = Math.PI / 2;
+    const length = Math.max(width, depth) + 0.4;
+    const planks = [0.75, 1.45, 0.2].map((y, index) => {
+      const plank = new MeshSketch()
+        .box(index % 2 ? '#8a6a40' : '#7a5b35', length, 0.34, 0.09, {
+          y: y + 0.2,
+          rotateZ: (index - 1) * 0.09,
+          z: index * 0.04,
+        })
+        .build(`plank-${id}-${index}`, scene, material);
+      plank.parent = node;
+      return plank;
+    });
+    return { node, planks, health: 0, shake: 0 };
+  }
+}

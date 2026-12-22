@@ -1,0 +1,302 @@
+import {
+  CloseCode,
+  matchMaker,
+  Room,
+  ServerError,
+  validate,
+  type AuthContext,
+  type Client,
+  type Deferred,
+} from '@colyseus/core';
+import {
+  attackSchema,
+  authenticateSchema,
+  ClientMessage,
+  dropItemSchema,
+  inputSchema,
+  JoinErrorCode,
+  joinOptionsSchema,
+  MAX_PLAYERS_PER_ROOM,
+  REAUTHENTICATE_SECONDS,
+  RECONNECT_SECONDS,
+  RESULTS_SECONDS,
+  selectWeaponSchema,
+  ServerMessage,
+  setReadySchema,
+  TICK_MS,
+  TICK_RATE,
+  transferItemSchema,
+  useItemSchema,
+  type AttackPayload,
+  type ItemKind,
+  type MatchResult,
+  type PlayerInput,
+  type ServerMessagePayloads,
+  type SurvivalState,
+  type TransferItemPayload,
+  type UsableItem,
+  type WeaponId,
+} from '@brownout/shared';
+import { InvalidMatchResultError } from '../database/MatchRepository.js';
+import {
+  authenticate,
+  type AuthenticatedPlayer,
+  type AuthenticationServices,
+} from '../networking/authenticate.js';
+import { withRetry } from '../networking/retry.js';
+import { createRoomCode } from '../networking/roomCode.js';
+import type { PlayerSession } from '../players/PlayerSession.js';
+import { Simulation } from './Simulation.js';
+
+export interface RoomServices extends AuthenticationServices {
+  readonly saveMatch: (result: MatchResult) => Promise<void>;
+  readonly timeScale: number;
+}
+
+type SurvivalClient = Client<{ auth: AuthenticatedPlayer; messages: ServerMessagePayloads }>;
+
+/** Connects Colyseus clients to a Simulation. Game rules belong in the simulation's systems. */
+export class SurvivalRoom extends Room<{ state: SurvivalState; client: SurvivalClient }> {
+  /** Set once at startup. Colyseus creates rooms itself, so they cannot take constructor args. */
+  static services: RoomServices;
+
+  static override onAuth(
+    token: string | undefined,
+    options: unknown,
+    _context: AuthContext,
+  ): Promise<AuthenticatedPlayer> {
+    return authenticate(token, options, SurvivalRoom.services);
+  }
+
+  override maxClients = MAX_PLAYERS_PER_ROOM;
+  override patchRate = TICK_MS;
+  /** 20 inputs a second, plus actions, plus room for bursts after a network hiccup. */
+  override maxMessagesPerSecond = 60;
+
+  private readonly simulation = new Simulation({ timeScale: SurvivalRoom.services.timeScale });
+  private readonly reconnections = new Map<string, Deferred<Client>>();
+  /** Clients that took a held place back but have not yet proved it is theirs. */
+  private readonly unverified = new Map<string, SurvivalClient>();
+  private startNight = 1;
+  private saving: Promise<void> | null = null;
+  private stopping = false;
+
+  // Payloads are checked before a handler runs; a client that sends anything else is disconnected.
+  override messages = {
+    [ClientMessage.Authenticate]: validate(
+      authenticateSchema,
+      (client: SurvivalClient, { idToken }: { idToken: string }) =>
+        this.verifyReturn(client, idToken),
+    ),
+    [ClientMessage.Input]: validate(inputSchema, (client: Client, input: PlayerInput) => {
+      this.withSession(client, (session) => this.simulation.players.queueInput(session, input));
+    }),
+    [ClientMessage.Attack]: validate(attackSchema, (client: Client, aim: AttackPayload) => {
+      this.withSession(client, (session) => this.simulation.combat.attack(session, aim));
+    }),
+    [ClientMessage.SelectWeapon]: validate(
+      selectWeaponSchema,
+      (client: Client, { weapon }: { weapon: WeaponId }) => {
+        this.withSession(client, (session) => this.simulation.combat.selectWeapon(session, weapon));
+      },
+    ),
+    [ClientMessage.UseItem]: validate(
+      useItemSchema,
+      (client: Client, { item }: { item: UsableItem }) => {
+        this.withSession(client, (session) => this.simulation.survival.useItem(session, item));
+      },
+    ),
+    [ClientMessage.Reload]: (client: Client) => {
+      this.withSession(client, (session) => this.simulation.combat.reload(session));
+    },
+    [ClientMessage.ToggleFlashlight]: (client: Client) => {
+      this.withSession(client, (session) => this.simulation.survival.toggleFlashlight(session));
+    },
+    [ClientMessage.DropItem]: validate(
+      dropItemSchema,
+      (client: Client, { item }: { item: ItemKind }) => {
+        this.withSession(client, (session) => this.simulation.inventory.drop(session, item));
+      },
+    ),
+    [ClientMessage.TransferItem]: validate(
+      transferItemSchema,
+      (client: Client, transfer: TransferItemPayload) => {
+        this.withSession(client, (session) =>
+          this.simulation.inventory.transfer(session, transfer),
+        );
+      },
+    ),
+    [ClientMessage.SetReady]: validate(
+      setReadySchema,
+      (client: Client, { ready }: { ready: boolean }) => {
+        this.withSession(client, ({ sessionId }) => this.simulation.setReady(sessionId, ready));
+      },
+    ),
+    [ClientMessage.StartMatch]: (client: Client) => {
+      this.withSession(client, ({ sessionId }) =>
+        this.simulation.start(sessionId, this.startNight),
+      );
+    },
+  };
+
+  override async onCreate(options: unknown): Promise<void> {
+    const { startNight, isPrivate } = joinOptionsSchema.parse(options);
+    this.startNight = startNight;
+    this.state = this.simulation.world.state;
+    this.state.night = startNight;
+    this.roomId = await createRoomCode(async (code) => {
+      const rooms = await matchMaker.query({ roomId: code });
+      return rooms.length > 0;
+    });
+    if (isPrivate) await this.setPrivate(true);
+    this.setFixedTimestep(() => this.tick(), TICK_RATE);
+  }
+
+  override onJoin(client: SurvivalClient): void {
+    const player = client.auth;
+    if (!player) throw new ServerError(JoinErrorCode.Unauthenticated, 'Sign in to play.');
+    const existing = [...this.simulation.world.sessions.values()].find(
+      (session) => session.uid === player.uid,
+    );
+    if (existing) {
+      if (existing.state.connected) {
+        throw new ServerError(JoinErrorCode.AlreadyInRoom, 'You are already in this room.');
+      }
+      // They came back through a new connection, so stop holding the old one.
+      this.simulation.removePlayer(existing.sessionId);
+      this.reconnections.get(existing.sessionId)?.reject(new Error('Replaced by a new connection'));
+      this.unverified.get(existing.sessionId)?.leave(JoinErrorCode.Unauthenticated);
+    }
+    this.simulation.addPlayer({ sessionId: client.sessionId, ...player });
+  }
+
+  override onDrop(client: SurvivalClient): void {
+    this.unverified.delete(client.sessionId);
+    if (this.state.phase === 'ended') return;
+    // Someone who failed to prove their identity has no place left to hold.
+    if (!this.simulation.world.sessions.has(client.sessionId)) return;
+    this.simulation.setConnected(client.sessionId, false);
+    const reconnection = this.allowReconnection(client, RECONNECT_SECONDS);
+    this.reconnections.set(client.sessionId, reconnection);
+    // Colyseus calls onLeave when this expires; the rejection itself needs no handling.
+    reconnection.catch(() => undefined);
+  }
+
+  /**
+   * A reconnection token only says which place is meant. The player stays out of the match until
+   * their Firebase ID token shows that it belongs to them.
+   */
+  override onReconnect(client: SurvivalClient): void {
+    this.reconnections.delete(client.sessionId);
+    this.unverified.set(client.sessionId, client);
+    this.clock.setTimeout(() => {
+      if (this.isUnverified(client)) this.refuseReturn(client);
+    }, REAUTHENTICATE_SECONDS * 1000);
+  }
+
+  override onLeave(client: SurvivalClient): void {
+    this.reconnections.delete(client.sessionId);
+    this.unverified.delete(client.sessionId);
+    this.simulation.removePlayer(client.sessionId);
+  }
+
+  /**
+   * A stopping server disconnects players one by one. The match freezes first, or it could end in
+   * defeat because the last player to go was down.
+   */
+  override onBeforeShutdown(): void {
+    this.stopping = true;
+    super.onBeforeShutdown();
+  }
+
+  override async onDispose(): Promise<void> {
+    // Covers matches everyone walked out of, and server shutdowns.
+    await this.saveResult();
+  }
+
+  private tick(): void {
+    if (this.stopping) return;
+    this.simulation.step();
+    for (const event of this.simulation.drainEvents()) {
+      if (event.to === undefined) this.broadcast(event.type, event.payload);
+      else this.clients.getById(event.to)?.send(event.type, event.payload);
+    }
+    if (this.state.phase === 'ended' && !this.saving) this.finish();
+  }
+
+  private finish(): void {
+    void this.lock();
+    const result = this.simulation.buildResult();
+    if (result) {
+      this.broadcast(ServerMessage.MatchEnded, {
+        ...result,
+        players: result.players.map(({ uid: _uid, ...player }) => player),
+      });
+    }
+    void this.saveResult();
+    this.clock.setTimeout(() => void this.disconnect(), RESULTS_SECONDS * 1000);
+  }
+
+  /** Saves at most once. Later calls wait for the save already in progress. */
+  private saveResult(): Promise<void> {
+    this.saving ??= this.persist();
+    return this.saving;
+  }
+
+  private async persist(): Promise<void> {
+    const result = this.simulation.buildResult();
+    if (!result) return;
+    const startedAt = performance.now();
+    try {
+      await withRetry(() => SurvivalRoom.services.saveMatch(result), {
+        attempts: 4,
+        baseDelayMs: 500,
+        isFatal: (error) => error instanceof InvalidMatchResultError,
+        onRetry: (error, attempt) =>
+          console.warn(`[room ${this.roomId}] Save attempt ${attempt} failed, retrying:`, error),
+      });
+      const elapsed = Math.round(performance.now() - startedAt);
+      console.log(`[room ${this.roomId}] Match ${result.matchId} saved in ${elapsed} ms`);
+    } catch (error) {
+      console.error(`[room ${this.roomId}] Match ${result.matchId} was not saved:`, error);
+    }
+  }
+
+  private async verifyReturn(client: SurvivalClient, idToken: string): Promise<void> {
+    if (!this.isUnverified(client)) return;
+    let player: { uid: string } | null;
+    try {
+      player = await SurvivalRoom.services.verifyPlayer(idToken);
+    } catch (error) {
+      // Firebase is unreachable, which is not the player's fault. They keep the place and try again.
+      console.error(`[room ${this.roomId}] Could not verify a returning player:`, error);
+      if (this.isUnverified(client)) client.leave(CloseCode.MAY_TRY_RECONNECT);
+      return;
+    }
+    if (!this.isUnverified(client)) return;
+    const session = this.simulation.world.sessions.get(client.sessionId);
+    if (!player || player.uid !== session?.uid) {
+      this.refuseReturn(client);
+      return;
+    }
+    this.unverified.delete(client.sessionId);
+    this.simulation.setConnected(client.sessionId, true);
+  }
+
+  /** The same session can drop and return again while a check is still running. */
+  private isUnverified(client: SurvivalClient): boolean {
+    return this.unverified.get(client.sessionId) === client;
+  }
+
+  /** Frees the place. Its owner can still join with the room code and continue as they were. */
+  private refuseReturn(client: SurvivalClient): void {
+    this.simulation.removePlayer(client.sessionId);
+    client.leave(JoinErrorCode.Unauthenticated);
+  }
+
+  private withSession(client: Client, action: (session: PlayerSession) => void): void {
+    if (this.unverified.has(client.sessionId)) return;
+    const session = this.simulation.world.sessions.get(client.sessionId);
+    if (session) action(session);
+  }
+}

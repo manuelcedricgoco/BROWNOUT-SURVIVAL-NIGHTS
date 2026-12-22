@@ -1,0 +1,22 @@
+import './ui/styles.css';
+import { App } from './game/App';
+import { loadClientConfig } from './game/config';
+import { el } from './ui/dom';
+
+const root = document.querySelector<HTMLElement>('#app');
+if (!root) throw new Error('#app is missing from index.html');
+
+try {
+  new App(root, loadClientConfig()).start();
+} catch (error) {
+  // Almost always a missing environment file, so show the reason instead of a blank page.
+  root.replaceChildren(
+    el('main', { class: 'screen' }, [
+      el('p', {
+        class: 'form-error',
+        text: error instanceof Error ? error.message : String(error),
+      }),
+    ]),
+  );
+  throw error;
+}

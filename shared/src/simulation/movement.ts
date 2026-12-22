@@ -1,0 +1,78 @@
+import { TICK_SECONDS } from '../constants/game.js';
+import {
+  GRAVITY,
+  JUMP_SPEED,
+  JUMP_STAMINA,
+  MAX_STAMINA,
+  PLAYER_RADIUS,
+  SPRINT_SPEED,
+  STAMINA_DRAIN_PER_SECOND,
+  STAMINA_RECOVERED,
+  STAMINA_REGEN_PER_SECOND,
+  WALK_SPEED,
+  WEAKENED_REGEN_FACTOR,
+} from '../constants/player.js';
+import type { PlayerInput } from '../schemas/messages.js';
+import { groundHeight, resolveCircle } from './collision.js';
+
+/** Everything player movement depends on. The server replicates it so clients can predict. */
+export interface MovementState {
+  x: number;
+  /** Height of the feet above the ground. */
+  y: number;
+  z: number;
+  velocityY: number;
+  stamina: number;
+  exhausted: boolean;
+  /** Starving or parched. Set by the server; movement only reads it. */
+  weakened: boolean;
+}
+
+type MovementInput = Pick<PlayerInput, 'moveX' | 'moveZ' | 'yaw' | 'sprint' | 'jump'>;
+
+/**
+ * Advances a player by exactly one tick. Client prediction and server authority both call this,
+ * so it must stay deterministic: no clocks, no randomness.
+ */
+export function stepMovement(state: MovementState, input: MovementInput): MovementState {
+  // Diagonal input must not be faster than straight input.
+  const length = Math.hypot(input.moveX, input.moveZ);
+  const scale = length > 1 ? 1 / length : 1;
+  const right = input.moveX * scale;
+  const forward = input.moveZ * scale;
+
+  const sprinting = input.sprint && !state.exhausted && state.stamina > 0 && forward > 0.1;
+  const speed = sprinting ? SPRINT_SPEED : WALK_SPEED;
+  const sin = Math.sin(input.yaw);
+  const cos = Math.cos(input.yaw);
+
+  const position = resolveCircle(
+    {
+      x: state.x + (right * cos + forward * sin) * speed * TICK_SECONDS,
+      z: state.z + (forward * cos - right * sin) * speed * TICK_SECONDS,
+    },
+    PLAYER_RADIUS,
+    undefined,
+    state.y,
+  );
+
+  const ground = groundHeight(position, PLAYER_RADIUS, state.y);
+  const grounded = state.y <= ground + 1e-6 && state.velocityY <= 0;
+  const jumping = grounded && input.jump && !state.exhausted && state.stamina >= JUMP_STAMINA;
+  let velocityY = jumping ? JUMP_SPEED : grounded ? 0 : state.velocityY - GRAVITY * TICK_SECONDS;
+  let y = state.y + velocityY * TICK_SECONDS;
+  if (y <= ground) {
+    y = ground;
+    velocityY = 0;
+  }
+
+  const regeneration = STAMINA_REGEN_PER_SECOND * (state.weakened ? WEAKENED_REGEN_FACTOR : 1);
+  const change = sprinting ? -STAMINA_DRAIN_PER_SECOND : regeneration;
+  const stamina = Math.min(
+    MAX_STAMINA,
+    Math.max(0, state.stamina + change * TICK_SECONDS - (jumping ? JUMP_STAMINA : 0)),
+  );
+  const exhausted = stamina <= 0 || (state.exhausted && stamina < STAMINA_RECOVERED);
+
+  return { ...position, y, velocityY, stamina, exhausted, weakened: state.weakened };
+}

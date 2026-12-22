@@ -1,0 +1,124 @@
+# BROWNOUT: SURVIVAL NIGHTS
+
+> When the lights go out, the dead come alive.
+
+A cooperative first-person zombie survival horror game that runs in PC and Android browsers. Up to
+eight players hold San Dalisay, a fictional rural town inspired by Occidental Mindoro, through
+seven increasingly difficult nights.
+
+**Status:** playable. Lobbies with room codes, the town and its safehouse, scavenging, a shared stash,
+barricades, the generator, four kinds of zombies, the seven-night campaign and saved progress all
+work. Models are simple shapes and sounds are generated; balance still needs playtesting, and it has not
+been played on a physical Android phone yet, only with emulated touch. See the
+[roadmap](docs/GDD.md#roadmap).
+
+## Run it locally
+
+You need [Node.js](https://nodejs.org) 22.13 to 26 (24 LTS recommended) and Java 21 or newer
+for the Firebase emulators. You do **not** need a Firebase account.
+
+```bash
+npm install
+```
+
+Create your local settings.
+
+PowerShell:
+
+```powershell
+Copy-Item server/.env.example server/.env
+Copy-Item client/.env.example client/.env.local
+```
+
+macOS, Linux or Git Bash:
+
+```bash
+cp server/.env.example server/.env
+cp client/.env.example client/.env.local
+```
+
+Then use two terminals:
+
+```bash
+npm run emulators   # terminal 1: Firebase Auth and Firestore on your computer
+npm run dev         # terminal 2: game server and client
+```
+
+Open <http://localhost:5173>, create an account with any email address, and choose a name. To try
+multiplayer, open a second browser profile or a private window and join with the room code.
+
+Emulator accounts and progress disappear when the emulators stop. To keep them, or to test on a
+phone, connect a [real Firebase project](docs/DEPLOYMENT.md#1-create-the-firebase-project).
+
+## Controls
+
+| Action                                              | PC                 | Android                                 |
+| --------------------------------------------------- | ------------------ | --------------------------------------- |
+| Move                                                | WASD or arrow keys | Left stick                              |
+| Sprint                                              | Shift              | Tap Sprint, or push well past the stick |
+| Look                                                | Mouse              | Drag anywhere else, or on Attack        |
+| Attack                                              | Left mouse button  | Attack                                  |
+| Jump                                                | Space              | Jump                                    |
+| Pick up; hold to repair, refuel, board up or revive | E                  | Use                                     |
+| Reload                                              | R                  | Reload                                  |
+| Flashlight                                          | F                  | Light                                   |
+| Bag, and the stash when next to it                  | Tab or I           | Bag                                     |
+| Eat / drink                                         | 4 / 5              | From the bag                            |
+| Medicine / batteries                                | H / B              | From the bag                            |
+| Watch another teammate when dead                    | Left mouse button  | Attack                                  |
+| Weapons                                             | 1, 2, 3 or Q       | Swap                                    |
+| Release the mouse and open the menu                 | Esc                | Menu                                    |
+
+On a phone the match goes full screen and sideways when you tap Start or Ready; portrait works too. The
+button size, look speed, graphics level and a frame rate display are in the menu.
+
+Without a connection the game shows a warning and holds your place for 30 seconds.
+
+## Commands
+
+| Command                           | What it does                                                        |
+| --------------------------------- | ------------------------------------------------------------------- |
+| `npm run dev`                     | Runs the server and client, reloading on changes                    |
+| `npm run emulators`               | Runs the local Firebase emulators (UI at <http://127.0.0.1:4000>)   |
+| `npm run build`                   | Builds every package for production                                 |
+| `npm start`                       | Runs the built game server                                          |
+| `npm run typecheck`               | Type-checks every package                                           |
+| `npm run lint` / `npm run format` | Runs ESLint / Prettier                                              |
+| `npm test`                        | Runs the unit tests                                                 |
+| `npm run test:emulator`           | Tests the security rules and the whole server against the emulators |
+| `npm run deploy:rules`            | Publishes Firestore rules and indexes to your Firebase project      |
+
+`npm run dev` uses whatever `server/.env` and `client/.env.local` point to. If they name a real
+Firebase project, matches are saved there.
+
+Stop `npm run emulators` before `npm run test:emulator`, because both use the same ports.
+If a port is still reported as taken afterwards, a leftover emulator `java` process is holding it; end it
+in Task Manager.
+
+## Put it online
+
+The client runs on Vercel (`vercel.json`), the game server on any Node.js host with WebSockets
+(`render.yaml` for Render), and accounts and progress on Firebase's free plan. Free server plans sleep when
+idle and can restart during a match, so use them for testing with friends. The
+[deployment guide](docs/DEPLOYMENT.md) covers every step, the limits and
+[troubleshooting](docs/DEPLOYMENT.md#troubleshooting).
+
+Never commit `server/.env`, `client/.env.local` or a Firebase service-account key.
+
+## Documentation
+
+- [Game design](docs/GDD.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [Database and security rules](docs/DATABASE.md)
+- [Network protocol](docs/API.md)
+- [Firebase setup and deployment](docs/DEPLOYMENT.md)
+
+## Layout
+
+```
+client/    Babylon.js game, screens, controls and Firebase client
+server/    Colyseus rooms, authoritative simulation and Firebase Admin
+shared/    Constants, types, message schemas, room state and shared simulation
+firebase/  Firestore rules, indexes and rules tests
+docs/      Documentation
+```

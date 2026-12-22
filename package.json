@@ -1,0 +1,51 @@
+{
+  "name": "brownout-survival-nights",
+  "version": "0.1.0",
+  "private": true,
+  "description": "BROWNOUT: SURVIVAL NIGHTS - a cooperative first-person zombie survival horror game for the browser.",
+  "type": "module",
+  "workspaces": [
+    "shared",
+    "server",
+    "client"
+  ],
+  "engines": {
+    "node": ">=22.13.0 <27"
+  },
+  "scripts": {
+    "dev": "npm run build:shared && concurrently -k -n shared,server,client -c gray,yellow,cyan \"npm:dev:shared\" \"npm:dev:server\" \"npm:dev:client\"",
+    "dev:shared": "npm run dev -w @brownout/shared",
+    "dev:server": "npm run dev -w @brownout/server",
+    "dev:client": "npm run dev -w @brownout/client",
+    "emulators": "npx -y firebase-tools@16.0.1 emulators:start --project demo-brownout --only auth,firestore",
+    "build": "npm run build:shared && npm run build:server && npm run build:client",
+    "build:shared": "npm run build -w @brownout/shared",
+    "build:server": "npm run build -w @brownout/server",
+    "build:client": "npm run build -w @brownout/client",
+    "start": "npm run start -w @brownout/server",
+    "typecheck": "npm run build:shared && npm run typecheck --workspaces --if-present",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "npm run build:shared && node scripts/vitest.mjs run",
+    "test:emulator": "npm run build:shared && npx -y firebase-tools@16.0.1 emulators:exec --project demo-brownout --only auth,firestore \"node scripts/vitest.mjs run --config vitest.emulator.config.ts\"",
+    "deploy:rules": "npx -y firebase-tools@16.0.1 deploy --only firestore:rules,firestore:indexes"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "@types/node": "^24.19.5",
+    "concurrently": "^10.1.0",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "firebase": "^13.5.1",
+    "globals": "^17.15.1",
+    "prettier": "^3.10.3",
+    "tsx": "^4.23.16",
+    "typescript": "~6.0",
+    "typescript-eslint": "^8.77.0",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  }
+}

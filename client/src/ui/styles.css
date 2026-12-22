@@ -1,0 +1,1192 @@
+:root {
+  --night: #0b0d0c;
+  --panel: #161a17;
+  --line: #2d342e;
+  --text: #ece6d8;
+  --muted: #a39f90;
+  --lamp: #ffb347;
+  --blood: #d2452f;
+  --stamina: #7fb069;
+  --display: Bahnschrift, 'DIN Condensed', 'Roboto Condensed', 'Arial Narrow', sans-serif;
+  color-scheme: dark;
+  font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--night);
+  color: var(--text);
+  overscroll-behavior: none;
+}
+
+h1,
+h2,
+p,
+ul,
+dl {
+  margin: 0;
+  padding: 0;
+}
+
+ul {
+  list-style: none;
+}
+
+h2 {
+  font-family: var(--display);
+  font-size: 1.35rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+/* Screens outside a match */
+
+.screen {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2rem;
+  padding: 2rem max(1rem, env(safe-area-inset-right)) 2rem max(1rem, env(safe-area-inset-left));
+  background:
+    linear-gradient(rgb(11 13 12 / 0%) 55%, rgb(11 13 12 / 90%)),
+    url('/town-night.svg') center bottom / cover no-repeat fixed,
+    linear-gradient(#0b0d0c, #2a2118);
+}
+
+.title {
+  text-align: center;
+}
+
+.title h1 {
+  font-family: var(--display);
+  line-height: 0.95;
+}
+
+.title-main,
+.title-sub {
+  display: block;
+}
+
+.title-main {
+  font-size: clamp(3.2rem, 13vw, 7rem);
+  font-weight: 700;
+  color: var(--lamp);
+  text-shadow: 0 0 32px rgb(255 160 50 / 45%);
+  animation: brownout 7s infinite steps(1);
+}
+
+.title-sub {
+  font-size: clamp(1.3rem, 5vw, 2.6rem);
+  font-weight: 400;
+}
+
+.tagline {
+  margin-top: 1rem;
+  color: var(--muted);
+}
+
+@keyframes brownout {
+  0%,
+  88%,
+  92%,
+  96%,
+  100% {
+    opacity: 1;
+  }
+  90%,
+  94% {
+    opacity: 0.35;
+  }
+}
+
+.screen .panel {
+  background: rgb(18 21 19 / 92%);
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  width: min(100%, 24rem);
+  padding: 1.4rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.panel.wide {
+  width: min(100%, 44rem);
+}
+
+.menu {
+  justify-content: flex-start;
+}
+
+.menu-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 1rem;
+  width: min(100%, 48rem);
+}
+
+.menu-grid .panel {
+  width: 100%;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+input,
+select,
+button {
+  min-height: 2.75rem;
+  border-radius: 4px;
+  border: 1px solid #4a534b;
+  font: inherit;
+}
+
+input,
+select {
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  background: var(--night);
+  color: var(--text);
+}
+
+button {
+  padding: 0.5rem 1rem;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--lamp);
+}
+
+button.primary {
+  background: var(--lamp);
+  border-color: var(--lamp);
+  color: #1b1204;
+  font-weight: 600;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 2px solid var(--lamp);
+  outline-offset: 2px;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.row button {
+  flex: 1;
+}
+
+.inline-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.6rem;
+}
+
+.inline-form .field {
+  flex: 1;
+  min-width: 0;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.75rem;
+}
+
+.check input {
+  width: 1.3rem;
+  min-height: 1.3rem;
+  margin: 0;
+  accent-color: var(--lamp);
+}
+
+.code-input {
+  font-family: ui-monospace, Consolas, monospace;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+.nights {
+  display: flex;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nights li {
+  flex: 1;
+  text-align: center;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  color: var(--muted);
+}
+
+.nights .done {
+  background: var(--lamp);
+  border-color: var(--lamp);
+  color: #1b1204;
+  font-weight: 600;
+}
+
+.form-error {
+  color: #ffa08f;
+}
+
+.form-error:empty,
+.muted:empty {
+  display: none;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.35rem 1rem;
+}
+
+.stats dt {
+  color: var(--muted);
+}
+
+.stats dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.achievements,
+.matches {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.achievements li {
+  display: flex;
+  flex-direction: column;
+}
+
+.achievements span,
+.matches span {
+  color: var(--muted);
+}
+
+.achievements .locked strong {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.achievements .unlocked strong {
+  color: var(--lamp);
+}
+
+.matches li {
+  display: flex;
+  justify-content: space-between;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: 0.45rem 0.6rem;
+  text-align: right;
+  border-bottom: 1px solid var(--line);
+}
+
+th:first-child,
+td:first-child {
+  text-align: left;
+}
+
+/* In a match */
+
+/* The HUD and the touch controls grow with the screen. Everything in the HUD is sized in em. */
+.game {
+  --top: max(0.7rem, env(safe-area-inset-top));
+  --right: max(1rem, env(safe-area-inset-right));
+  --bottom: max(0.8rem, env(safe-area-inset-bottom));
+  --left: max(1rem, env(safe-area-inset-left));
+  /* Size of a round touch button. Lying down, the meters need room between the two thumbs. */
+  --across: 10;
+  --tb: min(
+    clamp(46px, 13.5vmin, 72px) * var(--button-scale, 1),
+    (100vw - var(--left) - var(--right) - 4px) / var(--across)
+  );
+  position: fixed;
+  inset: 0;
+  font-size: clamp(13px, 0.75vmin + 10.6px, 22px);
+  line-height: 1.35;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.game canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  outline: none;
+  touch-action: none;
+}
+
+.hud {
+  position: absolute;
+  inset: 0;
+  padding: var(--top) var(--right) var(--bottom) var(--left);
+  pointer-events: none;
+  text-shadow:
+    0 1px 2px #000,
+    0 0 5px rgb(0 0 0 / 70%);
+}
+
+/* The game behind the text is much brighter than a menu. */
+.hud .muted {
+  color: #d6d2c4;
+}
+
+.hud-top {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.hud-top strong {
+  font-family: var(--display);
+  font-size: 1.25em;
+}
+
+.phase-track {
+  width: 11em;
+  height: 3px;
+  margin-top: 0.25em;
+  background: rgb(0 0 0 / 55%);
+}
+
+.phase-fill {
+  height: 100%;
+  transform-origin: left;
+  background: var(--lamp);
+}
+
+.in-lobby > :not(.hud-side),
+.in-lobby .objectives {
+  visibility: hidden;
+}
+
+.hud-side {
+  position: absolute;
+  top: var(--top);
+  right: var(--right);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  max-width: 34%;
+  text-align: right;
+  font-size: 0.9em;
+}
+
+.connection::before {
+  content: '';
+  display: inline-block;
+  width: 0.5em;
+  height: 0.5em;
+  margin-right: 0.4em;
+  border-radius: 50%;
+  background: var(--stamina);
+}
+
+.connection.slow::before {
+  background: var(--lamp);
+}
+
+.connection.bad::before {
+  background: var(--blood);
+}
+
+.performance {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.objectives .done {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.power {
+  color: #ff8d78;
+}
+
+.power.on {
+  color: var(--stamina);
+}
+
+.clock {
+  color: var(--lamp);
+  font-variant-numeric: tabular-nums;
+}
+
+.team {
+  position: absolute;
+  top: var(--top);
+  left: var(--left);
+}
+
+.team li {
+  display: flex;
+  gap: 0.6em;
+}
+
+.team .downed {
+  color: #ff8d78;
+}
+
+.team .dead {
+  text-decoration: line-through;
+  opacity: 0.6;
+}
+
+.hud-vitals,
+.hud-weapon {
+  position: absolute;
+  bottom: var(--bottom);
+}
+
+.team .offline {
+  opacity: 0.6;
+}
+
+/* Only a box of its own on touchscreens. */
+.hud-bottom {
+  display: contents;
+}
+
+.hud-vitals {
+  left: var(--left);
+  width: 13em;
+}
+
+.hud-weapon {
+  right: var(--right);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.ammo {
+  font-family: var(--display);
+  font-size: 1.8em;
+  line-height: 1.1;
+}
+
+.meter {
+  display: grid;
+  grid-template-columns: 4.6em 1fr;
+  align-items: center;
+  font-size: 0.9em;
+}
+
+.meter-track {
+  height: 0.5em;
+  background: rgb(0 0 0 / 60%);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.meter-fill {
+  height: 100%;
+  transform-origin: left;
+  background: var(--lamp);
+}
+
+.meter-health .meter-fill {
+  background: var(--blood);
+}
+
+.meter-stamina .meter-fill {
+  background: var(--stamina);
+}
+
+.meter-hunger .meter-fill {
+  background: #c98a3c;
+}
+
+.meter-thirst .meter-fill {
+  background: #4f9cc4;
+}
+
+.meter-battery .meter-fill {
+  background: #e2d37a;
+}
+
+.meter.low span {
+  color: #ff8d78;
+}
+
+.crosshair {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  margin: -3px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 75%);
+}
+
+.crosshair.hit {
+  background: var(--lamp);
+  scale: 1.8;
+}
+
+.crosshair.kill {
+  background: var(--blood);
+  scale: 2.6;
+}
+
+.prompt,
+.toast,
+.banner {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 90%;
+  text-align: center;
+}
+
+.prompt {
+  top: 58%;
+}
+
+.prompt.unavailable {
+  color: var(--muted);
+}
+
+.work {
+  position: absolute;
+  top: calc(58% + 2.1em);
+  left: 50%;
+  width: 9em;
+  height: 0.35em;
+  transform: translateX(-50%);
+  background: rgb(0 0 0 / 60%);
+}
+
+.work-fill {
+  height: 100%;
+  transform: scaleX(var(--progress, 0));
+  transform-origin: left;
+  background: var(--lamp);
+}
+
+.announcement {
+  position: absolute;
+  top: 17%;
+  left: 50%;
+  width: 90%;
+  transform: translateX(-50%);
+  text-align: center;
+  font-family: var(--display);
+  font-size: clamp(1.3em, 3.4vw, 2em);
+  opacity: 0;
+  transition: opacity 0.6s;
+}
+
+.announcement.visible {
+  opacity: 1;
+}
+
+.toast {
+  top: 30%;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.toast.visible {
+  opacity: 1;
+}
+
+.banner {
+  top: 38%;
+  font-family: var(--display);
+  font-size: 1.5em;
+  color: #ffa08f;
+  white-space: pre-line;
+}
+
+.spectating .banner {
+  top: 15%;
+  font-size: 1.25em;
+}
+
+.spectating .hud-vitals,
+.spectating .hud-weapon,
+.spectating .announcement {
+  display: none;
+}
+
+.hurt {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: radial-gradient(ellipse at center, transparent 45%, rgb(190 30 15 / 70%) 100%);
+}
+
+.danger {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: radial-gradient(ellipse at center, transparent 55%, rgb(90 8 4 / 75%) 100%);
+}
+
+.hurt.active {
+  animation: hurt 0.5s ease-out;
+}
+
+@keyframes hurt {
+  from {
+    opacity: 1;
+  }
+}
+
+.lobby,
+.pause,
+.inventory {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(92%, 24rem);
+  max-height: 94%;
+  font-size: 1rem;
+  line-height: 1.5;
+  overscroll-behavior: contain;
+  overflow-y: auto;
+  z-index: 3;
+}
+
+.room-code {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+
+.room-code button {
+  min-height: 2.25rem;
+  margin-left: auto;
+  padding: 0.2rem 0.8rem;
+}
+
+.lobby-players li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.25rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.lobby-players .status {
+  color: var(--muted);
+}
+
+.lobby-players .ready .status {
+  color: var(--stamina);
+}
+
+.lobby-players .offline .status {
+  color: #ff8d78;
+}
+
+.keys {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.1rem 1rem;
+  font-size: 0.9rem;
+}
+
+.keys dt {
+  color: var(--lamp);
+}
+
+.keys dd {
+  margin: 0;
+}
+
+input[type='range'] {
+  padding: 0;
+  accent-color: var(--lamp);
+}
+
+.inventory {
+  width: min(94%, 31rem);
+}
+
+.inventory-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.inventory-rows li {
+  display: grid;
+  grid-template-columns: 2rem 1fr auto;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.3rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.inventory-rows .item-name {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.inventory-rows .item-name .muted {
+  font-size: 0.85rem;
+}
+
+.inventory-rows .item-actions {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.inventory-rows button {
+  min-height: 2.4rem;
+  padding: 0.2rem 0.65rem;
+}
+
+.lobby code {
+  font-size: 1.5rem;
+  letter-spacing: 0.12em;
+  color: var(--lamp);
+  user-select: all;
+  -webkit-user-select: all;
+}
+
+/* Touch controls. Positions of buttons are the distance of their centre from the corner. */
+
+.touch {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+.touch * {
+  touch-action: none;
+}
+
+.look-area {
+  position: absolute;
+  inset: 0;
+}
+
+.stick-zone {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 42%;
+  height: 68%;
+}
+
+.stick {
+  position: absolute;
+  left: var(--left);
+  bottom: var(--bottom);
+  width: calc(var(--tb) * 2.2);
+  height: calc(var(--tb) * 2.2);
+  border-radius: 50%;
+  border: 1px solid rgb(255 255 255 / 30%);
+  background: rgb(0 0 0 / 25%);
+  opacity: 0.7;
+}
+
+.stick.held {
+  opacity: 1;
+}
+
+.stick-knob {
+  position: absolute;
+  inset: 31%;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 45%);
+}
+
+.touch button {
+  min-height: 0;
+  padding: 0;
+  border-color: rgb(255 255 255 / 35%);
+  background: rgb(10 12 10 / 55%);
+  font-size: clamp(11px, calc(var(--tb) * 0.245), 17px);
+  line-height: 1;
+  text-shadow: 0 1px 3px #000;
+}
+
+.touch-sprint,
+.touch-actions button {
+  position: absolute;
+  width: var(--tb);
+  height: var(--tb);
+  border-radius: 50%;
+}
+
+.touch .touch-sprint {
+  left: calc(var(--left) + var(--tb) * 2.05);
+  bottom: calc(var(--bottom) + var(--tb) * 2);
+}
+
+.touch-actions button {
+  --x: 0;
+  --y: 0;
+  right: calc(var(--right) + var(--tb) * (var(--x) - 0.5));
+  bottom: calc(var(--bottom) + var(--tb) * (var(--y) - 0.5));
+}
+
+.touch-actions .touch-attack {
+  right: var(--right);
+  bottom: var(--bottom);
+  width: calc(var(--tb) * 1.55);
+  height: calc(var(--tb) * 1.55);
+  background: rgb(150 40 25 / 70%);
+  font-size: clamp(13px, calc(var(--tb) * 0.3), 21px);
+}
+
+.touch-actions .touch-jump {
+  --x: 2.13;
+  --y: 0.54;
+}
+
+.touch-actions .touch-use {
+  --x: 1.9;
+  --y: 1.62;
+}
+
+.touch-actions .touch-reload {
+  --x: 0.85;
+  --y: 2.13;
+}
+
+.touch-actions .touch-swap {
+  --x: 2.98;
+  --y: 1.2;
+}
+
+.touch button.held,
+.touch button:active,
+.touch-sprint[aria-pressed='true'] {
+  border-color: var(--lamp);
+  background: rgb(255 179 71 / 45%);
+}
+
+.touch .touch-use.ready {
+  border-color: var(--lamp);
+  background: var(--lamp);
+  color: #1b1204;
+  font-weight: 600;
+  text-shadow: none;
+}
+
+.touch-utility {
+  position: absolute;
+  top: var(--top);
+  right: var(--right);
+  display: flex;
+  gap: 0.5rem;
+}
+
+.touch-utility button {
+  width: max(44px, var(--tb));
+  height: max(40px, calc(var(--tb) * 0.8));
+}
+
+/* Only what works in the current situation is on the screen. */
+
+[data-mode='panel'] .touch,
+[data-mode='downed'] .touch :is(.touch-actions, .touch-light, .touch-bag),
+[data-mode='dead'] .touch :is(.touch-actions :not(.touch-attack), .touch-light, .touch-bag),
+:is([data-mode='downed'], [data-mode='dead']) .touch :is(.stick-zone, .touch-sprint) {
+  display: none;
+}
+
+/* The thumbs cover the lower corners, so everything to read sits between and above them. */
+
+.touch-mode .hud-side {
+  top: calc(var(--top) + max(40px, var(--tb) * 0.8) + 0.4em);
+}
+
+.touch-mode .hud-bottom {
+  position: absolute;
+  left: calc(var(--left) + var(--tb) * 2.3);
+  right: calc(var(--right) + var(--tb) * 2.75);
+  bottom: var(--bottom);
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 0.3em;
+}
+
+.touch-mode :is(.hud-vitals, .hud-weapon) {
+  position: static;
+}
+
+.touch-mode .hud-vitals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(3.5em, 1fr));
+  gap: 0.2em 0.5em;
+  width: 100%;
+  max-width: 28em;
+}
+
+.touch-mode .hud-weapon {
+  align-items: center;
+  max-width: calc(100% - var(--tb) * 1.5);
+  text-align: center;
+}
+
+.touch-mode .meter {
+  display: block;
+}
+
+.touch-mode .meter-track {
+  height: 0.4em;
+}
+
+.touch-mode .ammo {
+  font-size: 1.45em;
+}
+
+.touch-mode .spectating .banner {
+  max-width: 50%;
+}
+
+/* Between the team on the left and the objectives on the right. */
+.touch-mode .announcement {
+  top: 21%;
+  width: 50%;
+  font-size: 1.5em;
+  line-height: 1.2;
+}
+
+.rotate-hint {
+  display: none;
+}
+
+@media (orientation: portrait) {
+  .game {
+    --across: 5.7;
+  }
+
+  .touch-mode .rotate-hint {
+    display: block;
+  }
+
+  .stick-zone {
+    width: 46%;
+    height: 45%;
+  }
+
+  .touch-mode .hud-top {
+    align-items: flex-start;
+    text-align: left;
+  }
+
+  .touch-mode .phase-track {
+    width: 8em;
+  }
+
+  .touch-mode .team {
+    top: calc(var(--top) + 4.4em);
+  }
+
+  .touch-mode .hud-side {
+    max-width: 48%;
+  }
+
+  .touch-mode .hud-bottom {
+    left: var(--left);
+    right: var(--right);
+    bottom: calc(var(--bottom) + var(--tb) * 3.3);
+  }
+
+  .touch-mode .hud-weapon {
+    max-width: 100%;
+  }
+
+  .touch-mode .announcement {
+    top: 27%;
+    width: 90%;
+  }
+
+  .touch-mode .spectating .banner {
+    top: 30%;
+    max-width: 90%;
+  }
+}
+
+@media (max-width: 600px) {
+  .night-name {
+    display: none;
+  }
+}
+
+/* Connection trouble, on every screen */
+
+.connection-notice {
+  position: fixed;
+  top: calc(max(0.7rem, env(safe-area-inset-top)) + 3.4rem);
+  left: 50%;
+  z-index: 10;
+  width: max-content;
+  max-width: calc(100% - 2rem);
+  padding: 0.4rem 0.9rem;
+  transform: translateX(-50%);
+  border-radius: 4px;
+  background: #7d2417;
+  color: #fff;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* Phones */
+
+@media (max-height: 520px), (max-width: 640px) {
+  .screen {
+    gap: 1.2rem;
+    padding-block: 1.2rem;
+  }
+
+  .panel {
+    gap: 0.7rem;
+    padding: 1rem;
+  }
+
+  .inventory {
+    max-height: 97%;
+  }
+}
+
+@media (max-height: 520px) and (min-width: 560px) {
+  /* Lying down there is room beside the title but not below it. */
+  .screen:not(.menu) {
+    flex-direction: row;
+    gap: 2rem;
+  }
+
+  .screen:not(.menu) .title {
+    flex: 0 1 20rem;
+  }
+
+  .title-main {
+    font-size: clamp(2.6rem, 9vw, 4.6rem);
+  }
+
+  .title-sub {
+    font-size: clamp(1.1rem, 3.4vw, 1.9rem);
+  }
+
+  .tagline {
+    margin-top: 0.5rem;
+  }
+
+  .game :is(.lobby, .pause) {
+    width: min(94%, 34rem);
+  }
+
+  .keys {
+    grid-template-columns: auto 1fr auto 1fr;
+  }
+
+  /* A full room must not push the Start button off the screen. */
+  .lobby .primary {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+  }
+
+  .lobby .primary:disabled {
+    opacity: 1;
+    background: #7d6338;
+    border-color: #7d6338;
+  }
+
+  .lobby-players {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 1.5rem;
+  }
+
+  .lobby-players span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .lobby-players .status {
+    flex-shrink: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .title-main {
+    animation: none;
+  }
+
+  .hurt.active {
+    animation-timing-function: linear;
+  }
+}

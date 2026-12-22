@@ -1,0 +1,53 @@
+# BROWNOUT: SURVIVAL NIGHTS
+
+Cooperative first-person zombie survival for PC and Android browsers. npm workspaces: `shared`,
+`server` (Node.js, Colyseus), `client` (Vite, Babylon.js). Start with `docs/ARCHITECTURE.md`.
+
+## Commands
+
+- `npm run dev` with `npm run emulators` in a second terminal
+- `npm run typecheck && npm run lint && npm test` before finishing any change
+- Deployment: client on Vercel (`vercel.json`), server on Render (`render.yaml`); see `docs/DEPLOYMENT.md`.
+  Deploy, publish rules or change Firebase billing only when the user asks.
+- `npm run test:emulator` after touching rules, auth, rooms or `server/src/database` (needs Java 21+;
+  stop `npm run emulators` first)
+
+## Rules that must hold
+
+- **The server decides.** Clients send intent (`input`, `attack` angles), never positions, damage,
+  kills or results. New messages need a Zod schema in `shared/src/schemas/messages.ts`.
+- **Firebase is the only database and authentication provider.** Stay within the free Spark plan:
+  no Cloud Functions, no paid services.
+- **Firestore holds persistent data only**, written once per match. Movement, combat and room state
+  stay in Colyseus memory.
+- **Players cannot write their own stats, progress, achievements or match history.** Only the
+  server writes them, through `MatchRepository`, after `validateMatchResult`.
+- **No admin credentials in `client/` or in git.** `firebase-admin` is server-only; ESLint enforces it.
+- **Never replicate a Firebase UID** or other private data in room state or broadcasts.
+- `stepMovement` runs on both client and server. Keep it deterministic: no clocks or randomness.
+- Never spread a Colyseus state object (`{ ...player }`): its fields live on the prototype, so the copy
+  has none of them. Name the fields you need.
+
+## Conventions
+
+- Imports in `shared` and `server` end in `.js`; `client` imports have no extension.
+- The server imports `@brownout/shared` from its `dist`. Run `npm run build:shared` if types look stale
+  (`npm run dev` rebuilds it automatically).
+- Game rules go in a system under `server/src/<area>/` and are tested through `Simulation`, without a
+  network. `SurvivalRoom` only connects clients to it.
+- Zombie kinds differ only in `shared/src/constants/zombies.ts`. Behaviour belongs in `ZombieBrain`,
+  what they notice in `senses.ts`.
+- `findInteraction` in `shared` decides what the interact button does. The server acts on it and the
+  client shows its prompt, so change it there.
+- Balance numbers live in `shared/src/constants/`. Bump `PROTOCOL_VERSION` for incompatible changes
+  to messages, room state or shared simulation.
+- The display name rule exists in both `shared/src/schemas/messages.ts` and `firebase/firestore.rules`.
+- Graphics levels live in `client/src/scenes/graphics.ts`. Never set `renderListPredicate` on a shadow map:
+  it makes Babylon rebuild every shader on every frame.
+- Both `vercel.json` and `firebase.json` carry the Content Security Policy. A new outside service needs an
+  entry in both.
+- Emulator tests share `server/test/emulator/helpers.ts`. `match.test.ts` plays one match in order, so its tests
+  depend on each other.
+- Touch button sizes and positions are in `--tb` units in `client/src/ui/styles.css`.
+- Use `el()` from `client/src/ui/dom.ts`; it sets text safely. Never use `innerHTML`.
+- Stay on TypeScript 6.0 until `typescript-eslint` supports 7.
