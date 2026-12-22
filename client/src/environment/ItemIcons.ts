@@ -1,0 +1,148 @@
+import type { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { isWeaponItem, type ItemKind } from '@brownout/shared';
+
+/** Sharp on phones, where a slot of 48 px has two or three times as many real pixels. */
+const ICON_SIZE = 128;
+/** Painted larger and then shrunk, which smooths the edges. */
+const PAINT_SIZE = ICON_SIZE * 2;
+/** Room around an icon, as a share of its size. */
+const MARGIN = 0.06;
+const LIGHT = [-0.37, 0.78, -0.5] as const;
+const AMBIENT = 0.75;
+const DIRECT = 0.55;
+
+interface View {
+  readonly yaw: number;
+  readonly pitch: number;
+  /** Turns the finished picture, so long weapons lie across the corners. */
+  readonly roll: number;
+}
+
+const FROM_THE_SIDE: View = { yaw: Math.PI / 2 - 0.2, pitch: 0.15, roll: 0.62 };
+const FROM_ABOVE: View = { yaw: 0.55, pitch: 0.42, roll: 0 };
+
+/**
+ * Pictures of the items for the inventory, painted on a 2D canvas from the same shapes that lie on
+ * the ground. So they look alike by day and night, need no files and are ready at once.
+ */
+export class ItemIcons {
+  private readonly icons = new Map<ItemKind, HTMLCanvasElement>();
+
+  constructor(private readonly shapes: Readonly<Record<ItemKind, Mesh>>) {}
+
+  /** Fills a canvas with the picture of an item, or clears it. */
+  draw(target: HTMLCanvasElement, kind: ItemKind | ''): void {
+    target.width = ICON_SIZE;
+    target.height = ICON_SIZE;
+    if (kind === '') return;
+    target.getContext('2d')?.drawImage(this.iconOf(kind), 0, 0, ICON_SIZE, ICON_SIZE);
+  }
+
+  private iconOf(kind: ItemKind): HTMLCanvasElement {
+    let icon = this.icons.get(kind);
+    if (!icon) {
+      icon = document.createElement('canvas');
+      icon.width = PAINT_SIZE;
+      icon.height = PAINT_SIZE;
+      const pixels = iconPixels(this.shapes[kind], kind, PAINT_SIZE);
+      icon.getContext('2d')?.putImageData(new ImageData(pixels, PAINT_SIZE), 0, 0);
+      this.icons.set(kind, icon);
+    }
+    return icon;
+  }
+}
+
+/** Paints a mesh into a square of RGBA pixels, scaled to fit. */
+export function iconPixels(
+  mesh: Mesh,
+  kind: ItemKind,
+  size: number,
+): Uint8ClampedArray<ArrayBuffer> {
+  const positions = mesh.getVerticesData('position') ?? [];
+  const normals = mesh.getVerticesData('normal') ?? [];
+  const colors = mesh.getVerticesData('color') ?? [];
+  const indices = mesh.getIndices() ?? [];
+  const turn = rotation(isWeaponItem(kind) ? FROM_THE_SIDE : FROM_ABOVE);
+
+  const turned: Vector[] = [];
+  for (let vertex = 0; vertex * 3 < positions.length; vertex++) {
+    turned.push(turn(vectorAt(positions, vertex)));
+  }
+  const xs = turned.map(([x]) => x);
+  const ys = turned.map(([, y]) => y);
+  const [left, right] = [Math.min(...xs), Math.max(...xs)];
+  const [bottom, top] = [Math.min(...ys), Math.max(...ys)];
+  const scale = (size * (1 - 2 * MARGIN)) / Math.max(right - left, top - bottom);
+  const placed = turned.map(([x, y, depth]): Vector => [
+    size / 2 + (x - (left + right) / 2) * scale,
+    size / 2 - (y - (top + bottom) / 2) * scale,
+    depth,
+  ]);
+
+  const pixels = new Uint8ClampedArray(size * size * 4);
+  const depths = new Float32Array(size * size).fill(Infinity);
+  for (let index = 0; index + 2 < indices.length; index += 3) {
+    const first = indices[index] ?? 0;
+    const a = placed[first];
+    const b = placed[indices[index + 1] ?? 0];
+    const c = placed[indices[index + 2] ?? 0];
+    if (!a || !b || !c) continue;
+    const normal = turn(vectorAt(normals, first));
+    const lit = Math.max(0, normal[0] * LIGHT[0] + normal[1] * LIGHT[1] + normal[2] * LIGHT[2]);
+    const light = 255 * (AMBIENT + DIRECT * lit);
+    const color = [0, 1, 2].map((channel) => (colors[first * 4 + channel] ?? 1) * light);
+
+    fillTriangle(a, b, c, size, (pixel, depth) => {
+      if (depth >= (depths[pixel] ?? 0)) return;
+      depths[pixel] = depth;
+      pixels.set([...color, 255], pixel * 4);
+    });
+  }
+  return pixels;
+}
+
+/** Visits every pixel whose middle lies in the triangle, with its depth there. */
+function fillTriangle(
+  a: Vector,
+  b: Vector,
+  c: Vector,
+  size: number,
+  visit: (pixel: number, depth: number) => void,
+): void {
+  const area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  if (area === 0) return;
+  const lastRow = Math.min(size - 1, Math.floor(Math.max(a[1], b[1], c[1])));
+  const lastColumn = Math.min(size - 1, Math.floor(Math.max(a[0], b[0], c[0])));
+  for (let row = Math.max(0, Math.floor(Math.min(a[1], b[1], c[1]))); row <= lastRow; row++) {
+    const y = row + 0.5;
+    const firstColumn = Math.max(0, Math.floor(Math.min(a[0], b[0], c[0])));
+    for (let column = firstColumn; column <= lastColumn; column++) {
+      const x = column + 0.5;
+      const toB = ((x - a[0]) * (c[1] - a[1]) - (y - a[1]) * (c[0] - a[0])) / area;
+      const toC = ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])) / area;
+      if (toB < 0 || toC < 0 || toB + toC > 1) continue;
+      visit(row * size + column, a[2] + toB * (b[2] - a[2]) + toC * (c[2] - a[2]));
+    }
+  }
+}
+
+type Vector = readonly [x: number, y: number, z: number];
+
+/** Turns the model in front of a viewer who looks along +z, with x to the right and y up. */
+function rotation({ yaw, pitch, roll }: View): (vector: readonly number[]) => Vector {
+  const [sinYaw, cosYaw] = [Math.sin(yaw), Math.cos(yaw)];
+  const [sinPitch, cosPitch] = [Math.sin(pitch), Math.cos(pitch)];
+  const [sinRoll, cosRoll] = [Math.sin(roll), Math.cos(roll)];
+  return ([x = 0, y = 0, z = 0]) => {
+    const across = x * cosYaw + z * sinYaw;
+    const away = z * cosYaw - x * sinYaw;
+    const up = y * cosPitch + away * sinPitch;
+    const depth = away * cosPitch - y * sinPitch;
+    return [across * cosRoll - up * sinRoll, across * sinRoll + up * cosRoll, depth];
+  };
+}
+
+function vectorAt(values: ArrayLike<number>, vertex: number): Vector {
+  const at = vertex * 3;
+  return [values[at] ?? 0, values[at + 1] ?? 0, values[at + 2] ?? 0];
+}

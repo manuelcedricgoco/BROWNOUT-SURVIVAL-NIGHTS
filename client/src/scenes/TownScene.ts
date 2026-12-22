@@ -6,6 +6,7 @@ import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Scene } from '@babylonjs/core/scene';
 import { isGeneratorRunning, PLAYER_EYE_HEIGHT, type SurvivalState } from '@brownout/shared';
 import { WeaponView } from '../combat/WeaponView';
+import { ItemIcons } from '../environment/ItemIcons';
 import { ItemRenderer } from '../environment/ItemRenderer';
 import { Lighting } from '../environment/Lighting';
 import { Particles } from '../environment/Particles';
@@ -39,6 +40,8 @@ export interface PerformanceReport extends FrameReport {
 export class TownScene {
   readonly weapon: WeaponView;
   readonly teammates: RemotePlayers;
+  /** Pictures of the items for the inventory. */
+  readonly icons: ItemIcons;
   private readonly engine: Engine;
   private readonly scene: Scene;
   private readonly camera: FreeCamera;
@@ -95,6 +98,7 @@ export class TownScene {
     this.particles = new Particles(this.scene);
     this.safehouse = new Safehouse(this.scene);
     this.items = new ItemRenderer(this.scene);
+    this.icons = new ItemIcons(this.items.templates);
     this.zombies = new ZombieRenderer(this.scene);
     this.teammates = new RemotePlayers(this.scene, localSessionId);
     this.weapon = new WeaponView(this.scene, this.camera);

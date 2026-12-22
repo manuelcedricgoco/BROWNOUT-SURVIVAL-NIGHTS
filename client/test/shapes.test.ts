@@ -1,0 +1,83 @@
+import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { Scene } from '@babylonjs/core/scene';
+import { ITEM_KINDS, WEAPON_IDS, WEAPONS } from '@brownout/shared';
+import { afterAll, describe, expect, it } from 'vitest';
+import { weaponSound } from '../src/audio/SoundBoard';
+import { iconPixels } from '../src/environment/ItemIcons';
+import { ITEM_SHAPES } from '../src/environment/itemShapes';
+import { MeshSketch } from '../src/environment/MeshSketch';
+
+const engine = new NullEngine();
+const scene = new Scene(engine);
+const material = new StandardMaterial('test', scene);
+afterAll(() => engine.dispose());
+
+function build(kind: (typeof ITEM_KINDS)[number]) {
+  const sketch = new MeshSketch();
+  ITEM_SHAPES[kind](sketch);
+  return sketch.build(kind, scene, material);
+}
+
+describe('item shapes', () => {
+  it.each(ITEM_KINDS)('%s has a size that can be seen and carried', (kind) => {
+    const { minimum, maximum } = build(kind).getBoundingInfo().boundingBox;
+    const size = maximum.subtract(minimum);
+    const longest = Math.max(size.x, size.y, size.z);
+    expect(longest).toBeGreaterThan(0.15);
+    expect(longest).toBeLessThan(1.5);
+  });
+
+  it('look different from each other', () => {
+    const looks = ITEM_KINDS.map((kind) => {
+      const mesh = build(kind);
+      return JSON.stringify([
+        mesh.getVerticesData('position'),
+        [...(mesh.getVerticesData('color') ?? [])],
+      ]);
+    });
+    expect(new Set(looks).size).toBe(ITEM_KINDS.length);
+  });
+});
+
+describe('item icons', () => {
+  const SIZE = 64;
+
+  it.each(ITEM_KINDS)('%s fills its icon without being cut off', (kind) => {
+    const pixels = iconPixels(build(kind), kind, SIZE);
+    const columns: number[] = [];
+    const rows: number[] = [];
+    for (let index = 0; index < SIZE * SIZE; index++) {
+      if (pixels[index * 4 + 3] === 0) continue;
+      columns.push(index % SIZE);
+      rows.push(Math.floor(index / SIZE));
+    }
+    const width = Math.max(...columns) - Math.min(...columns);
+    const height = Math.max(...rows) - Math.min(...rows);
+    expect(Math.max(width, height)).toBeGreaterThan(SIZE * 0.8);
+    expect(Math.min(...columns, ...rows)).toBeGreaterThan(0);
+    expect(Math.max(...columns, ...rows)).toBeLessThan(SIZE - 1);
+  });
+
+  it('show a label in front of the can it is on', () => {
+    const pixels = iconPixels(build('sardines'), 'sardines', SIZE);
+    const row = SIZE / 2;
+    const seen: boolean[] = [];
+    for (let column = 0; column < SIZE; column++) {
+      const at = (row * SIZE + column) * 4;
+      // The label is yellow and the can is red.
+      if (pixels[at + 3] !== 0) seen.push((pixels[at + 1] ?? 0) > (pixels[at] ?? 0) * 0.6);
+    }
+    expect(seen.length).toBeGreaterThan(10);
+    expect(seen).not.toContain(false);
+  });
+});
+
+describe('weapon sounds', () => {
+  it('bang for guns and swish for the rest', () => {
+    for (const id of WEAPON_IDS) {
+      expect(weaponSound(id) === 'bolo', id).toBe(WEAPONS[id].ammo === null);
+    }
+    expect(weaponSound('machineGun')).toBe('rifle');
+  });
+});

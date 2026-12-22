@@ -3,12 +3,23 @@ import type { InstancedMesh } from '@babylonjs/core/Meshes/instancedMesh';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
-import type { SurvivalState, WeaponId } from '@brownout/shared';
+import {
+  BACKPACK_KINDS,
+  CLOTHING_KINDS,
+  heldWeapon,
+  VEST_KINDS,
+  WEAPON_ITEMS,
+  WEAPONS,
+  type SurvivalState,
+  type WeaponItem,
+} from '@brownout/shared';
+import { drawWeapon } from '../combat/weaponShapes';
 import { smoothing, turnTowards } from '../environment/interpolation';
 import { MeshSketch } from '../environment/MeshSketch';
 import type { SoftShadows } from '../environment/SoftShadows';
 import { createMaterial, createPaintedMaterial } from '../environment/materials';
 import { NameTag } from './NameTag';
+import { WORN_SHAPES, type WornKind } from './wornShapes';
 
 const SHIRTS = [
   '#4c78a8',
@@ -22,13 +33,20 @@ const SHIRTS = [
 ];
 const HIP = 0.85;
 const SHOULDER = 1.38;
+/** Weapons in the hands of others are a little larger, to be told apart from a distance. */
+const HELD_SCALE = 1.3;
+
+/** Places on a body that can show an item. */
+type Place = 'hand' | 'backpack' | 'vest' | 'clothing';
+type Shown = WeaponItem | WornKind;
 
 interface PlayerView {
   readonly root: TransformNode;
   readonly torso: Mesh;
   readonly legs: readonly InstancedMesh[];
   readonly arms: TransformNode;
-  readonly weapons: Readonly<Record<WeaponId, InstancedMesh>>;
+  /** What is shown right now, and the mesh for it. */
+  readonly shown: Map<Place, { readonly kind: Shown; readonly mesh: InstancedMesh }>;
   readonly lamp: InstancedMesh;
   readonly tag: NameTag;
   stride: number;
@@ -41,7 +59,7 @@ export class RemotePlayers {
   private readonly material;
   private readonly leg: Mesh;
   private readonly lamp: Mesh;
-  private readonly weapons: Readonly<Record<WeaponId, Mesh>>;
+  private readonly gear: Readonly<Record<Shown, Mesh>>;
   private readonly views = new Map<string, PlayerView>();
 
   constructor(
@@ -60,16 +78,18 @@ export class RemotePlayers {
         .box('#1b1b1b', 0.17, 0.1, 0.28, { y: -HIP + 0.05, z: 0.05 }),
       'teammate-leg',
     );
-    this.weapons = {
-      bolo: hidden(new MeshSketch().box('#9aa3a8', 0.03, 0.08, 0.6, { z: 0.35 }), 'held-bolo'),
-      pistol: hidden(new MeshSketch().box('#33363a', 0.05, 0.11, 0.26, { z: 0.2 }), 'held-pistol'),
-      shotgun: hidden(
-        new MeshSketch()
-          .box('#3a3d40', 0.05, 0.06, 0.7, { z: 0.45 })
-          .box('#5a412b', 0.06, 0.1, 0.35, { z: 0 }),
-        'held-shotgun',
-      ),
-    };
+    const gear: [Shown, Mesh][] = [];
+    for (const id of WEAPON_ITEMS) {
+      const sketch = new MeshSketch();
+      drawWeapon(id, sketch);
+      gear.push([id, hidden(sketch, `held-${id}`)]);
+    }
+    for (const kind of [...BACKPACK_KINDS, ...VEST_KINDS, ...CLOTHING_KINDS]) {
+      const sketch = new MeshSketch();
+      WORN_SHAPES[kind](sketch);
+      gear.push([kind, hidden(sketch, `worn-${kind}`)]);
+    }
+    this.gear = Object.fromEntries(gear) as Record<Shown, Mesh>;
     this.lamp = new MeshSketch()
       .blob('#ffffff', 0.13, 0.13)
       .build('teammate-lamp', scene, createMaterial(scene, 'teammate-lamp', '#fff1d0', '#ffe6b0'));
@@ -98,7 +118,7 @@ export class RemotePlayers {
         view.root.position.set(player.x, player.y, player.z);
         this.views.set(sessionId, view);
       }
-      const { root, legs, arms, weapons, lamp, tag } = view;
+      const { root, legs, arms, lamp, tag } = view;
       const visible = player.status !== 'dead' && player.connected;
       root.setEnabled(visible);
       if (visible) shadows.place(root.position.x, root.position.y, root.position.z, 0.6);
@@ -120,10 +140,14 @@ export class RemotePlayers {
       if (right) right.rotation.x = -Math.sin(view.stride) * swing;
 
       view.kick = Math.max(0, view.kick - deltaSeconds * 4.5);
-      const melee = player.weapon === 'bolo';
+      const weapon = heldWeapon(player);
+      const melee = WEAPONS[weapon].ammo === null;
       arms.rotation.x = player.pitch - view.kick * (melee ? -0.9 : 0.25);
       arms.rotation.y = melee ? -view.kick : 0;
-      for (const [id, mesh] of Object.entries(weapons)) mesh.isVisible = id === player.weapon;
+      this.show(view, 'hand', weapon === 'fists' ? '' : weapon);
+      this.show(view, 'backpack', player.backpack);
+      this.show(view, 'vest', player.vest);
+      this.show(view, 'clothing', player.clothing);
       lamp.isVisible = player.flashlightOn;
 
       const downed = player.status === 'downed';
@@ -141,11 +165,27 @@ export class RemotePlayers {
     }
   }
 
+  /** Swaps the mesh only when a teammate changes what they hold or wear. */
+  private show({ shown, root, arms }: PlayerView, place: Place, kind: Shown | ''): void {
+    const before = shown.get(place);
+    if ((before?.kind ?? '') === kind) return;
+    before?.mesh.dispose();
+    shown.delete(place);
+    if (kind === '') return;
+    const mesh = this.gear[kind].createInstance(`${place}-${root.name}`);
+    const inHand = place === 'hand';
+    mesh.parent = inHand ? arms : root;
+    if (inHand) {
+      mesh.position.set(0.2, -0.03, 0.42);
+      mesh.scaling.setAll(HELD_SCALE);
+    }
+    shown.set(place, { kind, mesh });
+  }
+
   private createView(sessionId: string, color: string): PlayerView {
     const root = new TransformNode(`teammate-${sessionId}`, this.scene);
     const torso = new MeshSketch()
       .box(color, 0.44, 0.58, 0.25, { y: HIP + 0.29 })
-      .box('#4a4234', 0.34, 0.44, 0.18, { y: HIP + 0.32, z: -0.2 })
       .blob('#a67c5a', 0.26, 0.3, { y: 1.62 })
       .box('#2a211b', 0.27, 0.1, 0.27, { y: 1.74 })
       .build(`teammate-torso-${sessionId}`, this.scene, this.material);
@@ -177,11 +217,7 @@ export class RemotePlayers {
       torso,
       legs,
       arms,
-      weapons: {
-        bolo: hold(this.weapons.bolo, 0.2, 0.42),
-        pistol: hold(this.weapons.pistol, 0.2, 0.42),
-        shotgun: hold(this.weapons.shotgun, 0.2, 0.25),
-      },
+      shown: new Map(),
       lamp: hold(this.lamp, -0.2, 0.42),
       tag: new NameTag(this.scene, sessionId, root),
       stride: 0,

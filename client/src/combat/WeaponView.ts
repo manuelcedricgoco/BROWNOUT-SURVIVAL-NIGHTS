@@ -1,42 +1,11 @@
 import type { Camera } from '@babylonjs/core/Cameras/camera';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
-import { WEAPON_IDS, type WeaponId } from '@brownout/shared';
+import { WEAPON_IDS, WEAPONS, type WeaponId } from '@brownout/shared';
 import { MeshSketch } from '../environment/MeshSketch';
 import { createPaintedMaterial } from '../environment/materials';
+import { drawHands, drawWeapon, MUZZLE_Z } from './weaponShapes';
 
-const HAND = '#a67c5a';
-const SLEEVE = '#4c5a66';
-
-const SHAPES: Readonly<Record<WeaponId, (sketch: MeshSketch) => void>> = {
-  bolo: (sketch) => {
-    sketch.box('#9aa3a8', 0.012, 0.06, 0.34, { z: 0.16 });
-    sketch.box('#9aa3a8', 0.012, 0.075, 0.12, { y: -0.004, z: 0.37 });
-    sketch.box('#c9d0d4', 0.006, 0.012, 0.44, { y: -0.036, z: 0.21 });
-    sketch.box('#5a3d22', 0.03, 0.045, 0.14, { z: -0.07 });
-    sketch.box(HAND, 0.055, 0.07, 0.08, { z: -0.07 });
-    sketch.box(SLEEVE, 0.07, 0.08, 0.2, { y: -0.03, z: -0.2, rotateX: 0.2 });
-  },
-  pistol: (sketch) => {
-    sketch.box('#33363a', 0.03, 0.04, 0.19, { y: 0.03, z: 0.03 });
-    sketch.box('#24262a', 0.028, 0.03, 0.15, { z: 0.04 });
-    sketch.box('#3a2f26', 0.03, 0.09, 0.045, { y: -0.045, z: -0.04, rotateX: 0.25 });
-    sketch.box('#111111', 0.006, 0.012, 0.01, { y: 0.056, z: 0.11 });
-    sketch.box(HAND, 0.05, 0.065, 0.06, { y: -0.05, z: -0.05 });
-    sketch.box(SLEEVE, 0.07, 0.08, 0.2, { y: -0.08, z: -0.18, rotateX: 0.25 });
-  },
-  shotgun: (sketch) => {
-    sketch.box('#33363a', 0.026, 0.026, 0.52, { y: 0.025, z: 0.18 });
-    sketch.box('#5a412b', 0.036, 0.036, 0.2, { y: -0.01, z: 0.2 });
-    sketch.box('#2b2d30', 0.036, 0.06, 0.15, { y: 0.01, z: -0.08 });
-    sketch.box('#5a412b', 0.034, 0.07, 0.18, { y: -0.02, z: -0.23, rotateX: 0.15 });
-    sketch.box(HAND, 0.055, 0.05, 0.08, { y: -0.03, z: 0.2 });
-    sketch.box(HAND, 0.05, 0.06, 0.07, { y: -0.035, z: -0.15 });
-    sketch.box(SLEEVE, 0.07, 0.08, 0.2, { x: 0.01, y: -0.08, z: -0.28, rotateX: 0.25 });
-  },
-};
-/** Where the muzzle is, from the middle of the weapon. */
-const MUZZLE_Z: Readonly<Record<WeaponId, number>> = { bolo: 0, pistol: 0.15, shotgun: 0.47 };
 const KICK_SECONDS = 0.22;
 
 /** The weapon in the player's hands, with a swing or recoil when they attack. */
@@ -51,7 +20,8 @@ export class WeaponView {
     this.meshes = Object.fromEntries(
       WEAPON_IDS.map((id) => {
         const sketch = new MeshSketch();
-        SHAPES[id](sketch);
+        drawWeapon(id, sketch);
+        drawHands(id, sketch);
         const mesh = sketch.build(`weapon-${id}`, scene, material);
         mesh.parent = camera;
         mesh.isVisible = false;
@@ -84,8 +54,11 @@ export class WeaponView {
   }): void {
     this.sinceAttack += options.deltaSeconds;
     if (options.moving) this.bob += options.deltaSeconds * 9;
-    const kick = Math.max(0, 1 - this.sinceAttack / KICK_SECONDS);
-    const melee = options.weapon === 'bolo';
+    const { ammo, cooldownMs } = WEAPONS[options.weapon];
+    // Settles before the next shot, so a machine gun shakes instead of staying raised.
+    const settle = Math.min(KICK_SECONDS, cooldownMs / 1000);
+    const kick = Math.max(0, 1 - this.sinceAttack / settle);
+    const melee = ammo === null;
     const x = 0.2;
     const y = -0.17;
     const z = 0.48;

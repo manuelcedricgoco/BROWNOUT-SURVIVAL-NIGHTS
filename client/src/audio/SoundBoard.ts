@@ -1,3 +1,5 @@
+import type { WeaponId } from '@brownout/shared';
+
 /** Where a sound comes from, relative to nothing: world coordinates. */
 export interface SoundPlace {
   readonly x: number;
@@ -8,6 +10,7 @@ export type SoundName =
   | 'bolo'
   | 'pistol'
   | 'shotgun'
+  | 'rifle'
   | 'hit'
   | 'hurt'
   | 'pickup'
@@ -25,12 +28,32 @@ export type SoundName =
 const RANGES: Partial<Record<SoundName, number>> = {
   pistol: 90,
   shotgun: 110,
+  rifle: 110,
   groan: 26,
   scream: 38,
   hammer: 34,
   crack: 40,
 };
 const DEFAULT_RANGE = 25;
+
+/** Weapons that sound alike share a sound. */
+export function weaponSound(id: WeaponId): SoundName {
+  switch (id) {
+    case 'fists':
+    case 'knife':
+    case 'bolo':
+    case 'machete':
+    case 'sword':
+      return 'bolo';
+    case 'pistol':
+    case 'shotgun':
+      return id;
+    case 'semiAuto':
+    case 'machineGun':
+    case 'sniper':
+      return 'rifle';
+  }
+}
 
 /**
  * Generates every sound with Web Audio, so there are no files to download. These are placeholders:
@@ -162,6 +185,10 @@ export class SoundBoard {
       case 'shotgun':
         this.burst(output, { type: 'lowpass', from: 3600, to: 140, seconds: 0.5, gain: 1 });
         this.tone(output, { wave: 'triangle', from: 130, to: 32, seconds: 0.28, gain: 0.9 });
+        break;
+      case 'rifle':
+        this.burst(output, { type: 'lowpass', from: 6500, to: 200, seconds: 0.3, gain: 0.85 });
+        this.tone(output, { wave: 'triangle', from: 160, to: 38, seconds: 0.16, gain: 0.65 });
         break;
       case 'dryFire':
         this.burst(output, { type: 'highpass', from: 3000, to: 3000, seconds: 0.03, gain: 0.3 });
