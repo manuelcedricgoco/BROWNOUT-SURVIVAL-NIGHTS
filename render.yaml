@@ -1,7 +1,7 @@
 # Render Blueprint for the game server. See docs/DEPLOYMENT.md, including the limits of the free plan.
 services:
   - type: web
-    name: brownout-server
+    name: brownout-nights-server
     runtime: node
     plan: free
     region: singapore
