@@ -16,10 +16,10 @@ const DESKTOP_KEYS: readonly (readonly [string, string])[] = [
   ['Mouse', 'Aim and attack'],
   ['E', 'Interact'],
   ['Tab', 'Bag'],
-  ['1 2 3, Q', 'Weapons'],
+  ['1 to 6', 'Use a quick slot'],
+  ['Q', 'Next weapon'],
   ['R', 'Reload'],
   ['F', 'Flashlight'],
-  ['4, 5', 'Eat, drink'],
   ['H, B', 'Heal, load batteries'],
   ['Esc', 'This menu'],
 ];
@@ -70,7 +70,7 @@ export class PauseMenu {
       ),
       el('p', {
         class: 'muted',
-        text: 'Move with your left thumb; tap Sprint, or push well past the stick, to run. Drag anywhere else to look around. You can keep aiming while you hold Attack.',
+        text: 'Move with your left thumb; tap Sprint, or push well past the stick, to run. Tap a slot at the bottom to use what is in it. Drag anywhere else to look around. You can keep aiming while you hold Attack.',
       }),
     ];
     this.desktopOnly = [

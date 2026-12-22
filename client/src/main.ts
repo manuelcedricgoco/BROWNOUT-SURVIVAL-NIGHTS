@@ -1,4 +1,5 @@
 import './ui/styles.css';
+import './ui/inventory.css';
 import { App } from './game/App';
 import { loadClientConfig } from './game/config';
 import { el } from './ui/dom';

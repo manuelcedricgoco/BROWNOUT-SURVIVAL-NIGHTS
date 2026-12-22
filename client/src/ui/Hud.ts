@@ -1,16 +1,20 @@
 import {
+  countOf,
   getNight,
+  heldWeapon,
   isGeneratorRunning,
+  ITEMS,
   MAX_BATTERY,
   MAX_HUNGER,
   MAX_STAMINA,
   MAX_THIRST,
   PLAYER_MAX_HEALTH,
+  WEAPONS,
   type GamePhase,
   type PlayerState,
   type SurvivalState,
 } from '@brownout/shared';
-import { ammoOf, weaponName } from '../inventory/weapons';
+import { ammoOf } from '../inventory/weapons';
 import { currentObjectives } from '../survival/objectives';
 import type { PerformanceReport } from '../scenes/TownScene';
 import { interactionPrompt } from '../survival/prompts';
@@ -55,6 +59,7 @@ export class Hud {
   private readonly power = el('span', { class: 'power' });
   private readonly connection = el('span', { class: 'connection', attributes: { role: 'status' } });
   private readonly performance = el('span', { class: 'performance' });
+  private readonly condition = el('p', { class: 'condition', attributes: { role: 'status' } });
   private readonly health = createMeter('Health', 'meter-health');
   private readonly stamina = createMeter('Stamina', 'meter-stamina');
   private readonly hunger = createMeter('Hunger', 'meter-hunger');
@@ -79,6 +84,7 @@ export class Hud {
   private teamKey = '';
   private objectivesKey = '';
   private phase: GamePhase = 'lobby';
+  private infected = false;
 
   constructor(
     container: HTMLElement,
@@ -103,6 +109,7 @@ export class Hud {
       ]),
       el('div', { class: 'hud-bottom' }, [
         el('div', { class: 'hud-vitals' }, [
+          this.condition,
           this.health.root,
           this.stamina.root,
           this.hunger.root,
@@ -125,9 +132,9 @@ export class Hud {
     this.touch = touch;
   }
 
-  showToast(message: string): void {
+  showToast(message: string, milliseconds = 2200): void {
     this.toast.textContent = message;
-    this.flash(this.toast, 'visible', 2200);
+    this.flash(this.toast, 'visible', milliseconds);
   }
 
   flashHurt(): void {
@@ -163,12 +170,13 @@ export class Hud {
     this.hunger.set(player.hunger / MAX_HUNGER);
     this.thirst.set(player.thirst / MAX_THIRST);
     this.battery.set(player.battery / MAX_BATTERY);
+    this.updateCondition(player);
     this.root.classList.toggle('spectating', player.status === 'dead');
     const danger = { alive: Math.max(0, 1 - player.health / 40) * 0.8, downed: 0.8, dead: 0 };
     this.danger.style.opacity = String(danger[player.status]);
 
     const ammo = ammoOf(player);
-    setText(this.weapon, weaponName(player.weapon));
+    setText(this.weapon, WEAPONS[heldWeapon(player)].name);
     setText(
       this.ammo,
       player.reloading ? 'Reloading' : ammo ? `${ammo.magazine} / ${ammo.reserve}` : '',
@@ -197,6 +205,14 @@ export class Hud {
 
   dispose(): void {
     for (const timer of this.timers.values()) window.clearTimeout(timer);
+  }
+
+  private updateCondition({ infected, bandaged }: PlayerState): void {
+    setText(this.condition, !infected ? '' : bandaged ? 'Infected, bandaged' : 'Infected');
+    if (infected && !this.infected) {
+      this.showToast('You have been infected. Find a cure injection.', 4500);
+    }
+    this.infected = infected;
   }
 
   private announcePhase(state: SurvivalState, player: PlayerState): void {
@@ -295,16 +311,13 @@ function bannerText(
   return needsClick ? 'Click to play' : '';
 }
 
-function describeSupplies({ inventory }: PlayerState): string {
-  const { food, water, medkit, wood, scrap, fuel } = inventory;
-  return [
-    `Food ${food}`,
-    `Water ${water}`,
-    `Medicine ${medkit}`,
-    ...(wood > 0 ? [`Wood ${wood}`] : []),
-    ...(scrap > 0 ? [`Scrap ${scrap}`] : []),
-    ...(fuel > 0 ? [`Fuel ${fuel}`] : []),
-  ].join('  ');
+/** What work needs, wherever it is in the bag. */
+function describeSupplies(player: PlayerState): string {
+  return (['wood', 'scrap', 'fuel'] as const)
+    .map((kind) => [ITEMS[kind].name, countOf(player, kind)] as const)
+    .filter(([, count]) => count > 0)
+    .map(([name, count]) => `${name} ${count}`)
+    .join('  ');
 }
 
 function describePerformance({

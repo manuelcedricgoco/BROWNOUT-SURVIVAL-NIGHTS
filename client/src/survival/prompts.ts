@@ -11,7 +11,7 @@ const MISSING: Readonly<Record<(Interaction & { type: 'unavailable' })['reason']
   needsScrap: 'The generator is broken. Bring scrap to repair it.',
   needsFuel: 'The generator needs fuel.',
   needsWood: 'Wood is needed to board this up.',
-  noRoom: 'Your bag is too heavy for this.',
+  noRoom: 'You cannot carry more of this.',
 };
 
 export interface Prompt {

@@ -559,6 +559,15 @@ td:first-child {
   width: 13em;
 }
 
+.condition {
+  color: #ff8d78;
+  font-weight: 600;
+}
+
+.condition:empty {
+  display: none;
+}
+
 .hud-weapon {
   right: var(--right);
   display: flex;
@@ -811,46 +820,6 @@ input[type='range'] {
   accent-color: var(--lamp);
 }
 
-.inventory {
-  width: min(94%, 31rem);
-}
-
-.inventory-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-}
-
-.inventory-rows li {
-  display: grid;
-  grid-template-columns: 2rem 1fr auto;
-  align-items: center;
-  gap: 0.6rem;
-  padding: 0.3rem 0;
-  border-bottom: 1px solid var(--line);
-}
-
-.inventory-rows .item-name {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.25;
-}
-
-.inventory-rows .item-name .muted {
-  font-size: 0.85rem;
-}
-
-.inventory-rows .item-actions {
-  display: flex;
-  gap: 0.35rem;
-}
-
-.inventory-rows button {
-  min-height: 2.4rem;
-  padding: 0.2rem 0.65rem;
-}
-
 .lobby code {
   font-size: 1.5rem;
   letter-spacing: 0.12em;
@@ -1032,10 +1001,18 @@ input[type='range'] {
   max-width: 28em;
 }
 
-.touch-mode .hud-weapon {
-  align-items: center;
-  max-width: calc(100% - var(--tb) * 1.5);
+.touch-mode .condition {
+  grid-column: 1 / -1;
+  line-height: 1.2;
   text-align: center;
+}
+
+/* The quick bar shows the weapon, so one line is enough for the rest. */
+.touch-mode .hud-weapon {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 0.6em;
+  line-height: 1.1;
 }
 
 .touch-mode .meter {
@@ -1048,6 +1025,14 @@ input[type='range'] {
 
 .touch-mode .ammo {
   font-size: 1.45em;
+}
+
+.touch-mode .prompt {
+  top: 54%;
+}
+
+.touch-mode .work {
+  top: calc(54% + 1.7em);
 }
 
 .touch-mode .spectating .banner {
@@ -1100,11 +1085,6 @@ input[type='range'] {
   .touch-mode .hud-bottom {
     left: var(--left);
     right: var(--right);
-    bottom: calc(var(--bottom) + var(--tb) * 3.3);
-  }
-
-  .touch-mode .hud-weapon {
-    max-width: 100%;
   }
 
   .touch-mode .announcement {

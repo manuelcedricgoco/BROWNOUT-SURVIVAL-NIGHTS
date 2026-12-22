@@ -1,10 +1,12 @@
-import { MAX_PITCH, type UsableItem, type WeaponId } from '@brownout/shared';
+import { MAX_PITCH } from '@brownout/shared';
 
 export type ControlAction =
   | { type: 'reload' }
   | { type: 'flashlight' }
-  | { type: 'useItem'; item: UsableItem }
-  | { type: 'selectWeapon'; weapon: WeaponId }
+  | { type: 'useSlot'; slot: number }
+  /** Uses the best medicine in the bag. */
+  | { type: 'heal' }
+  | { type: 'loadBatteries' }
   | { type: 'nextWeapon' }
   /** Pressing the interact button, as opposed to holding it. */
   | { type: 'interact' }

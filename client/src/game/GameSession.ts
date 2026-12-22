@@ -1,6 +1,9 @@
 import {
   ClientMessage,
   findInteraction,
+  fitsBackpack,
+  heldWeapon,
+  isBackpack,
   ITEMS,
   PLAYER_EYE_HEIGHT,
   ServerMessage,
@@ -10,11 +13,11 @@ import {
   type SurvivalState,
 } from '@brownout/shared';
 import { MatchAudio } from '../audio/MatchAudio';
-import { SoundBoard } from '../audio/SoundBoard';
+import { SoundBoard, weaponSound } from '../audio/SoundBoard';
 import { Controls, isTouchDevice, type ControlAction } from '../controls/Controls';
 import { DesktopControls } from '../controls/DesktopControls';
 import { TouchControls } from '../controls/TouchControls';
-import { ammoOf, nextWeapon, ownsWeapon } from '../inventory/weapons';
+import { ammoOf, healingSlot, nextWeaponSlot, slotWith } from '../inventory/weapons';
 import { ConnectionMonitor } from '../multiplayer/ConnectionMonitor';
 import type { SurvivalRoomConnection } from '../multiplayer/NetworkClient';
 import { LocalPlayer } from '../player/LocalPlayer';
@@ -23,9 +26,10 @@ import { TownScene, type CameraView } from '../scenes/TownScene';
 import { el } from '../ui/dom';
 import { enterFullscreen, leaveFullscreen } from '../ui/fullscreen';
 import { Hud } from '../ui/Hud';
-import { InventoryPanel } from '../ui/InventoryPanel';
+import { BACKPACK_TOO_SMALL, InventoryPanel } from '../ui/InventoryPanel';
 import { LobbyPanel } from '../ui/LobbyPanel';
 import { PauseMenu } from '../ui/PauseMenu';
+import { QuickBar } from '../ui/QuickBar';
 import type { MatchSummary } from '../ui/ResultsScreen';
 import { loadSettings, saveSettings, type Settings } from './settings';
 
@@ -66,6 +70,7 @@ export class GameSession {
   private readonly audio = new MatchAudio(this.sounds);
   private readonly spectator = new Spectator();
   private readonly hud: Hud;
+  private readonly quickBar: QuickBar;
   private readonly lobby: LobbyPanel;
   private readonly inventory: InventoryPanel;
   private readonly menu: PauseMenu;
@@ -106,10 +111,16 @@ export class GameSession {
       },
       leave,
     });
-    this.inventory = new InventoryPanel({
-      useItem: (item) => room.send(ClientMessage.UseItem, { item }),
-      dropItem: (item) => room.send(ClientMessage.DropItem, { item }),
-      transferItem: (item, direction) => room.send(ClientMessage.TransferItem, { item, direction }),
+    this.quickBar = new QuickBar(this.scene.icons, (slot) => {
+      this.handleAction({ type: 'useSlot', slot });
+    });
+    this.inventory = new InventoryPanel(this.scene.icons, {
+      use: (slot) => this.handleAction({ type: 'useSlot', slot }),
+      move: (from, to) => room.send(ClientMessage.MoveSlot, { from, to }),
+      drop: (slot) => room.send(ClientMessage.DropSlot, { slot }),
+      store: (slot) => room.send(ClientMessage.StoreSlot, { slot }),
+      take: (item) => room.send(ClientMessage.TakeItem, { item }),
+      takeOff: (place) => room.send(ClientMessage.TakeOff, { place }),
       close: () => this.closeInventory(),
     });
     const settings = loadSettings();
@@ -127,7 +138,7 @@ export class GameSession {
       ping: (answered) => room.ping(answered),
       close: () => room.connection.close(),
     });
-    container.append(this.lobby.root, this.inventory.root, this.menu.root);
+    container.append(this.quickBar.root, this.lobby.root, this.inventory.root, this.menu.root);
     this.applySettings(settings);
     this.describeDevice(touch);
 
@@ -194,7 +205,7 @@ export class GameSession {
       }
       this.scene.teammates.playAttack(sessionId);
       const shooter = room.state.players.get(sessionId);
-      if (shooter) this.sounds.play(weapon, shooter);
+      if (shooter) this.sounds.play(weaponSound(weapon), shooter);
     });
     this.on(ServerMessage.ZombieDied, ({ zombieId, killerSessionId }) => {
       this.scene.showDeath(zombieId);
@@ -248,7 +259,7 @@ export class GameSession {
     if (!alive && this.inventory.isOpen) this.closeInventory();
 
     this.scene.weapon.update({
-      weapon: server.weapon,
+      weapon: heldWeapon(server),
       visible: alive,
       lowered: server.reloading || server.workProgress > 0,
       moving: Math.hypot(this.controls.moveX, this.controls.moveZ) > 0.1,
@@ -266,6 +277,7 @@ export class GameSession {
     const inLobby = state.phase === 'lobby';
     this.lobby.root.hidden = !inLobby;
     if (inLobby) this.lobby.update(state);
+    this.quickBar.update(server);
     this.inventory.update(state, server);
     this.hud.update({
       state,
@@ -337,7 +349,7 @@ export class GameSession {
     this.device = this.createDevice(touch);
     this.describeDevice(touch);
     // The click landed on the touch controls that were just removed, so the canvas never gets it.
-    if (event.target instanceof Element && event.target.closest('.touch')) {
+    if (event.target instanceof Element && event.target.closest('.touch, .quick-bar')) {
       event.stopPropagation();
       this.capture();
     }
@@ -390,9 +402,10 @@ export class GameSession {
       this.attackCooldown = 0.5;
       return;
     }
-    this.attackCooldown = WEAPONS[server.weapon].cooldownMs / 1000;
+    const weapon = heldWeapon(server);
+    this.attackCooldown = WEAPONS[weapon].cooldownMs / 1000;
     this.scene.weapon.attack();
-    this.sounds.play(server.weapon);
+    this.sounds.play(weaponSound(weapon));
     this.room.send(ClientMessage.Attack, { yaw: this.controls.yaw, pitch: this.controls.pitch });
   }
 
@@ -415,16 +428,17 @@ export class GameSession {
       case 'flashlight':
         this.room.send(ClientMessage.ToggleFlashlight);
         break;
-      case 'useItem':
-        this.room.send(ClientMessage.UseItem, { item: action.item });
+      case 'useSlot':
+        this.useSlot(server, action.slot);
         break;
-      case 'selectWeapon':
-        if (ownsWeapon(server, action.weapon)) {
-          this.room.send(ClientMessage.SelectWeapon, { weapon: action.weapon });
-        }
+      case 'heal':
+        this.useSlot(server, healingSlot(server));
+        break;
+      case 'loadBatteries':
+        this.useSlot(server, slotWith(server, 'battery'));
         break;
       case 'nextWeapon':
-        this.room.send(ClientMessage.SelectWeapon, { weapon: nextWeapon(server) });
+        this.useSlot(server, nextWeaponSlot(server));
         break;
       case 'inventory':
         if (this.inventory.isOpen) this.closeInventory();
@@ -436,6 +450,14 @@ export class GameSession {
         }
         break;
     }
+  }
+
+  private useSlot(server: PlayerState, slot: number | null): void {
+    if (slot === null) return;
+    const kind = server.slots[slot]?.kind ?? '';
+    if (kind === '') return;
+    if (isBackpack(kind) && !fitsBackpack(server, kind)) this.hud.showToast(BACKPACK_TOO_SMALL);
+    else this.room.send(ClientMessage.UseSlot, { slot });
   }
 
   private openInventory(server: PlayerState): void {

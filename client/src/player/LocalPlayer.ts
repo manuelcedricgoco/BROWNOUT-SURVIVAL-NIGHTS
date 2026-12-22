@@ -121,6 +121,6 @@ export class LocalPlayer {
 }
 
 function pickMovement(state: MovementState): MovementState {
-  const { x, y, z, velocityY, stamina, exhausted, weakened } = state;
-  return { x, y, z, velocityY, stamina, exhausted, weakened };
+  const { x, y, z, velocityY, stamina, exhausted, weakened, boosted } = state;
+  return { x, y, z, velocityY, stamina, exhausted, weakened, boosted };
 }

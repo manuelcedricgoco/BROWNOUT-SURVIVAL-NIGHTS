@@ -5,17 +5,18 @@ const MOUSE_SENSITIVITY = 0.0022;
 const ACTIONS: Readonly<Record<string, ControlAction>> = {
   KeyR: { type: 'reload' },
   KeyF: { type: 'flashlight' },
-  KeyH: { type: 'useItem', item: 'medkit' },
-  KeyB: { type: 'useItem', item: 'battery' },
+  KeyH: { type: 'heal' },
+  KeyB: { type: 'loadBatteries' },
   KeyQ: { type: 'nextWeapon' },
   KeyE: { type: 'interact' },
   Tab: { type: 'inventory' },
   KeyI: { type: 'inventory' },
-  Digit1: { type: 'selectWeapon', weapon: 'bolo' },
-  Digit2: { type: 'selectWeapon', weapon: 'pistol' },
-  Digit3: { type: 'selectWeapon', weapon: 'shotgun' },
-  Digit4: { type: 'useItem', item: 'food' },
-  Digit5: { type: 'useItem', item: 'water' },
+  Digit1: { type: 'useSlot', slot: 0 },
+  Digit2: { type: 'useSlot', slot: 1 },
+  Digit3: { type: 'useSlot', slot: 2 },
+  Digit4: { type: 'useSlot', slot: 3 },
+  Digit5: { type: 'useSlot', slot: 4 },
+  Digit6: { type: 'useSlot', slot: 5 },
 };
 
 /** Keys that close the inventory, which works with a free mouse. */
