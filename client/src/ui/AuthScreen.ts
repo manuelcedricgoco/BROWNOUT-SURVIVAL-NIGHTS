@@ -1,6 +1,7 @@
 import { GAME_TAGLINE, GAME_TITLE } from '@brownout/shared';
 import { describeAuthError, type AuthService } from '../firebase/AuthService';
 import { button, el, field, runAction, titleBlock } from './dom';
+import { passwordField } from './PasswordField';
 
 const MIN_PASSWORD_LENGTH = 8;
 
@@ -9,7 +10,7 @@ export function createAuthScreen(auth: AuthService, notice = ''): HTMLElement {
   let registering = false;
 
   const email = field('Email', { type: 'email', autocomplete: 'email' });
-  const password = field('Password', { type: 'password', autocomplete: 'current-password' });
+  const password = passwordField('Password');
   const status = el('p', { class: 'form-error', attributes: { role: 'alert' } });
   const submit = el('button', { class: 'primary', attributes: { type: 'submit' } });
   const toggle = button('', () => {
@@ -29,7 +30,7 @@ export function createAuthScreen(auth: AuthService, notice = ''): HTMLElement {
       describeAuthError,
     );
   });
-  const controls = [email.input, password.input, submit, toggle, forgot];
+  const controls = [email.input, password.input, password.reveal, submit, toggle, forgot];
 
   function render(): void {
     submit.textContent = registering ? 'Create account' : 'Log in';
@@ -51,6 +52,8 @@ export function createAuthScreen(auth: AuthService, notice = ''): HTMLElement {
   ]);
   form.addEventListener('submit', (event) => {
     event.preventDefault();
+    // Browsers offer to save it only from a password box, and could remember it as plain text.
+    password.hide();
     const { value: address } = email.input;
     const { value: secret } = password.input;
     void runAction(

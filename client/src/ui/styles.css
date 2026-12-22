@@ -181,6 +181,46 @@ select {
   color: var(--text);
 }
 
+.password {
+  position: relative;
+}
+
+.password input {
+  padding-right: 3.25rem;
+}
+
+/* Edge adds its own eye. */
+.password input::-ms-reveal {
+  display: none;
+}
+
+.reveal {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 2.75rem;
+  padding: 0;
+  border-color: transparent;
+  color: var(--muted);
+}
+
+.reveal:hover:not(:disabled) {
+  border-color: transparent;
+  color: var(--lamp);
+}
+
+.reveal svg {
+  width: 1.4rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 button {
   padding: 0.5rem 1rem;
   background: transparent;
