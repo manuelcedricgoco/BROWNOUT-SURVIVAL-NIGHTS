@@ -194,8 +194,7 @@ live in its memory.
    domains in Firebase.
 
 Once the repository is connected, Vercel publishes every push to `main`, but the game server only changes when
-you deploy it. After a change to `shared/` or `server/`, deploy the server too, or players get "Reload the page to
-update the game".
+you deploy it. After a change to `shared/` or `server/`, deploy the server too, or the two may not match. Players are then told to reload the page, which does not help until the server is updated.
 
 The values are built into the files, so **redeploy after changing a variable**. Preview deployments get their
 own addresses, which the game server refuses unless you add them to `ALLOWED_ORIGINS`.
