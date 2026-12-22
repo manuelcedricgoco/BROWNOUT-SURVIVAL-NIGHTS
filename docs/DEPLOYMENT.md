@@ -152,8 +152,9 @@ Checked in December 2026 in Render's documentation on
 | "Do not use them for production applications"         | For a public launch, change `plan` in `render.yaml` to a paid one, or use another host                    |
 
 Measured on a development PC with eight simulated players over several nights: 4 to 8% of one processor
-core, 140 to 195 MB of memory, and about 55 KB/s of outgoing traffic for the whole room. Render's
-processors may be slower. This has not been measured on Render itself.
+core, 140 to 195 MB of memory, and about 55 KB/s of outgoing traffic for the whole room. On the free
+Render plan in Singapore, a room with eight players kept its full 20 updates a second during the day (half a
+minute, December 2026). A whole night has not been measured there.
 
 ### Other hosts
 
@@ -191,6 +192,10 @@ live in its memory.
 3. Deploy, and note the address.
 4. Set `ALLOWED_ORIGINS` on the game server to exactly that address, and add its domain to the authorized
    domains in Firebase.
+
+Once the repository is connected, Vercel publishes every push to `main`, but the game server only changes when
+you deploy it. After a change to `shared/` or `server/`, deploy the server too, or players get "Reload the page to
+update the game".
 
 The values are built into the files, so **redeploy after changing a variable**. Preview deployments get their
 own addresses, which the game server refuses unless you add them to `ALLOWED_ORIGINS`.

@@ -2,6 +2,9 @@
 
 > When the lights go out, the dead come alive.
 
+**Play:** <https://brownout-nights.vercel.app>. The free server sleeps when idle, so the first visit can take a
+minute.
+
 A cooperative first-person zombie survival horror game that runs in PC and Android browsers. Up to
 eight players hold San Dalisay, a fictional rural town inspired by Occidental Mindoro, through
 seven increasingly difficult nights.
