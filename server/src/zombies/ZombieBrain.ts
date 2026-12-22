@@ -163,7 +163,8 @@ export class ZombieBrain {
     if (!breaking && target) this.mover.face(zombie, target.state);
     if (now < zombie.strikeAt) return;
 
-    const { damage, barricadeDamage, attackCooldownMs } = ZOMBIES[zombie.state.kind];
+    const { kind } = zombie.state;
+    const { barricadeDamage, attackCooldownMs } = ZOMBIES[kind];
     zombie.nextAttackAt = now + attackCooldownMs;
     if (breaking) {
       this.breaking.delete(zombie.id);
@@ -172,7 +173,7 @@ export class ZombieBrain {
       return;
     }
     // The wind-up gives the player time to step back.
-    if (target && this.canReach(zombie, target)) this.survival.damage(target, damage);
+    if (target && this.canReach(zombie, target)) this.survival.bite(target, kind);
     this.enter(zombie, 'chase', GIVE_UP_CHASE_MS);
   }
 

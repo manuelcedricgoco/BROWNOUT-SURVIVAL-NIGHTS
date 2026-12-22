@@ -56,9 +56,14 @@ export class PlayerSystem {
     state.battery = Math.max(state.battery, MAX_BATTERY / 2);
     state.bleedout = 0;
     state.reviveProgress = 0;
+    state.infected = false;
+    state.bandaged = false;
+    state.boosted = false;
+    session.bandagedUntil = 0;
+    session.boostedUntil = 0;
   }
 
-  /** Puts a player who left back as they were, so rejoining cannot heal, revive or restock. */
+  /** Puts a player who left back as they were, so rejoining cannot heal, cure, revive or restock. */
   resume(session: PlayerSession, previous: PlayerSession): void {
     const { state } = session;
     const before = previous.state;
@@ -68,6 +73,9 @@ export class PlayerSystem {
     state.battery = before.battery;
     state.hunger = before.hunger;
     state.thirst = before.thirst;
+    state.infected = before.infected;
+    session.bandagedUntil = previous.bandagedUntil;
+    session.boostedUntil = previous.boostedUntil;
     state.activeSlot = before.activeSlot;
     state.backpack = before.backpack;
     state.vest = before.vest;
