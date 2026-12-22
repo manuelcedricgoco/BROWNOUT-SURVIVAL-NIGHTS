@@ -15,5 +15,6 @@ export * from './schemas/state.js';
 export * from './simulation/collision.js';
 export * from './simulation/interaction.js';
 export * from './simulation/movement.js';
+export * from './simulation/slots.js';
 export * from './types/game.js';
 export * from './types/persistence.js';

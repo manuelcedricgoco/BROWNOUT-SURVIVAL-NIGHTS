@@ -1,5 +1,6 @@
 import { TICK_SECONDS } from '../constants/game.js';
 import {
+  BOOST_FACTOR,
   GRAVITY,
   JUMP_SPEED,
   JUMP_STAMINA,
@@ -26,6 +27,8 @@ export interface MovementState {
   exhausted: boolean;
   /** Starving or parched. Set by the server; movement only reads it. */
   weakened: boolean;
+  /** Faster after an energy drink. Set by the server as well. */
+  boosted: boolean;
 }
 
 type MovementInput = Pick<PlayerInput, 'moveX' | 'moveZ' | 'yaw' | 'sprint' | 'jump'>;
@@ -42,7 +45,7 @@ export function stepMovement(state: MovementState, input: MovementInput): Moveme
   const forward = input.moveZ * scale;
 
   const sprinting = input.sprint && !state.exhausted && state.stamina > 0 && forward > 0.1;
-  const speed = sprinting ? SPRINT_SPEED : WALK_SPEED;
+  const speed = (sprinting ? SPRINT_SPEED : WALK_SPEED) * (state.boosted ? BOOST_FACTOR : 1);
   const sin = Math.sin(input.yaw);
   const cos = Math.cos(input.yaw);
 
@@ -74,5 +77,6 @@ export function stepMovement(state: MovementState, input: MovementInput): Moveme
   );
   const exhausted = stamina <= 0 || (state.exhausted && stamina < STAMINA_RECOVERED);
 
-  return { ...position, y, velocityY, stamina, exhausted, weakened: state.weakened };
+  const { weakened, boosted } = state;
+  return { ...position, y, velocityY, stamina, exhausted, weakened, boosted };
 }

@@ -4,6 +4,8 @@ export const PLAYER_MAX_HEALTH = 100;
 
 export const WALK_SPEED = 3.4;
 export const SPRINT_SPEED = 5.8;
+/** After an energy drink a player walks and sprints this much faster. */
+export const BOOST_FACTOR = 1.25;
 
 /** Reaches just over a metre: enough for a crate, not for a car. */
 export const JUMP_SPEED = 6;
@@ -29,6 +31,11 @@ export const STARVING_DAMAGE_PER_SECOND = 0.6;
 export const STARVING_HEALTH_FLOOR = 15;
 /** Returning players never come back starving. */
 export const RESPAWN_NEEDS = 50;
+
+/** Health lost to an infection. Unlike hunger, it can bring a player down. */
+export const INFECTION_DAMAGE_PER_SECOND = 10 / 60;
+/** A bandage slows an infection to this fraction. */
+export const BANDAGED_FACTOR = 0.5;
 
 export const MAX_BATTERY = 100;
 export const BATTERY_DRAIN_PER_SECOND = 0.9;

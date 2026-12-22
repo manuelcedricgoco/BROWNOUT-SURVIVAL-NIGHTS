@@ -1,88 +1,216 @@
+import { AMMO_KINDS, WEAPON_IDS, WEAPONS, type WeaponId } from './weapons.js';
 import type { LootArea } from './world.js';
 
-export const ITEM_KINDS = [
-  'food',
+/** Every weapon that can lie around or be carried. */
+export const WEAPON_ITEMS = WEAPON_IDS.filter(
+  (id): id is Exclude<WeaponId, 'fists'> => id !== 'fists',
+);
+export type WeaponItem = (typeof WEAPON_ITEMS)[number];
+
+/** Used up directly from a slot. */
+export const CONSUMABLE_KINDS = [
+  'sardines',
+  'cornedBeef',
+  'fruitCocktail',
+  'mre',
   'water',
-  'medkit',
+  'energyDrink',
+  'cure',
+  'bandage',
+  'firstAidKit',
+  'pills',
   'battery',
+] as const;
+export type ConsumableKind = (typeof CONSUMABLE_KINDS)[number];
+
+export const CLOTHING_KINDS = ['hoodie', 'denimJacket', 'ridingJacket'] as const;
+export type ClothingKind = (typeof CLOTHING_KINDS)[number];
+
+export const VEST_KINDS = ['lightVest', 'policeVest', 'militaryVest'] as const;
+export type VestKind = (typeof VEST_KINDS)[number];
+
+/** Smallest first. */
+export const BACKPACK_KINDS = ['smallBackpack', 'hikingBackpack', 'militaryBackpack'] as const;
+export type BackpackKind = (typeof BACKPACK_KINDS)[number];
+
+export const ITEM_KINDS = [
+  ...WEAPON_ITEMS,
+  ...AMMO_KINDS,
+  ...CONSUMABLE_KINDS,
+  ...CLOTHING_KINDS,
+  ...VEST_KINDS,
+  ...BACKPACK_KINDS,
   'wood',
   'scrap',
   'fuel',
-  'pistolAmmo',
-  'shotgunAmmo',
-  'shotgun',
 ] as const;
 export type ItemKind = (typeof ITEM_KINDS)[number];
 
 export interface ItemDefinition {
   readonly name: string;
-  /** Carrying weight of one bundle. */
-  readonly weight: number;
-  /** Units per bundle. Ammunition is counted in rounds but handled by the box. */
+  /** Most units in one slot. */
+  readonly stack: number;
+  /** Units found, dropped or taken together. Ammunition is handled by the box. */
   readonly bundle: number;
-  /** Most a player can hold, whatever the weight. */
+  /** Most a player can hold, however many slots are free. */
   readonly limit?: number;
   /** Where in town it turns up, most likely first. */
   readonly areas: readonly LootArea[];
+  /** Gear that turns up by chance: how often compared to other gear, and from which night. */
+  readonly find?: { readonly weight: number; readonly fromNight: number };
+}
+
+const FOOD_AREAS = ['market', 'home', 'farm'] as const;
+const MEDICINE_AREAS = ['clinic', 'school', 'church'] as const;
+const BLADE_AREAS = ['farm', 'garage', 'home'] as const;
+const GUN_AREAS = ['plaza', 'garage', 'farm'] as const;
+const CLOTHING_AREAS = ['home', 'market'] as const;
+const BACKPACK_AREAS = ['school', 'home'] as const;
+
+function find(weight: number, fromNight: number): Pick<ItemDefinition, 'find'> {
+  return { find: { weight, fromNight } };
+}
+
+/** Weapons and things to wear take a slot each. */
+function single(
+  name: string,
+  areas: readonly LootArea[],
+  extra: Pick<ItemDefinition, 'find' | 'limit'> = {},
+): ItemDefinition {
+  return { name, stack: 1, bundle: 1, areas, ...extra };
 }
 
 export const ITEMS: Readonly<Record<ItemKind, ItemDefinition>> = {
-  food: { name: 'Canned food', weight: 1, bundle: 1, areas: ['market', 'home', 'farm'] },
-  water: { name: 'Water', weight: 1, bundle: 1, areas: ['market', 'church', 'school', 'home'] },
-  medkit: { name: 'Medicine', weight: 2, bundle: 1, areas: ['clinic', 'church', 'school'] },
-  battery: { name: 'Batteries', weight: 1, bundle: 1, areas: ['school', 'plaza', 'home'] },
-  wood: { name: 'Wood', weight: 2, bundle: 1, areas: ['farm', 'home', 'church'] },
-  scrap: { name: 'Scrap', weight: 1, bundle: 1, areas: ['garage', 'school', 'market'] },
-  fuel: { name: 'Fuel can', weight: 5, bundle: 1, areas: ['garage', 'farm', 'market'] },
-  pistolAmmo: { name: 'Pistol rounds', weight: 1, bundle: 12, areas: ['plaza', 'home', 'market'] },
-  shotgunAmmo: { name: 'Shotgun shells', weight: 1, bundle: 5, areas: ['farm', 'home'] },
-  shotgun: { name: 'Farm shotgun', weight: 4, bundle: 1, limit: 1, areas: ['farm', 'home'] },
+  knife: single(WEAPONS.knife.name, BLADE_AREAS, find(3, 1)),
+  bolo: single(WEAPONS.bolo.name, BLADE_AREAS),
+  machete: single(WEAPONS.machete.name, BLADE_AREAS, find(3, 1)),
+  sword: single(WEAPONS.sword.name, BLADE_AREAS, find(1, 2)),
+  pistol: single(WEAPONS.pistol.name, GUN_AREAS, find(1, 1)),
+  shotgun: single(WEAPONS.shotgun.name, ['farm', 'home'], find(2, 2)),
+  semiAuto: single(WEAPONS.semiAuto.name, GUN_AREAS, find(2, 3)),
+  machineGun: single(WEAPONS.machineGun.name, GUN_AREAS, find(1, 5)),
+  sniper: single(WEAPONS.sniper.name, GUN_AREAS, find(1, 4)),
+
+  pistolAmmo: { name: '.45 ACP rounds', stack: 60, bundle: 12, areas: ['plaza', 'home', 'market'] },
+  shotgunAmmo: { name: '12-gauge shells', stack: 25, bundle: 5, areas: ['farm', 'home'] },
+  semiAutoAmmo: { name: '5.56 mm rounds', stack: 60, bundle: 20, areas: GUN_AREAS },
+  machineGunAmmo: { name: '7.62 mm rounds', stack: 120, bundle: 60, areas: GUN_AREAS },
+  sniperAmmo: { name: '.308 rounds', stack: 20, bundle: 5, areas: GUN_AREAS },
+
+  sardines: { name: 'Canned sardines', stack: 5, bundle: 1, areas: FOOD_AREAS },
+  cornedBeef: { name: 'Canned corned beef', stack: 5, bundle: 1, areas: FOOD_AREAS },
+  fruitCocktail: { name: 'Canned fruit cocktail', stack: 5, bundle: 1, areas: FOOD_AREAS },
+  mre: { name: 'MRE ration', stack: 3, bundle: 1, areas: ['plaza', 'market'], ...find(2, 1) },
+  water: {
+    name: 'Water bottle',
+    stack: 5,
+    bundle: 1,
+    areas: ['market', 'church', 'school', 'home'],
+  },
+  energyDrink: {
+    name: 'Energy drink',
+    stack: 5,
+    bundle: 1,
+    areas: ['market', 'home'],
+    ...find(4, 1),
+  },
+  cure: { name: 'Cure injection', stack: 3, bundle: 1, areas: MEDICINE_AREAS },
+  bandage: { name: 'Bandage', stack: 5, bundle: 1, areas: MEDICINE_AREAS },
+  firstAidKit: { name: 'First aid kit', stack: 3, bundle: 1, areas: MEDICINE_AREAS },
+  pills: { name: 'Pills', stack: 5, bundle: 1, areas: MEDICINE_AREAS },
+  battery: { name: 'Batteries', stack: 5, bundle: 1, areas: ['school', 'plaza', 'home'] },
+
+  hoodie: single('Hoodie', CLOTHING_AREAS, find(3, 1)),
+  denimJacket: single('Denim jacket', CLOTHING_AREAS, find(2, 1)),
+  ridingJacket: single('Riding jacket', CLOTHING_AREAS, find(1, 3)),
+  lightVest: single('Light vest', GUN_AREAS, find(2, 2)),
+  policeVest: single('Police vest', GUN_AREAS, find(2, 3)),
+  militaryVest: single('Military vest', GUN_AREAS, find(1, 5)),
+  smallBackpack: single('Small Backpack', BACKPACK_AREAS),
+  hikingBackpack: single('Hiking Backpack', BACKPACK_AREAS, find(2, 1)),
+  militaryBackpack: single('Military Backpack', BACKPACK_AREAS, find(1, 4)),
+
+  wood: { name: 'Wood', stack: 5, bundle: 1, areas: ['farm', 'home', 'church'] },
+  scrap: { name: 'Scrap', stack: 10, bundle: 1, areas: ['garage', 'school', 'market'] },
+  // One can to a slot and three to a player, so that fetching fuel stays work for the team.
+  fuel: single('Fuel can', ['garage', 'farm', 'market'], { limit: 3 }),
 };
 
-/** Total weight a player can carry. */
-export const CARRY_CAPACITY = 20;
+/** What one unit does to whoever uses it. */
+export interface ConsumableEffect {
+  readonly hunger?: number;
+  readonly thirst?: number;
+  readonly health?: number;
+  readonly battery?: number;
+  readonly cures?: true;
+  /** Slows an infection for this long. */
+  readonly bandageSeconds?: number;
+  /** Makes the player faster for this long. */
+  readonly boostSeconds?: number;
+}
 
-export type ItemCounts = Record<ItemKind, number>;
-
-export const STARTING_ITEMS: Readonly<ItemCounts> = {
-  food: 1,
-  water: 1,
-  medkit: 1,
-  battery: 1,
-  wood: 0,
-  scrap: 0,
-  fuel: 0,
-  pistolAmmo: 24,
-  shotgunAmmo: 0,
-  shotgun: 0,
+export const CONSUMABLES: Readonly<Record<ConsumableKind, ConsumableEffect>> = {
+  sardines: { hunger: 40 },
+  cornedBeef: { hunger: 50 },
+  fruitCocktail: { hunger: 25, thirst: 15 },
+  mre: { hunger: 90 },
+  water: { thirst: 50 },
+  energyDrink: { boostSeconds: 45 },
+  cure: { cures: true },
+  bandage: { health: 15, bandageSeconds: 120 },
+  firstAidKit: { health: 60 },
+  pills: { health: 25 },
+  battery: { battery: 60 },
 };
 
-/** Items a player can use directly from the inventory. */
-export const USABLE_ITEMS = [
-  'food',
-  'water',
-  'medkit',
-  'battery',
-] as const satisfies readonly ItemKind[];
-export type UsableItem = (typeof USABLE_ITEMS)[number];
+/** `protection` is the share of a hit that does no harm. */
+export const CLOTHING: Readonly<
+  Record<ClothingKind, { readonly protection: number; readonly infectionFactor: number }>
+> = {
+  hoodie: { protection: 0, infectionFactor: 0.8 },
+  denimJacket: { protection: 0.05, infectionFactor: 0.65 },
+  ridingJacket: { protection: 0.1, infectionFactor: 0.5 },
+};
 
-export const FOOD_RESTORE = 45;
-export const WATER_RESTORE = 50;
-export const MEDKIT_HEAL = 50;
-export const BATTERY_CHARGE = 60;
+export const VESTS: Readonly<Record<VestKind, { readonly protection: number }>> = {
+  lightVest: { protection: 0.15 },
+  policeVest: { protection: 0.3 },
+  militaryVest: { protection: 0.45 },
+};
 
-function weightOf(kind: ItemKind, count: number): number {
-  return Math.ceil(count / ITEMS[kind].bundle) * ITEMS[kind].weight;
+/** Slots on top of the quick slots. */
+export const BACKPACKS: Readonly<Record<BackpackKind, { readonly slots: number }>> = {
+  smallBackpack: { slots: 12 },
+  hikingBackpack: { slots: 24 },
+  militaryBackpack: { slots: 36 },
+};
+
+export interface StartingSlot {
+  readonly slot: number;
+  readonly kind: ItemKind;
+  readonly quantity: number;
+  readonly loaded?: number;
 }
 
-export function carriedWeight(counts: Readonly<ItemCounts>): number {
-  return ITEM_KINDS.reduce((total, kind) => total + weightOf(kind, counts[kind]), 0);
+/** Slots 0 to 5 are the quick slots. */
+export const STARTING_SLOTS: readonly StartingSlot[] = [
+  { slot: 0, kind: 'bolo', quantity: 1 },
+  { slot: 1, kind: 'pistol', quantity: 1, loaded: WEAPONS.pistol.magazineSize },
+  { slot: 2, kind: 'firstAidKit', quantity: 1 },
+  { slot: 3, kind: 'bandage', quantity: 1 },
+  { slot: 4, kind: 'sardines', quantity: 1 },
+  { slot: 5, kind: 'water', quantity: 1 },
+  { slot: 6, kind: 'pistolAmmo', quantity: 24 },
+  { slot: 7, kind: 'battery', quantity: 1 },
+];
+
+function isOneOf<Kind extends string>(kinds: readonly Kind[]): (kind: string) => kind is Kind {
+  const known = new Set<string>(kinds);
+  return (kind): kind is Kind => known.has(kind);
 }
 
-/** How many more units of an item fit. A started box of ammunition fills up for free. */
-export function roomFor(counts: Readonly<ItemCounts>, kind: ItemKind): number {
-  const { weight, bundle, limit = Infinity } = ITEMS[kind];
-  const others = carriedWeight(counts) - weightOf(kind, counts[kind]);
-  const bundles = Math.max(0, Math.floor((CARRY_CAPACITY - others) / weight));
-  return Math.max(0, Math.min(bundles * bundle, limit) - counts[kind]);
-}
+export const isWeaponItem = isOneOf(WEAPON_ITEMS);
+export const isConsumable = isOneOf(CONSUMABLE_KINDS);
+export const isClothing = isOneOf(CLOTHING_KINDS);
+export const isVest = isOneOf(VEST_KINDS);
+export const isBackpack = isOneOf(BACKPACK_KINDS);

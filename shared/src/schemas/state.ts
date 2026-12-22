@@ -1,5 +1,5 @@
 import { schema, t, type SchemaType } from '@colyseus/schema';
-import type { ItemKind } from '../constants/items.js';
+import type { BackpackKind, ClothingKind, ItemKind, VestKind } from '../constants/items.js';
 import {
   MAX_BATTERY,
   MAX_HUNGER,
@@ -7,7 +7,6 @@ import {
   MAX_THIRST,
   PLAYER_MAX_HEALTH,
 } from '../constants/player.js';
-import type { WeaponId } from '../constants/weapons.js';
 import type { ZombieKind } from '../constants/zombies.js';
 import type { GamePhase, MatchOutcome, PlayerStatus, ZombieMode } from '../types/game.js';
 
@@ -19,23 +18,17 @@ import type { GamePhase, MatchOutcome, PlayerStatus, ZombieMode } from '../types
  * Firebase UIDs stay on the server.
  */
 
-/** Used for each player's inventory and for the shared stash. */
-export const InventoryState = schema(
+/** One place in a bag. Empty slots have no kind. */
+export const SlotState = schema(
   {
-    food: t.uint16().default(0),
-    water: t.uint16().default(0),
-    medkit: t.uint16().default(0),
-    battery: t.uint16().default(0),
-    wood: t.uint16().default(0),
-    scrap: t.uint16().default(0),
-    fuel: t.uint16().default(0),
-    pistolAmmo: t.uint16().default(0),
-    shotgunAmmo: t.uint16().default(0),
-    shotgun: t.uint16().default(0),
+    kind: t.string<ItemKind | ''>().default(''),
+    quantity: t.uint16().default(0),
+    /** Rounds inside a gun. */
+    loaded: t.uint8().default(0),
   },
-  'InventoryState',
+  'SlotState',
 );
-export type InventoryState = SchemaType<typeof InventoryState>;
+export type SlotState = SchemaType<typeof SlotState>;
 
 export const PlayerState = schema(
   {
@@ -53,6 +46,7 @@ export const PlayerState = schema(
     stamina: t.float64().default(MAX_STAMINA),
     exhausted: t.boolean().default(false),
     weakened: t.boolean().default(false),
+    boosted: t.boolean().default(false),
     /** Sequence number of the last input applied by the server. */
     lastInputSeq: t.float64().default(0),
 
@@ -64,11 +58,18 @@ export const PlayerState = schema(
     battery: t.float32().default(MAX_BATTERY),
     flashlightOn: t.boolean().default(false),
 
-    weapon: t.string<WeaponId>().default('bolo'),
-    pistolMagazine: t.uint8().default(12),
-    shotgunMagazine: t.uint8().default(0),
+    /** Quick slot of the weapon in hand; see heldWeapon. */
+    activeSlot: t.uint8().default(0),
     reloading: t.boolean().default(false),
-    inventory: t.ref(InventoryState),
+    /** Always MAX_SLOTS long. Quick slots come first; the backpack decides how many can be used. */
+    slots: t.array(SlotState),
+    backpack: t.string<BackpackKind>().default('smallBackpack'),
+    vest: t.string<VestKind | ''>().default(''),
+    clothing: t.string<ClothingKind | ''>().default(''),
+
+    infected: t.boolean().default(false),
+    /** A bandage is slowing the infection. */
+    bandaged: t.boolean().default(false),
 
     /** Seconds until a downed player dies. */
     bleedout: t.float32().default(0),
@@ -100,6 +101,8 @@ export const ItemState = schema(
   {
     kind: t.string<ItemKind>().default('fuel'),
     quantity: t.uint16().default(1),
+    /** Rounds inside a gun. */
+    loaded: t.uint8().default(0),
     x: t.float32().default(0),
     z: t.float32().default(0),
   },
@@ -131,7 +134,8 @@ export const SurvivalState = schema(
     items: t.map(ItemState),
     /** Health of each safehouse barricade by BarricadeId. Zero means open. */
     barricades: t.map('float32'),
-    stash: t.ref(InventoryState),
+    /** Units of each item in the safehouse, by ItemKind. Shared and without a limit. */
+    stash: t.map('uint16'),
   },
   'SurvivalState',
 );

@@ -1,4 +1,4 @@
-import { roomFor, type ItemCounts, type ItemKind } from '../constants/items.js';
+import type { ItemKind } from '../constants/items.js';
 import { INTERACT_RANGE } from '../constants/player.js';
 import { BARRICADE_MAX_HEALTH } from '../constants/safehouse.js';
 import {
@@ -11,6 +11,7 @@ import {
 } from '../constants/world.js';
 import type { PlayerStatus } from '../types/game.js';
 import { distanceSquared, distanceToStructure } from './collision.js';
+import { canPickUp, countOf, type Outfit } from './slots.js';
 
 /** What the interact button does for a player right now. */
 export type Interaction =
@@ -22,10 +23,6 @@ export type Interaction =
   | { type: 'stash' }
   /** Something is in reach, but the player lacks what it needs. Only used for prompts. */
   | { type: 'unavailable'; reason: 'needsScrap' | 'needsFuel' | 'needsWood' | 'noRoom' };
-
-interface InteractingPlayer extends Point {
-  readonly inventory: Readonly<ItemCounts>;
-}
 
 /** The parts of the room state this needs, so both the server and the client can pass theirs. */
 interface InteractionState {
@@ -48,7 +45,7 @@ interface ReadableMap<T> {
  */
 export function findInteraction(
   state: InteractionState,
-  player: InteractingPlayer,
+  player: Point & Outfit,
   sessionId: string,
 ): Interaction | null {
   const range = INTERACT_RANGE ** 2;
@@ -61,14 +58,12 @@ export function findInteraction(
 
   if (distanceToStructure(player, GENERATOR) <= INTERACT_RANGE) {
     const broken = state.scrapDelivered < state.scrapRequired;
-    if (broken && player.inventory.scrap > 0) return { type: 'repair' };
-    if (player.inventory.fuel > 0) return { type: 'refuel' };
+    if (broken && countOf(player, 'scrap') > 0) return { type: 'repair' };
+    if (countOf(player, 'fuel') > 0) return { type: 'refuel' };
     unavailable = { type: 'unavailable', reason: broken ? 'needsScrap' : 'needsFuel' };
   }
 
-  const item = nearest(state.items, player, range, ({ kind }) => {
-    return roomFor(player.inventory, kind) > 0;
-  });
+  const item = nearest(state.items, player, range, ({ kind }) => canPickUp(player, kind));
   if (item !== null) return { type: 'pickUp', id: item };
 
   if (distanceToStructure(player, STASH) <= INTERACT_RANGE) return { type: 'stash' };
@@ -76,7 +71,7 @@ export function findInteraction(
   for (const id of BARRICADE_IDS) {
     if (distanceToStructure(player, BARRICADES[id]) > INTERACT_RANGE) continue;
     if ((state.barricades.get(id) ?? 0) >= BARRICADE_MAX_HEALTH) continue;
-    if (player.inventory.wood > 0) return { type: 'barricade', id };
+    if (countOf(player, 'wood') > 0) return { type: 'barricade', id };
     unavailable ??= { type: 'unavailable', reason: 'needsWood' };
   }
 

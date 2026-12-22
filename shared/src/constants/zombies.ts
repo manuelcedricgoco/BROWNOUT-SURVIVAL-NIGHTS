@@ -10,6 +10,8 @@ export interface ZombieDefinition {
   /** Chasing speed. Other states move at a fraction of it. */
   readonly speed: number;
   readonly damage: number;
+  /** Chance that a hit infects, before clothing. */
+  readonly infectionChance: number;
   /** Damage per hit against a barricade. */
   readonly barricadeDamage: number;
   readonly attackRange: number;
@@ -31,6 +33,7 @@ export const ZOMBIES: Readonly<Record<ZombieKind, ZombieDefinition>> = {
     health: 80,
     speed: 1.9,
     damage: 12,
+    infectionChance: 0.12,
     barricadeDamage: 9,
     attackRange: 1.3,
     windupMs: 400,
@@ -45,6 +48,7 @@ export const ZOMBIES: Readonly<Record<ZombieKind, ZombieDefinition>> = {
     health: 55,
     speed: 4.4,
     damage: 9,
+    infectionChance: 0.1,
     barricadeDamage: 6,
     attackRange: 1.2,
     windupMs: 250,
@@ -59,6 +63,7 @@ export const ZOMBIES: Readonly<Record<ZombieKind, ZombieDefinition>> = {
     health: 340,
     speed: 1.5,
     damage: 34,
+    infectionChance: 0.05,
     barricadeDamage: 36,
     attackRange: 1.8,
     windupMs: 700,
@@ -73,6 +78,7 @@ export const ZOMBIES: Readonly<Record<ZombieKind, ZombieDefinition>> = {
     health: 45,
     speed: 1.5,
     damage: 14,
+    infectionChance: 0.2,
     barricadeDamage: 4,
     attackRange: 1.1,
     windupMs: 300,
@@ -97,12 +103,9 @@ export const FLASHLIGHT_SIGHT_FACTOR = 1.35;
 /** Zombies in the light of the running generator move at this fraction of their speed. */
 export const LIT_AREA_SPEED_FACTOR = 0.6;
 
-/** How far each noise carries, in metres. */
+/** How far each noise carries, in metres. Weapons have their own; see constants/weapons.ts. */
 export const NOISE = {
   walk: 4,
   sprint: 11,
-  melee: 7,
   work: 12,
-  pistol: 38,
-  shotgun: 52,
 } as const;

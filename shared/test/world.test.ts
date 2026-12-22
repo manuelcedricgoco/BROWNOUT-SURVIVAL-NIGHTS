@@ -2,8 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   BARRICADE_IDS,
   BARRICADES,
-  carriedWeight,
-  CARRY_CAPACITY,
+  BOOST_FACTOR,
   directionFromAngles,
   displayNameSchema,
   distanceToStructure,
@@ -13,6 +12,7 @@ import {
   inputSchema,
   ITEM_SPAWNS,
   MAX_PLAYERS_PER_ROOM,
+  MAX_SLOTS,
   NIGHTS,
   PLAYER_RADIUS,
   PLAYER_SPAWNS,
@@ -20,10 +20,8 @@ import {
   raycastStructures,
   rayCylinder,
   resolveCircle,
-  roomFor,
   SPRINT_SPEED,
   stepMovement,
-  STARTING_ITEMS,
   STREET_LAMPS,
   STRUCTURES,
   TICK_SECONDS,
@@ -33,7 +31,9 @@ import {
   ZOMBIE_SPAWNS,
   type ItemKind,
   type MovementState,
+  type Outfit,
   type PlayerStatus,
+  type Point,
   type Structure,
 } from '../src/index';
 
@@ -46,6 +46,7 @@ const start: MovementState = {
   stamina: 100,
   exhausted: false,
   weakened: false,
+  boosted: false,
 };
 
 describe('world data', () => {
@@ -109,6 +110,15 @@ describe('nights', () => {
 });
 
 describe('movement', () => {
+  it('is a quarter faster after an energy drink, walking and sprinting', () => {
+    const boosted = { ...start, boosted: true };
+    const walked = stepMovement(boosted, { ...idle, moveZ: 1 });
+    expect(walked.z - start.z).toBeCloseTo(WALK_SPEED * 1.25 * TICK_SECONDS);
+    expect(walked.boosted).toBe(true);
+    const sprinted = stepMovement(boosted, { ...idle, moveZ: 1, sprint: true });
+    expect(sprinted.z - start.z).toBeCloseTo(SPRINT_SPEED * BOOST_FACTOR * TICK_SECONDS);
+  });
+
   it('walks in the direction the player faces', () => {
     const north = stepMovement(start, { ...idle, moveZ: 1 });
     expect(north.z - start.z).toBeCloseTo(WALK_SPEED * TICK_SECONDS);
@@ -183,25 +193,6 @@ describe('jumping', () => {
   });
 });
 
-describe('inventory weight', () => {
-  const empty = Object.fromEntries(Object.keys(STARTING_ITEMS).map((kind) => [kind, 0])) as Record<
-    ItemKind,
-    number
-  >;
-
-  it('starts players with room to carry fuel', () => {
-    expect(carriedWeight(STARTING_ITEMS)).toBeLessThan(CARRY_CAPACITY / 2);
-    expect(roomFor(STARTING_ITEMS, 'fuel')).toBeGreaterThanOrEqual(2);
-  });
-
-  it('counts ammunition by the box and never lets a player exceed the limit', () => {
-    expect(roomFor({ ...empty, pistolAmmo: 1 }, 'pistolAmmo')).toBe(CARRY_CAPACITY * 12 - 1);
-    expect(roomFor({ ...empty, water: CARRY_CAPACITY }, 'food')).toBe(0);
-    expect(roomFor({ ...empty, water: CARRY_CAPACITY - 1, pistolAmmo: 0 }, 'pistolAmmo')).toBe(12);
-    expect(roomFor({ ...empty, shotgun: 1 }, 'shotgun')).toBe(0);
-  });
-});
-
 describe('findInteraction', () => {
   const state = {
     scrapDelivered: 0,
@@ -211,36 +202,58 @@ describe('findInteraction', () => {
     items: new Map<string, { x: number; z: number; kind: ItemKind }>(),
     barricades: new Map([['front', 0]]),
   };
-  const atGenerator = { x: 0, z: 4, inventory: { ...STARTING_ITEMS } };
+  const carrying = (at: Point, ...kinds: ItemKind[]): Outfit & Point => ({
+    ...at,
+    slots: Array.from({ length: MAX_SLOTS }, (_, slot) => {
+      const kind = kinds[slot];
+      return kind ? { kind, quantity: 1, loaded: 0 } : { kind: '', quantity: 0, loaded: 0 };
+    }),
+    backpack: 'smallBackpack',
+    vest: '',
+    clothing: '',
+    activeSlot: 0,
+  });
+  const generator = { x: 0, z: 4 };
+  const door = { x: 0, z: -11 };
 
   it('puts teammates first, then the generator, then supplies', () => {
     const players = new Map([['b', { x: 1, z: 4, status: 'downed' as const }]]);
-    const items = new Map([['i', { x: 0, z: 3.5, kind: 'food' as const }]]);
-    const carrying = { ...atGenerator, inventory: { ...STARTING_ITEMS, scrap: 1, fuel: 1 } };
+    const items = new Map([['i', { x: 0, z: 3.5, kind: 'sardines' as const }]]);
+    const supplier = carrying(generator, 'scrap', 'fuel');
     const everything = { ...state, players, items };
-    expect(findInteraction(everything, carrying, 'a')).toEqual({ type: 'revive', id: 'b' });
-    expect(findInteraction({ ...state, items }, carrying, 'a')).toEqual({ type: 'repair' });
+    expect(findInteraction(everything, supplier, 'a')).toEqual({ type: 'revive', id: 'b' });
+    expect(findInteraction({ ...state, items }, supplier, 'a')).toEqual({ type: 'repair' });
     const repaired = { ...state, items, scrapDelivered: 2 };
-    expect(findInteraction(repaired, carrying, 'a')).toEqual({ type: 'refuel' });
-    expect(findInteraction({ ...state, items }, atGenerator, 'a')).toEqual({
+    expect(findInteraction(repaired, supplier, 'a')).toEqual({ type: 'refuel' });
+    expect(findInteraction({ ...state, items }, carrying(generator), 'a')).toEqual({
       type: 'pickUp',
       id: 'i',
     });
   });
 
   it('explains what is missing', () => {
-    expect(findInteraction(state, atGenerator, 'a')).toEqual({
+    expect(findInteraction(state, carrying(generator), 'a')).toEqual({
       type: 'unavailable',
       reason: 'needsScrap',
     });
-    const atDoor = { x: 0, z: -11, inventory: { ...STARTING_ITEMS } };
-    expect(findInteraction(state, atDoor, 'a')).toEqual({
+    expect(findInteraction(state, carrying(door), 'a')).toEqual({
       type: 'unavailable',
       reason: 'needsWood',
     });
-    const withWood = { ...atDoor, inventory: { ...STARTING_ITEMS, wood: 1 } };
-    expect(findInteraction(state, withWood, 'a')).toEqual({ type: 'barricade', id: 'front' });
-    expect(findInteraction(state, { ...atDoor, x: 40, z: -2 }, 'a')).toBeNull();
+    expect(findInteraction(state, carrying(door, 'wood'), 'a')).toEqual({
+      type: 'barricade',
+      id: 'front',
+    });
+    expect(findInteraction(state, carrying({ x: 40, z: -2 }), 'a')).toBeNull();
+  });
+
+  it('says when an item does not fit', () => {
+    const items = new Map([['i', { x: 40, z: -2, kind: 'water' as const }]]);
+    const full = carrying({ x: 40, z: -2 }, ...Array<ItemKind>(18).fill('knife'));
+    expect(findInteraction({ ...state, items }, full, 'a')).toEqual({
+      type: 'unavailable',
+      reason: 'noRoom',
+    });
   });
 });
 

@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import { PROTOCOL_VERSION, TOTAL_NIGHTS } from '../constants/game.js';
-import { ITEM_KINDS, USABLE_ITEMS } from '../constants/items.js';
+import { ITEM_KINDS } from '../constants/items.js';
 import { MAX_PITCH } from '../constants/player.js';
-import { WEAPON_IDS } from '../constants/weapons.js';
+import { MAX_SLOTS } from '../simulation/slots.js';
 
 /** z.number() already rejects NaN and Infinity. */
 const axis = z.number().min(-1).max(1);
@@ -31,16 +31,21 @@ export const authenticateSchema = z.object({ idToken: z.string().min(1).max(3500
 export const attackSchema = z.object({ yaw, pitch });
 export type AttackPayload = z.infer<typeof attackSchema>;
 
-export const selectWeaponSchema = z.object({ weapon: z.enum(WEAPON_IDS) });
-export const useItemSchema = z.object({ item: z.enum(USABLE_ITEMS) });
-
-export const dropItemSchema = z.object({ item: z.enum(ITEM_KINDS) });
-
-export const transferItemSchema = z.object({
-  item: z.enum(ITEM_KINDS),
-  direction: z.enum(['store', 'take']),
-});
-export type TransferItemPayload = z.infer<typeof transferItemSchema>;
+/** Players say which slot they mean. What is in it is up to the server. */
+const slot = z
+  .number()
+  .int()
+  .min(0)
+  .max(MAX_SLOTS - 1);
+export const useSlotSchema = z.object({ slot });
+export const moveSlotSchema = z.object({ from: slot, to: slot });
+export type MoveSlotPayload = z.infer<typeof moveSlotSchema>;
+export const dropSlotSchema = z.object({ slot });
+export const storeSlotSchema = z.object({ slot });
+export const takeItemSchema = z.object({ item: z.enum(ITEM_KINDS) });
+/** A backpack can only be exchanged for another one. */
+export const takeOffSchema = z.object({ place: z.enum(['vest', 'clothing']) });
+export type RemovablePlace = z.infer<typeof takeOffSchema>['place'];
 
 export const setReadySchema = z.object({ ready: z.boolean() });
 

@@ -12,13 +12,18 @@ export const ClientMessage = {
   Input: 'input',
   Attack: 'attack',
   Reload: 'reload',
-  SelectWeapon: 'selectWeapon',
-  UseItem: 'useItem',
+  /** Holds a weapon, puts something on, or eats, drinks or applies one unit. */
+  UseSlot: 'useSlot',
+  /** Stacks onto the same item, or trades places. */
+  MoveSlot: 'moveSlot',
   ToggleFlashlight: 'toggleFlashlight',
   /** Puts an item on the ground for teammates. */
-  DropItem: 'dropItem',
-  /** Moves an item to or from the safehouse stash. */
-  TransferItem: 'transferItem',
+  DropSlot: 'dropSlot',
+  /** Moves a whole slot into the safehouse stash. */
+  StoreSlot: 'storeSlot',
+  /** Takes one bundle out of the safehouse stash. */
+  TakeItem: 'takeItem',
+  TakeOff: 'takeOff',
   SetReady: 'setReady',
   StartMatch: 'startMatch',
 } as const;
