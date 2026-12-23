@@ -8,6 +8,7 @@ import {
   type ZombieMode,
 } from '@brownout/shared';
 import { duskWarning } from '../survival/objectives';
+import { engineTone, loudestEngine } from './engines';
 import { zombieSound, zombieVoice, type SoundBoard, type SoundPlace } from './SoundBoard';
 
 const HEARTBEAT_HEALTH = 30;
@@ -33,6 +34,7 @@ const EARSHOT = 26;
 export class MatchAudio {
   private readonly barricades = new Map<string, number>();
   private readonly modes = new Map<string, ZombieMode>();
+  private readonly vehicles = new Map<string, number>();
   private delivered = 0;
   private wasLate = false;
   private wasNight = false;
@@ -67,6 +69,7 @@ export class MatchAudio {
     this.wasRunning = running;
 
     this.updateBase(state);
+    this.updateVehicles(state, listener);
     this.updateZombies(state, listener, deltaSeconds);
 
     this.heartbeat -= deltaSeconds;
@@ -87,6 +90,23 @@ export class MatchAudio {
     const delivered = state.scrapDelivered + state.fuelDelivered;
     if (delivered > this.delivered) this.sounds.play('hammer', GENERATOR);
     this.delivered = delivered;
+  }
+
+  private updateVehicles(state: SurvivalState, listener: SoundPlace): void {
+    state.vehicles.forEach((vehicle) => {
+      const { kind, health } = vehicle;
+      const before = this.vehicles.get(kind) ?? health;
+      if (health > before) this.sounds.play('hammer', vehicle);
+      if (health < before) this.sounds.play('crack', vehicle);
+      this.vehicles.set(kind, health);
+    });
+    const heard = loudestEngine(state, listener);
+    if (!heard) this.sounds.setEngine(null);
+    else {
+      const { vehicle, loudness } = heard;
+      const tone = engineTone(vehicle.kind, vehicle.speed);
+      this.sounds.setEngine({ at: vehicle, tone, loudness });
+    }
   }
 
   private updateZombies(state: SurvivalState, listener: SoundPlace, deltaSeconds: number): void {

@@ -16,6 +16,7 @@ import {
   SAFEHOUSE,
   type GamePhase,
 } from '@brownout/shared';
+import type { Headlights } from '../vehicles/headlights';
 import { smoothing } from './interpolation';
 import { SunShadows } from './SunShadows';
 
@@ -59,7 +60,19 @@ const LAMP_POWER = 1.7;
 const LAMP_RANGE = 26;
 const INTERIOR_POWER = 1.1;
 const EMERGENCY_POWER = 0.7;
-const FLASHLIGHT_POWER = 4.4;
+interface Beam {
+  readonly power: number;
+  /** Wider than the visible beam, so the exponent fades it out before the cone's hard edge. */
+  readonly angle: number;
+  readonly exponent: number;
+  /** In metres. */
+  readonly range: number;
+}
+
+const FLASHLIGHT: Beam = { power: 4.4, angle: Math.PI / 1.9, exponent: 24, range: 48 };
+const HEADLIGHTS: Beam = { power: 6, angle: Math.PI / 1.5, exponent: 12, range: 75 };
+/** Headlights point at the road a little, in radians. */
+const HEADLIGHT_PITCH = 0.05;
 /** Closer than this, the beam dims like an eye adjusting, or nearby walls would turn white. */
 const FLASHLIGHT_FULL_DISTANCE = 11;
 
@@ -101,13 +114,12 @@ export class Lighting {
       'flashlight',
       Vector3.Zero(),
       Vector3.Forward(),
-      // Wider than the visible beam, so the exponent fades it out before the cone's hard edge.
-      Math.PI / 1.9,
-      24,
+      FLASHLIGHT.angle,
+      FLASHLIGHT.exponent,
       scene,
     );
     this.flashlight.diffuse = Color3.FromHexString('#fff1d0');
-    this.flashlight.range = 48;
+    this.flashlight.range = FLASHLIGHT.range;
 
     this.lamps = PLAZA_LAMPS.map(({ x, z }, index) =>
       this.createLamp(`plaza-${index}`, new Vector3(x > 0 ? x - 1 : x + 1, 5, z), LAMP_RANGE),
@@ -165,6 +177,8 @@ export class Lighting {
     phase: GamePhase;
     generatorOn: boolean;
     flashlightOn: boolean;
+    /** The front of the vehicle whose lights show the way instead of the flashlight. */
+    headlights?: Headlights | null;
     /** Whether there is earth over the camera. It is always dark there. */
     underground: boolean;
     camera: Camera;
@@ -209,14 +223,36 @@ export class Lighting {
     this.interior.intensity = level * INTERIOR_POWER;
     this.glow.emissiveColor.set(level, level * 0.75, level * 0.45);
 
+    this.shine(options.flashlightOn, options.headlights ?? null, camera, deltaSeconds);
+  }
+
+  /** There is one beam: a second light would cost time on every pixel. */
+  private shine(
+    flashlightOn: boolean,
+    headlights: Headlights | null,
+    camera: Camera,
+    deltaSeconds: number,
+  ): void {
+    const { power, angle, exponent, range } = headlights ? HEADLIGHTS : FLASHLIGHT;
     const { position, direction } = this.flashlight;
-    position.copyFrom(camera.globalPosition);
-    camera.getDirectionToRef(Vector3.Forward(), direction);
+    if (this.flashlight.angle !== angle) {
+      this.flashlight.angle = angle;
+      this.flashlight.exponent = exponent;
+      this.flashlight.range = range;
+    }
+    if (headlights) {
+      const { x, y, z, yaw } = headlights;
+      position.set(x, y, z);
+      direction.set(Math.sin(yaw), -Math.tan(HEADLIGHT_PITCH), Math.cos(yaw)).normalize();
+    } else {
+      position.copyFrom(camera.globalPosition);
+      camera.getDirectionToRef(Vector3.Forward(), direction);
+    }
     const distance = raycastStructures(position, direction, FLASHLIGHT_FULL_DISTANCE);
     this.exposure +=
       (0.16 + 0.84 * (distance / FLASHLIGHT_FULL_DISTANCE) - this.exposure) *
       smoothing(9, deltaSeconds);
-    this.flashlight.intensity = options.flashlightOn ? FLASHLIGHT_POWER * this.exposure : 0;
+    this.flashlight.intensity = headlights || flashlightOn ? power * this.exposure : 0;
   }
 
   private createLamp(name: string, position: Vector3, range: number): PointLight {

@@ -5,17 +5,22 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 import {
   heldWeapon,
+  isDriver,
+  seatPosition,
   WEAPONS,
   type PlayerState,
+  type Pose,
   type SurvivalState,
   type WeaponId,
 } from '@brownout/shared';
 import { drawWeapon } from '../combat/weaponShapes';
-import { smoothing, turnTowards } from '../environment/interpolation';
+import { angleBetween, smoothing, turnTowards } from '../environment/interpolation';
 import { MeshSketch } from '../environment/MeshSketch';
 import type { SoftShadows } from '../environment/SoftShadows';
 import { createMaterial, createPaintedMaterial } from '../environment/materials';
+import type { VehiclePoses } from '../vehicles/VehiclePoses';
 import { NameTag } from './NameTag';
+import { Offset } from './Offset';
 import { WORN_SHAPES } from './wornShapes';
 
 const SHIRTS = [
@@ -29,7 +34,10 @@ const SHIRTS = [
   '#777f8a',
 ];
 const HIP = 0.85;
+const HIP_WIDTH = 0.11;
 const SHOULDER = 1.38;
+/** Feet of seated riders are this high above the ground. */
+const FOOTREST = 0.12;
 /** Weapons in the hands of others are a little larger, to be told apart from a distance. */
 const HELD_SCALE = 1.3;
 
@@ -46,6 +54,9 @@ interface PlayerView {
   held: WeaponId | null;
   readonly lamp: InstancedMesh;
   readonly tag: NameTag;
+  /** The seat they were drawn in last, and what is left of the way there. */
+  place: string;
+  readonly offset: Offset;
   stride: number;
   /** 1 right after an attack, fading to 0. */
   kick: number;
@@ -84,7 +95,12 @@ export class RemotePlayers {
     if (view) view.kick = 1;
   }
 
-  update(state: SurvivalState, deltaSeconds: number, shadows: SoftShadows): void {
+  update(
+    state: SurvivalState,
+    poses: Pick<VehiclePoses, 'get'>,
+    deltaSeconds: number,
+    shadows: SoftShadows,
+  ): void {
     const blend = smoothing(12, deltaSeconds);
     let index = 0;
     state.players.forEach((player, sessionId) => {
@@ -99,32 +115,40 @@ export class RemotePlayers {
       const { root, legs, arms, lamp, tag } = view;
       const visible = player.status !== 'dead' && player.connected;
       root.setEnabled(visible);
-      if (visible) shadows.place(root.position.x, root.position.y, root.position.z, 0.6);
 
-      const dx = (player.x - root.position.x) * blend;
-      const dz = (player.z - root.position.z) * blend;
-      root.position.x += dx;
-      root.position.y += (player.y - root.position.y) * blend;
-      root.position.z += dz;
-      root.rotation.y = turnTowards(root.rotation.y, player.yaw, blend);
+      const pose = poses.get(player.vehicle);
+      const seated = pose !== null && player.vehicle !== '';
+      const before = { x: root.position.x, z: root.position.z };
+      if (seated) sit(view, player, pose, deltaSeconds, blend);
+      else {
+        view.place = '';
+        root.position.x += (player.x - root.position.x) * blend;
+        root.position.y += (player.y - root.position.y) * blend;
+        root.position.z += (player.z - root.position.z) * blend;
+        root.rotation.y = turnTowards(root.rotation.y, player.yaw, blend);
+        if (visible) shadows.place(root.position.x, root.position.y, root.position.z, 0.6);
+      }
       const lean = player.status === 'downed' ? Math.PI / 2.1 : 0;
       root.rotation.x += (lean - root.rotation.x) * blend;
 
-      const moved = Math.hypot(dx, dz);
-      view.stride += moved * 2.4;
-      const swing = Math.min(1, moved / Math.max(deltaSeconds, 1e-3) / 3) * 0.7;
-      const [left, right] = legs;
-      if (left) left.rotation.x = Math.sin(view.stride) * swing;
-      if (right) right.rotation.x = -Math.sin(view.stride) * swing;
+      if (!seated) {
+        const moved = Math.hypot(root.position.x - before.x, root.position.z - before.z);
+        view.stride += moved * 2.4;
+        const swing = Math.min(1, moved / Math.max(deltaSeconds, 1e-3) / 3) * 0.7;
+        const stride = Math.sin(view.stride) * swing;
+        placeLegs(legs, 0, stride, -stride);
+      }
 
       view.kick = Math.max(0, view.kick - deltaSeconds * 4.5);
-      const weapon = heldWeapon(player);
+      // Both hands on the wheel.
+      const driving = isDriver(player);
+      const weapon = driving ? 'fists' : heldWeapon(player);
       const melee = WEAPONS[weapon].ammo === null;
-      arms.rotation.x = player.pitch - view.kick * (melee ? -0.9 : 0.25);
+      arms.rotation.x = driving ? 0.35 : player.pitch - view.kick * (melee ? -0.9 : 0.25);
       arms.rotation.y = melee ? -view.kick : 0;
       this.dress(view, player);
       this.arm(view, weapon);
-      lamp.isVisible = player.flashlightOn;
+      lamp.isVisible = player.flashlightOn && !driving;
 
       const downed = player.status === 'downed';
       tag.set(
@@ -178,7 +202,7 @@ export class RemotePlayers {
 
   private createView(sessionId: string, color: string): PlayerView {
     const root = new TransformNode(`teammate-${sessionId}`, this.scene);
-    const legs = [-0.11, 0.11].map((x, side) => {
+    const legs = [-HIP_WIDTH, HIP_WIDTH].map((x, side) => {
       const leg = this.leg.createInstance(`teammate-leg-${side}-${sessionId}`);
       leg.parent = root;
       leg.position.set(x, HIP, 0);
@@ -202,8 +226,47 @@ export class RemotePlayers {
       held: null,
       lamp,
       tag: new NameTag(this.scene, sessionId, root),
+      place: '',
+      offset: new Offset(),
       stride: 0,
       kick: 0,
     };
   }
+}
+
+/** Puts someone in their seat, gliding there when they have just got in. */
+function sit(
+  view: PlayerView,
+  player: PlayerState,
+  pose: Pose,
+  deltaSeconds: number,
+  blend: number,
+): void {
+  if (player.vehicle === '') return;
+  const { root, offset, legs } = view;
+  const seat = seatPosition(player.vehicle, pose, player.seat);
+  const place = `${player.vehicle} ${player.seat}`;
+  offset.fade(deltaSeconds);
+  if (place !== view.place) {
+    view.place = place;
+    offset.clear();
+    const { x, y, z } = root.position;
+    offset.absorb({ x: seat.x - x, y: seat.y - y, z: seat.z - z });
+  }
+  root.position.set(seat.x + offset.x, seat.y + offset.y, seat.z + offset.z);
+  // Drivers face the road. Passengers turn to what they look at, but their legs stay where they are.
+  const facing = isDriver(player) ? pose.yaw : player.yaw;
+  root.rotation.y = turnTowards(root.rotation.y, facing, isDriver(player) ? 1 : blend);
+  const bend = Math.acos(Math.min(1, Math.max(0, (HIP + seat.y - FOOTREST) / HIP)));
+  placeLegs(legs, angleBetween(root.rotation.y, pose.yaw), -bend, -bend);
+}
+
+/** Turned away from the body by `yaw`, and raised by an angle each. */
+function placeLegs(legs: PlayerView['legs'], yaw: number, left: number, right: number): void {
+  [left, right].forEach((raised, index) => {
+    const leg = legs[index];
+    const side = index === 0 ? -HIP_WIDTH : HIP_WIDTH;
+    leg?.position.set(side * Math.cos(yaw), HIP, -side * Math.sin(yaw));
+    leg?.rotation.set(raised, yaw, 0);
+  });
 }

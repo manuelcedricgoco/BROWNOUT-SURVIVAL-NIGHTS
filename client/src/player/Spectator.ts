@@ -8,6 +8,8 @@ import {
 import type { CameraView } from '../scenes/TownScene';
 
 const DISTANCE = 3.4;
+/** Further back and higher, to see over the vehicle. */
+const RIDING = { distance: 6, higher: 0.9 };
 
 /** Lets a dead player follow the teammates who are still standing. */
 export class Spectator {
@@ -29,11 +31,16 @@ export class Spectator {
     position: { readonly x: number; readonly y: number; readonly z: number },
     yaw: number,
     pitch: number,
+    riding = false,
   ): CameraView {
-    const eye = { x: position.x, y: position.y + PLAYER_EYE_HEIGHT + 0.35, z: position.z };
+    const above = PLAYER_EYE_HEIGHT + 0.35 + (riding ? RIDING.higher : 0);
+    const eye = { x: position.x, y: position.y + above, z: position.z };
     const forward = directionFromAngles(yaw, pitch);
     const back = { x: -forward.x, y: -forward.y, z: -forward.z };
-    const distance = Math.max(0.3, raycastStructures(eye, back, DISTANCE) - 0.3);
+    const distance = Math.max(
+      0.3,
+      raycastStructures(eye, back, riding ? RIDING.distance : DISTANCE) - 0.3,
+    );
     const [x, z] = [eye.x + back.x * distance, eye.z + back.z * distance];
     return {
       x,

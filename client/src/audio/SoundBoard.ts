@@ -76,6 +76,30 @@ export function zombieVoice(kind: ZombieKind): SoundName {
   return kind === 'dog' ? 'snarl' : 'groan';
 }
 
+interface Engine {
+  readonly oscillators: readonly OscillatorNode[];
+  readonly filter: BiquadFilterNode;
+  readonly volume: GainNode;
+  readonly panner: StereoPannerNode;
+}
+
+function createEngine(context: AudioContext, output: AudioNode): Engine {
+  const filter = context.createBiquadFilter();
+  filter.type = 'lowpass';
+  const volume = context.createGain();
+  volume.gain.value = 0;
+  const panner = context.createStereoPanner();
+  const oscillators = (['sawtooth', 'square'] as const).map((type) => {
+    const oscillator = context.createOscillator();
+    oscillator.type = type;
+    oscillator.connect(filter);
+    oscillator.start();
+    return oscillator;
+  });
+  filter.connect(volume).connect(panner).connect(output);
+  return { oscillators, filter, volume, panner };
+}
+
 /**
  * Generates every sound with Web Audio, so there are no files to download. These are placeholders:
  * to use recordings, replace the bodies in `synthesise` with buffer playback.
@@ -86,6 +110,7 @@ export class SoundBoard {
   private noise: AudioBuffer | null = null;
   private wind: GainNode | null = null;
   private hum: GainNode | null = null;
+  private engine: Engine | null = null;
   private volume = 0.7;
   private listener = { x: 0, z: 0, yaw: 0 };
 
@@ -112,21 +137,32 @@ export class SoundBoard {
     this.hum?.gain.setTargetAtTime(levels.hum * 0.12, context.currentTime, 0.3);
   }
 
+  /** The one engine that is heard, or null. `tone` is in hertz and `loudness` from 0 to 1. */
+  setEngine(heard: { at: SoundPlace; tone: number; loudness: number } | null): void {
+    const { context, engine } = this;
+    if (!context || !engine) return;
+    const now = context.currentTime;
+    engine.volume.gain.setTargetAtTime((heard?.loudness ?? 0) * 0.16, now, 0.15);
+    if (!heard) return;
+    engine.panner.pan.setTargetAtTime(this.pan(heard.at), now, 0.1);
+    engine.filter.frequency.setTargetAtTime(180 + heard.tone * 4, now, 0.15);
+    engine.oscillators.forEach((oscillator, index) => {
+      oscillator.frequency.setTargetAtTime(heard.tone * (index === 0 ? 1 : 0.505), now, 0.15);
+    });
+  }
+
   play(name: SoundName, at?: SoundPlace): void {
     const { context, master } = this;
     if (!context || !master || context.state !== 'running') return;
     let output: AudioNode = master;
     if (at) {
-      const dx = at.x - this.listener.x;
-      const dz = at.z - this.listener.z;
-      const distance = Math.hypot(dx, dz);
+      const distance = Math.hypot(at.x - this.listener.x, at.z - this.listener.z);
       const range = RANGES[name] ?? DEFAULT_RANGE;
       if (distance >= range) return;
       const gain = context.createGain();
       gain.gain.value = (1 - distance / range) ** 2;
       const panner = context.createStereoPanner();
-      const right = dx * Math.cos(this.listener.yaw) - dz * Math.sin(this.listener.yaw);
-      panner.pan.value = (right / Math.max(distance, 1)) * 0.8;
+      panner.pan.value = this.pan(at);
       gain.connect(panner).connect(master);
       output = gain;
     }
@@ -136,6 +172,14 @@ export class SoundBoard {
   dispose(): void {
     void this.context?.close();
     this.context = null;
+  }
+
+  /** From -0.8 for the left ear to 0.8 for the right. */
+  private pan(at: SoundPlace): number {
+    const { x, z, yaw } = this.listener;
+    const [dx, dz] = [at.x - x, at.z - z];
+    const right = dx * Math.cos(yaw) - dz * Math.sin(yaw);
+    return (right / Math.max(Math.hypot(dx, dz), 1)) * 0.8;
   }
 
   private create(): void {
@@ -152,6 +196,7 @@ export class SoundBoard {
 
     this.wind = this.createWind(context, this.master);
     this.hum = this.createHum(context, this.master);
+    this.engine = createEngine(context, this.master);
   }
 
   private createWind(context: AudioContext, output: AudioNode): GainNode {

@@ -75,7 +75,7 @@ function listen(
   const distance = Math.hypot(x - known.x, z - known.z) * Math.sign(speed);
   const sharpest = 1 / VEHICLES[kind].turnRadius;
   followed.curvature =
-    Math.abs(distance) < 0.05
+    Math.abs(distance) < 0.05 || Math.abs(distance) > TELEPORT
       ? 0
       : Math.max(-sharpest, Math.min(sharpest, angleBetween(known.yaw, yaw) / distance));
   followed.known = pickMotion(vehicle);

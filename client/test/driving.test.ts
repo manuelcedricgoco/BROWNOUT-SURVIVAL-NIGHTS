@@ -65,6 +65,7 @@ describe('driving on a slow connection', () => {
       let ways = stops.map(roadsTo);
       let far = 0;
       let last: Point = vehicle('motorcycle');
+      let decideAt = 0;
       phone.run(20, (time) => {
         simulation.zombies.clear();
         const { motion } = phone.player.driver!;
@@ -74,6 +75,8 @@ describe('driving on a slow connection', () => {
           stops.push(stops.shift()!);
           ways = [...ways.slice(1), ways[0]!];
         }
+        if (time < decideAt) return;
+        decideAt = time + 0.2;
         // Now and then it brakes hard and goes backwards.
         const { throttle, steer } =
           time % 7 > 5.5

@@ -4,13 +4,13 @@ import {
   fitsBackpack,
   heldWeapon,
   isBackpack,
+  isDriver,
   ITEMS,
   PLAYER_EYE_HEIGHT,
   ServerMessage,
   WEAPONS,
   type PlayerState,
   type ServerMessagePayloads,
-  type SurvivalState,
 } from '@brownout/shared';
 import { MatchAudio } from '../audio/MatchAudio';
 import { SoundBoard, weaponSound } from '../audio/SoundBoard';
@@ -32,6 +32,7 @@ import { LobbyPanel } from '../ui/LobbyPanel';
 import { PauseMenu } from '../ui/PauseMenu';
 import { QuickBar } from '../ui/QuickBar';
 import type { MatchSummary } from '../ui/ResultsScreen';
+import { headlightsFor } from '../vehicles/headlights';
 import { VehiclePoses } from '../vehicles/VehiclePoses';
 import { loadSettings, saveSettings, type Settings } from './settings';
 
@@ -257,16 +258,17 @@ export class GameSession {
 
     const alive = server.status === 'alive';
     const online = this.connected && server.connected;
+    const driving = isDriver(server);
     const attack = this.controls.takeAttack();
     if (online) this.player.update(deltaSeconds, state, alive);
     this.vehicles.update(state, this.player.driving, deltaSeconds);
     this.attackCooldown = Math.max(0, this.attackCooldown - deltaSeconds);
-    if (attack.active && alive && online) this.attack(server);
+    if (attack.active && alive && online && !driving) this.attack(server);
     if (!alive && this.inventory.isOpen) this.closeInventory();
 
     this.scene.weapon.update({
       weapon: heldWeapon(server),
-      visible: alive,
+      visible: alive && !driving,
       lowered: server.reloading || server.workProgress > 0,
       moving: Math.hypot(this.controls.moveX, this.controls.moveZ) > 0.1,
       deltaSeconds,
@@ -276,8 +278,12 @@ export class GameSession {
       server.status === 'dead' ? this.spectator.pickTarget(state, attack.pressed) : null;
     const view = this.cameraView(server, watched, deltaSeconds);
     // Whoever is being watched lights the way for the spectator too.
-    const lit = watched === null ? alive && server.flashlightOn : isLit(state, watched);
-    this.scene.render(state, view, lit, deltaSeconds);
+    const seenBy = watched === null ? server : state.players.get(watched);
+    const light = {
+      flashlightOn: seenBy?.status === 'alive' && seenBy.flashlightOn,
+      headlights: seenBy ? headlightsFor(state, seenBy, this.vehicles) : null,
+    };
+    this.scene.render(state, view, light, this.vehicles, deltaSeconds);
     this.audio.update(state, view, alive ? server.health : 0, deltaSeconds);
 
     const inLobby = state.phase === 'lobby';
@@ -393,7 +399,10 @@ export class GameSession {
     const position = this.viewpoint.update(server, onFoot, this.vehicles, deltaSeconds);
     const { yaw, pitch } = this.controls;
     const teammate = watched === null ? null : this.scene.teammates.positionOf(watched);
-    if (teammate) return this.spectator.view(teammate, yaw, pitch);
+    if (teammate) {
+      const riding = this.room.state.players.get(watched ?? '')?.vehicle !== '';
+      return this.spectator.view(teammate, yaw, pitch, riding);
+    }
 
     const eyeTarget = server.status === 'alive' ? PLAYER_EYE_HEIGHT : DOWNED_EYE_HEIGHT;
     this.eyeHeight += (eyeTarget - this.eyeHeight) * Math.min(1, deltaSeconds * 6);
@@ -531,8 +540,4 @@ export class GameSession {
 
 function isMatchEntry(entry: unknown): boolean {
   return typeof entry === 'object' && entry !== null && 'match' in entry;
-}
-
-function isLit(state: SurvivalState, sessionId: string): boolean {
-  return state.players.get(sessionId)?.flashlightOn ?? false;
 }

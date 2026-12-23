@@ -6,8 +6,15 @@ import { floorHeight } from '@brownout/shared';
 import { createPaintedMaterial } from './materials';
 import { MeshSketch } from './MeshSketch';
 
-const LIFETIME = 0.65;
-const GRAVITY = 9;
+interface Look {
+  readonly color: string;
+  readonly emissive: string;
+  /** In metres. */
+  readonly size?: number;
+  readonly gravity?: number;
+  /** In seconds. */
+  readonly lifetime?: number;
+}
 
 interface Particle {
   readonly mesh: InstancedMesh;
@@ -19,16 +26,21 @@ interface Particle {
   floor: number;
 }
 
-/** Bits that fly off a zombie when it is hit, or spores. There are never more than the graphics level allows. */
+/** Bits that fly off a zombie when it is hit, spores or smoke. There are never more than the graphics level allows. */
 export class Particles {
   private readonly template: Mesh;
   private readonly particles: Particle[] = [];
+  private readonly lifetime: number;
+  private readonly gravity: number;
   private limit = 0;
   private next = 0;
 
-  constructor(scene: Scene, name: string, look: { color: string; emissive: string }) {
+  constructor(scene: Scene, name: string, look: Look) {
+    const { size = 0.06, gravity = 9, lifetime = 0.65 } = look;
+    this.gravity = gravity;
+    this.lifetime = lifetime;
     const material = createPaintedMaterial(scene, name, look.emissive);
-    this.template = new MeshSketch().box(look.color, 0.06, 0.06, 0.06).build(name, scene, material);
+    this.template = new MeshSketch().box(look.color, size, size, size).build(name, scene, material);
     this.template.isVisible = false;
   }
 
@@ -57,27 +69,34 @@ export class Particles {
 
   update(deltaSeconds: number): void {
     for (const particle of this.particles) {
-      if (particle.age >= LIFETIME) continue;
+      if (particle.age >= this.lifetime) continue;
       particle.age += deltaSeconds;
       const { mesh } = particle;
-      if (particle.age >= LIFETIME) {
+      if (particle.age >= this.lifetime) {
         mesh.setEnabled(false);
         continue;
       }
-      particle.velocityY -= GRAVITY * deltaSeconds;
+      particle.velocityY -= this.gravity * deltaSeconds;
       mesh.position.x += particle.velocityX * deltaSeconds;
       mesh.position.y = Math.max(
         particle.floor,
         mesh.position.y + particle.velocityY * deltaSeconds,
       );
       mesh.position.z += particle.velocityZ * deltaSeconds;
-      mesh.scaling.setAll(1 - particle.age / LIFETIME);
+      mesh.scaling.setAll(1 - particle.age / this.lifetime);
     }
   }
 
   private create(): Particle {
     const mesh = this.template.createInstance(`${this.template.name}-${this.particles.length}`);
-    const particle = { mesh, velocityX: 0, velocityY: 0, velocityZ: 0, age: LIFETIME, floor: 0 };
+    const particle = {
+      mesh,
+      velocityX: 0,
+      velocityY: 0,
+      velocityZ: 0,
+      age: this.lifetime,
+      floor: 0,
+    };
     this.particles.push(particle);
     return particle;
   }

@@ -22,6 +22,9 @@ import { SoftShadows } from '../environment/SoftShadows';
 import { buildTown, type Town } from '../environment/Town';
 import type { Quality } from '../game/settings';
 import { RemotePlayers } from '../player/RemotePlayers';
+import type { Headlights } from '../vehicles/headlights';
+import type { VehiclePoses } from '../vehicles/VehiclePoses';
+import { VehicleRenderer } from '../vehicles/VehicleRenderer';
 import { ZombieRenderer } from '../zombies/ZombieRenderer';
 import { AdaptiveQuality } from './AdaptiveQuality';
 import { FrameMonitor, type FrameReport } from './FrameMonitor';
@@ -59,6 +62,7 @@ export class TownScene {
   private readonly safehouse: Safehouse;
   private readonly items: ItemRenderer;
   private readonly zombies: ZombieRenderer;
+  private readonly vehicles: VehicleRenderer;
   private readonly town: Town;
   private readonly shadows: SoftShadows;
   private readonly particles: Particles;
@@ -115,6 +119,7 @@ export class TownScene {
     const { templates } = this.items;
     this.icons = new ItemIcons((kind) => paintIcon(templates[kind], kind));
     this.zombies = new ZombieRenderer(this.scene);
+    this.vehicles = new VehicleRenderer(this.scene);
     this.teammates = new RemotePlayers(this.scene, localSessionId);
     this.weapon = new WeaponView(this.scene, this.camera);
     this.lighting.excludeFromFlashlight(this.weapon.parts);
@@ -174,7 +179,8 @@ export class TownScene {
   render(
     state: SurvivalState,
     view: CameraView,
-    flashlightOn: boolean,
+    light: { readonly flashlightOn: boolean; readonly headlights: Headlights | null },
+    poses: VehiclePoses,
     deltaSeconds: number,
   ): void {
     this.time += deltaSeconds;
@@ -184,7 +190,7 @@ export class TownScene {
     this.lighting.update({
       phase: state.phase,
       generatorOn: isGeneratorRunning(state),
-      flashlightOn,
+      ...light,
       underground: isUnderground(view),
       camera: this.camera,
       deltaSeconds,
@@ -204,7 +210,9 @@ export class TownScene {
       animationDistance,
       shadows: this.shadows,
     });
-    this.teammates.update(state, deltaSeconds, this.shadows);
+    const { shadows } = this;
+    this.vehicles.update({ state, poses, camera: view, visibility, deltaSeconds, shadows });
+    this.teammates.update(state, poses, deltaSeconds, shadows);
     this.shadows.end();
     this.particles.update(deltaSeconds);
     this.spores.update(deltaSeconds);
@@ -252,5 +260,6 @@ export class TownScene {
     this.lighting.configure({ ...preset, phone: this.phone });
     this.particles.setLimit(preset.particles);
     this.spores.setLimit(Math.ceil(preset.particles / 2));
+    this.vehicles.setParticleLimit(Math.ceil(preset.particles / 2));
   }
 }
