@@ -3,10 +3,14 @@ export function smoothing(rate: number, deltaSeconds: number): number {
   return 1 - Math.exp(-rate * deltaSeconds);
 }
 
+/** From one angle to another the short way round, in radians. */
+export function angleBetween(from: number, to: number): number {
+  return Math.atan2(Math.sin(to - from), Math.cos(to - from));
+}
+
 /** Turns an angle towards a target the short way round. */
 export function turnTowards(from: number, to: number, amount: number): number {
-  const difference = Math.atan2(Math.sin(to - from), Math.cos(to - from));
-  return from + difference * amount;
+  return from + angleBetween(from, to) * amount;
 }
 
 export function isWithin(

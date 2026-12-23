@@ -1,21 +1,25 @@
 import {
+  isDriver,
+  obstaclesOnFoot,
   stepMovement,
   TICK_SECONDS,
   type MovementState,
   type PlayerInput,
   type PlayerState,
+  type Pose,
+  type SurvivalState,
+  type VehicleKind,
 } from '@brownout/shared';
 import type { Controls } from '../controls/Controls';
+import { LocalDriver } from './LocalDriver';
+import { Offset } from './Offset';
 
-/** Corrections larger than this are teleports, such as respawning, and are not smoothed. */
-const SNAP_DISTANCE = 3;
-const CORRECTION_RATE = 10;
 const MAX_PENDING = 100;
 
 /**
  * Moves the local player immediately instead of waiting for the server. Each input is simulated
  * here with the same code the server runs, kept until the server acknowledges it, and replayed on
- * top of every authoritative update.
+ * top of every authoritative update. While the player drives, the inputs move the vehicle instead.
  */
 export class LocalPlayer {
   private current: MovementState;
@@ -23,10 +27,9 @@ export class LocalPlayer {
   private readonly pending: PlayerInput[] = [];
   private seq: number;
   private accumulator = 0;
-  /** What is left of the last correction; fades to zero so corrections are not visible jumps. */
-  private errorX = 0;
-  private errorY = 0;
-  private errorZ = 0;
+  private readonly offset = new Offset();
+  private riding = false;
+  private atTheWheel: LocalDriver | null = null;
 
   constructor(
     server: PlayerState,
@@ -39,7 +42,7 @@ export class LocalPlayer {
   }
 
   /** Runs as many fixed ticks as fit in the elapsed time. */
-  update(deltaSeconds: number, canMove: boolean): void {
+  update(deltaSeconds: number, state: SurvivalState, canMove: boolean): void {
     // After a long pause, such as a hidden tab, do not try to catch up on everything.
     this.accumulator = Math.min(this.accumulator + deltaSeconds, TICK_SECONDS * 5);
     while (this.accumulator >= TICK_SECONDS) {
@@ -48,60 +51,84 @@ export class LocalPlayer {
       this.send(input);
       this.previous = this.current;
       if (canMove) {
-        this.current = stepMovement(this.current, input);
+        if (this.atTheWheel) this.atTheWheel.step(input, state);
+        else if (!this.riding) this.current = walk(this.current, input, state);
         this.pending.push(input);
         if (this.pending.length > MAX_PENDING) this.pending.shift();
       }
     }
-    const fade = Math.exp(-CORRECTION_RATE * deltaSeconds);
-    this.errorX *= fade;
-    this.errorY *= fade;
-    this.errorZ *= fade;
+    this.offset.fade(deltaSeconds);
+    this.atTheWheel?.fade(deltaSeconds);
   }
 
   /** Rebuilds the prediction from the latest authoritative state. */
-  reconcile(server: PlayerState): void {
+  reconcile(state: SurvivalState, server: PlayerState): void {
     while (this.pending[0] && this.pending[0].seq <= server.lastInputSeq) this.pending.shift();
-    let state = pickMovement(server);
-    if (server.status === 'alive') {
-      for (const input of this.pending) state = stepMovement(state, input);
-    } else {
-      this.pending.length = 0;
-    }
+    if (server.status !== 'alive') this.pending.length = 0;
 
-    const shiftX = state.x - this.current.x;
-    const shiftY = state.y - this.current.y;
-    const shiftZ = state.z - this.current.z;
+    const wasRiding = this.riding;
+    this.riding = server.vehicle !== '';
+    this.takeTheWheel(state, server);
+    this.atTheWheel?.reconcile(state, this.pending);
+
+    let next = pickMovement(server);
+    if (this.riding || wasRiding) {
+      // Viewpoint smooths the way from and to a seat.
+      if (!this.riding) for (const input of this.pending) next = walk(next, input, state);
+      this.current = next;
+      this.previous = next;
+      this.offset.clear();
+      return;
+    }
+    for (const input of this.pending) next = walk(next, input, state);
+    const shift = {
+      x: next.x - this.current.x,
+      y: next.y - this.current.y,
+      z: next.z - this.current.z,
+    };
     this.previous = {
       ...this.previous,
-      x: this.previous.x + shiftX,
-      y: this.previous.y + shiftY,
-      z: this.previous.z + shiftZ,
+      x: this.previous.x + shift.x,
+      y: this.previous.y + shift.y,
+      z: this.previous.z + shift.z,
     };
-    this.current = state;
-    if (Math.hypot(shiftX, shiftZ) > SNAP_DISTANCE) {
-      this.errorX = 0;
-      this.errorY = 0;
-      this.errorZ = 0;
-    } else {
-      this.errorX -= shiftX;
-      this.errorY -= shiftY;
-      this.errorZ -= shiftZ;
-    }
+    this.current = next;
+    this.offset.absorb(shift);
   }
 
-  get stamina(): number {
-    return this.current.stamina;
+  /** Where the player is after the latest input, unless they ride. */
+  get movement(): Readonly<MovementState> {
+    return this.current;
+  }
+
+  /** The vehicle the player drives. */
+  get driver(): LocalDriver | null {
+    return this.atTheWheel;
+  }
+
+  /** Where to draw the vehicle the player drives this frame. */
+  get driving(): { kind: VehicleKind; pose: Pose } | null {
+    const { atTheWheel } = this;
+    if (!atTheWheel) return null;
+    return { kind: atTheWheel.kind, pose: atTheWheel.poseAt(this.accumulator / TICK_SECONDS) };
   }
 
   /** Position to draw this frame, between the last two ticks. */
   get renderPosition(): { x: number; y: number; z: number } {
     const blend = this.accumulator / TICK_SECONDS;
     return {
-      x: this.previous.x + (this.current.x - this.previous.x) * blend + this.errorX,
-      y: this.previous.y + (this.current.y - this.previous.y) * blend + this.errorY,
-      z: this.previous.z + (this.current.z - this.previous.z) * blend + this.errorZ,
+      x: this.previous.x + (this.current.x - this.previous.x) * blend + this.offset.x,
+      y: this.previous.y + (this.current.y - this.previous.y) * blend + this.offset.y,
+      z: this.previous.z + (this.current.z - this.previous.z) * blend + this.offset.z,
     };
+  }
+
+  private takeTheWheel({ vehicles }: SurvivalState, server: PlayerState): void {
+    const vehicle = server.vehicle === '' ? undefined : vehicles.get(server.vehicle);
+    if (!vehicle || !isDriver(server)) this.atTheWheel = null;
+    else if (this.atTheWheel?.kind !== vehicle.kind) {
+      this.atTheWheel = new LocalDriver(vehicle.kind, vehicle);
+    }
   }
 
   private createInput(): PlayerInput {
@@ -118,6 +145,10 @@ export class LocalPlayer {
       interact: controls.interact,
     };
   }
+}
+
+function walk(from: MovementState, input: PlayerInput, state: SurvivalState): MovementState {
+  return stepMovement(from, input, obstaclesOnFoot(state, from));
 }
 
 function pickMovement(state: MovementState): MovementState {

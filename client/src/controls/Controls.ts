@@ -65,6 +65,11 @@ export class Controls {
     this.turn(deltaYaw * this.sensitivity, deltaPitch * this.sensitivity);
   }
 
+  /** Turns along with the vehicle someone sits in, whatever the sensitivity. */
+  turnWith(deltaYaw: number): void {
+    this.turn(deltaYaw, 0);
+  }
+
   private turn(deltaYaw: number, deltaPitch: number): void {
     // Wrapped to stay inside the range the server accepts.
     const full = Math.PI * 2;

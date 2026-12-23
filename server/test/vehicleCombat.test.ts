@@ -254,7 +254,8 @@ describe('ramming', () => {
       slowest = Math.min(slowest, vehicle('policeCar').speed);
     }
     expect(brute.health).toBeCloseTo(full - 13 * 16, -1);
-    expect(slowest).toBeLessThan(7.5);
+    // Not quite half, because the engine pushes on meanwhile.
+    expect(slowest).toBeLessThan(8.5);
     expect(vehicle('policeCar').health).toBe(500 - 17);
     onRoad('policeCar', 13, brute.state.z - 5);
     play(0.5, [ana, { moveZ: 1 }]);

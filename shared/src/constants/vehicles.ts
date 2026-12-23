@@ -155,6 +155,11 @@ export const RAMMING = {
   speedLeft: 0.94,
   heavy: 300,
   speedLeftHeavy: 0.5,
+  /**
+   * A single tick leaves at least this share of the speed. Drivers cannot predict a hit, so losing half at
+   * once would pull their view back; at this rate it takes 0.3 seconds.
+   */
+  leastLeftPerTick: 0.89,
 } as const;
 
 /** Hitting a wall costs `damage` for each metre per second above `from`. */

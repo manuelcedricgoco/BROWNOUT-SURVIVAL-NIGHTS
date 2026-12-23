@@ -22,6 +22,7 @@ import { ConnectionMonitor } from '../multiplayer/ConnectionMonitor';
 import type { SurvivalRoomConnection } from '../multiplayer/NetworkClient';
 import { LocalPlayer } from '../player/LocalPlayer';
 import { Spectator } from '../player/Spectator';
+import { Viewpoint } from '../player/Viewpoint';
 import { TownScene, type CameraView } from '../scenes/TownScene';
 import { el } from '../ui/dom';
 import { enterFullscreen, leaveFullscreen } from '../ui/fullscreen';
@@ -31,6 +32,7 @@ import { LobbyPanel } from '../ui/LobbyPanel';
 import { PauseMenu } from '../ui/PauseMenu';
 import { QuickBar } from '../ui/QuickBar';
 import type { MatchSummary } from '../ui/ResultsScreen';
+import { VehiclePoses } from '../vehicles/VehiclePoses';
 import { loadSettings, saveSettings, type Settings } from './settings';
 
 export interface MatchEnding {
@@ -69,6 +71,8 @@ export class GameSession {
   private readonly sounds = new SoundBoard();
   private readonly audio = new MatchAudio(this.sounds);
   private readonly spectator = new Spectator();
+  private readonly vehicles = new VehiclePoses();
+  private readonly viewpoint: Viewpoint;
   private readonly hud: Hud;
   private readonly quickBar: QuickBar;
   private readonly lobby: LobbyPanel;
@@ -96,6 +100,7 @@ export class GameSession {
     container.append(this.canvas);
     this.scene = new TownScene(this.canvas, room.sessionId, touch);
     this.controls = new Controls((action) => this.handleAction(action));
+    this.viewpoint = new Viewpoint(this.controls);
     this.device = this.createDevice(touch);
     this.hud = new Hud(container, room.sessionId, touch);
 
@@ -173,7 +178,7 @@ export class GameSession {
           if (this.connected) room.send(ClientMessage.Input, input);
         });
       }
-      this.player.reconcile(server);
+      this.player.reconcile(state, server);
     });
     room.onDrop(() => {
       this.connected = false;
@@ -253,7 +258,8 @@ export class GameSession {
     const alive = server.status === 'alive';
     const online = this.connected && server.connected;
     const attack = this.controls.takeAttack();
-    if (online) this.player.update(deltaSeconds, alive);
+    if (online) this.player.update(deltaSeconds, state, alive);
+    this.vehicles.update(state, this.player.driving, deltaSeconds);
     this.attackCooldown = Math.max(0, this.attackCooldown - deltaSeconds);
     if (attack.active && alive && online) this.attack(server);
     if (!alive && this.inventory.isOpen) this.closeInventory();
@@ -268,7 +274,7 @@ export class GameSession {
 
     const watched =
       server.status === 'dead' ? this.spectator.pickTarget(state, attack.pressed) : null;
-    const view = this.cameraView(alive, watched, deltaSeconds);
+    const view = this.cameraView(server, watched, deltaSeconds);
     // Whoever is being watched lights the way for the spectator too.
     const lit = watched === null ? alive && server.flashlightOn : isLit(state, watched);
     this.scene.render(state, view, lit, deltaSeconds);
@@ -283,7 +289,7 @@ export class GameSession {
       state,
       player: server,
       camera: view,
-      stamina: this.player.stamina,
+      stamina: this.player.movement.stamina,
       connected: online,
       ping: this.connection.ping,
       spectating: watched === null ? null : (state.players.get(watched)?.displayName ?? null),
@@ -378,14 +384,19 @@ export class GameSession {
     else this.capture();
   }
 
-  private cameraView(alive: boolean, watched: string | null, deltaSeconds: number): CameraView {
+  private cameraView(
+    server: PlayerState,
+    watched: string | null,
+    deltaSeconds: number,
+  ): CameraView {
+    const onFoot = this.player?.renderPosition ?? server;
+    const position = this.viewpoint.update(server, onFoot, this.vehicles, deltaSeconds);
     const { yaw, pitch } = this.controls;
     const teammate = watched === null ? null : this.scene.teammates.positionOf(watched);
     if (teammate) return this.spectator.view(teammate, yaw, pitch);
 
-    const eyeTarget = alive ? PLAYER_EYE_HEIGHT : DOWNED_EYE_HEIGHT;
+    const eyeTarget = server.status === 'alive' ? PLAYER_EYE_HEIGHT : DOWNED_EYE_HEIGHT;
     this.eyeHeight += (eyeTarget - this.eyeHeight) * Math.min(1, deltaSeconds * 6);
-    const position = this.player?.renderPosition ?? { x: 0, y: 0, z: 0 };
     return { x: position.x, y: position.y + this.eyeHeight, z: position.z, yaw, pitch };
   }
 
