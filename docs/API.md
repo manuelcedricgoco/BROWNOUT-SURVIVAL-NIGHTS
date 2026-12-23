@@ -91,7 +91,7 @@ Defined in `shared/src/schemas/state.ts` and sent as changes 20 times a second: 
 
 A player's bag is `slots`, always 42 entries of `{ kind, quantity, loaded }`. The weapon in hand is not in the
 state: `heldWeapon()` in `shared` reads it from `slots[activeSlot]`. `backpack`, `vest` and `clothing` say what is
-worn, and `infected`, `bandaged` and `boosted` what the player feels. `stash` maps an item to how many there are.
+worn, and `infected`, `bandaged`, `boosted` and `slowed` what the player feels. `stash` maps an item to how many there are.
 
 A zombie's position is sent on every tick when a player is within 12 m, on every second tick within
 30 m and on every fourth beyond that. A change of `mode` is sent at once.

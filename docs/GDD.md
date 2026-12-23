@@ -32,24 +32,26 @@ nights.
 
 Surviving night seven wins. The match ends in defeat when no player is on their feet.
 
-A few walkers wander the town by day: two, plus one per night, plus one for every two players.
+A few zombies wander the town by day: two, plus one per night, plus one for every two players. They are
+walkers, and from day 2 one in four is a dog.
 
 ## The seven nights
 
 Values for one player. Each additional player adds 40% to the zombie total and to the number alive
 at once.
 
-| Night | Name                 | Seconds | Zombies | Alive at once | Zombie health | Scrap | Fuel cans | New threat |
-| ----- | -------------------- | ------- | ------- | ------------- | ------------- | ----- | --------- | ---------- |
-| 1     | First Brownout       | 150     | 18      | 6             | 100%          | 2     | 2         | Walkers    |
-| 2     | Dogs Stop Barking    | 165     | 26      | 8             | 100%          | 2     | 2         | Runners    |
-| 3     | Habagat              | 180     | 36      | 10            | 110%          | 3     | 3         | Crawlers   |
-| 4     | The Rice Fields Move | 195     | 48      | 13            | 115%          | 3     | 3         | Brutes     |
-| 5     | Church Bells         | 210     | 62      | 16            | 125%          | 4     | 4         |            |
-| 6     | No Signal            | 225     | 78      | 19            | 135%          | 4     | 4         |            |
-| 7     | The Last Blackout    | 240     | 100     | 24            | 150%          | 5     | 5         |            |
+| Night | Name                 | Seconds | Zombies | Alive at once | Zombie health | Scrap | Fuel cans | New threat              |
+| ----- | -------------------- | ------- | ------- | ------------- | ------------- | ----- | --------- | ----------------------- |
+| 1     | First Brownout       | 150     | 18      | 6             | 100%          | 2     | 2         | Walkers                 |
+| 2     | Dogs Stop Barking    | 165     | 26      | 8             | 100%          | 2     | 2         | Runners, dogs           |
+| 3     | Habagat              | 180     | 36      | 10            | 110%          | 3     | 3         | Crawlers, spore walkers |
+| 4     | The Rice Fields Move | 195     | 48      | 13            | 115%          | 3     | 3         | Brutes, root walkers    |
+| 5     | Church Bells         | 210     | 62      | 16            | 125%          | 4     | 4         | Carabaos                |
+| 6     | No Signal            | 225     | 78      | 19            | 135%          | 4     | 4         | The Mutation            |
+| 7     | The Last Blackout    | 240     | 100     | 24            | 150%          | 5     | 5         | The Mutation            |
 
-Zombies also get 2.5% faster each night.
+Zombies also get 2.5% faster each night. One Mutation comes on nights 6 and 7, when 40% of the night has passed,
+on top of the total. Its health also grows by 40% for each additional player.
 
 ## Objectives
 
@@ -63,12 +65,27 @@ Repairing, refuelling and boarding up take 1.5 seconds of holding the interact b
 
 ## Zombies
 
-| Kind    | Health | Speed (m/s) | Damage | Damage to boards | Role                                                                |
-| ------- | ------ | ----------- | ------ | ---------------- | ------------------------------------------------------------------- |
-| Walker  | 80     | 1.9         | 12     | 9                | Slow pressure in numbers                                            |
-| Runner  | 55     | 4.4         | 9      | 6                | Faster than walking players (3.4), slower than sprinting ones (5.8) |
-| Brute   | 340    | 1.5         | 34     | 36               | Breaks barricades; needs the whole team                             |
-| Crawler | 45     | 1.5         | 14     | 4                | Low and hard to see, with sharp hearing                             |
+All of them are infected: gray, dried-out skin and red eyes that show in the dark.
+
+| Kind         | Health | Speed (m/s) | Damage | Damage to boards | Role                                                                |
+| ------------ | ------ | ----------- | ------ | ---------------- | ------------------------------------------------------------------- |
+| Walker       | 80     | 1.9         | 12     | 9                | Slow pressure in numbers                                            |
+| Runner       | 55     | 4.4         | 9      | 6                | Faster than walking players (3.4), slower than sprinting ones (5.8) |
+| Brute        | 340    | 1.5         | 34     | 36               | Breaks barricades; needs the whole team                             |
+| Crawler      | 45     | 1.5         | 14     | 4                | Low and hard to see, with sharp hearing                             |
+| Infected dog | 35     | 4.9         | 8      | 3                | The fastest; only a sprinting player gets away                      |
+| Spore walker | 70     | 1.6         | 10     | 8                | Bursts into spores when killed, so shoot it from afar               |
+| Root walker  | 160    | 1.3         | 10     | 14               | Reaches 2.4 m, and its hits slow                                    |
+| Carabao      | 300    | 1.8         | 22     | 30               | Charges; step aside                                                 |
+| Mutation     | 800    | 1.7         | 30     | 45               | Charges and slows; for the whole team                               |
+
+- **Spores** infect living players within 3.5 m 40% of the time. Walls stop them, and clothing helps as it does
+  against bites. They do no damage.
+- **Slowed** players move at 55% of their speed, for 2.5 seconds after a root walker's hit and 2 seconds after the
+  Mutation's.
+- **A charge** starts from 5 to 16 m away. The creature lowers its head and bellows for a second, then runs straight
+  ahead at 8 m/s and no longer turns. It does 40 damage or breaks one plank, and does not infect. The Mutation
+  warns a little longer, is a little slower (7 m/s), and does 45 damage, or 90 to boards.
 
 All kinds share one set of states:
 
@@ -82,6 +99,9 @@ All kinds share one set of states:
 | Attack      | Winding up a hit; stepping back in time avoids it   |
 | Search      | Looking around the last known position              |
 | Return      | Walking back to where it started                    |
+| Aim         | Lowering its head before a charge, still turning    |
+| Charge      | Running straight ahead                              |
+| Recover     | Standing still after a charge                       |
 | Dead        | Falling; removed after a moment                     |
 
 They see within a 120 degree cone, less far by day and further when a flashlight is on. Walls block
@@ -147,8 +167,8 @@ Teammates can see vests, clothing and backpacks.
 
 ## Infection
 
-Every hit that lands is a bite, and can infect: 12% of the time for walkers, 10% for runners, 5% for brutes
-and 20% for crawlers. Clothing makes it less likely. An infected player loses 10 health a minute, or 5 for
+Every hit that lands is a bite, and can infect: 12% of the time for walkers, 10% for runners, 5% for brutes,
+20% for crawlers, 22% for dogs, 15% for spore walkers and the Mutation, 8% for root walkers and 5% for carabaos. Clothing makes it less likely. An infected player loses 10 health a minute, or 5 for
 2 minutes after a bandage, until a cure injection ends it. Being revived or reaching sunrise does not; dying
 and returning at dawn does.
 
@@ -162,6 +182,8 @@ there with ammunition, and guns the team owns get ammunition every day.
 | ------------------------------ | ----------------------------- |
 | Canned food                    | Market, homes, farms          |
 | Water                          | Market, church, school, homes |
+| MRE rations                    | Plaza, market                 |
+| Energy drinks                  | Market, homes                 |
 | Medicine                       | Clinic, school, church        |
 | Blades                         | Farms, garage, homes          |
 | Guns, their ammunition, vests  | Plaza, garage, farms          |
@@ -205,6 +227,6 @@ achievements and recent matches are kept with the account.
 3. Recorded sound. All current sounds are generated in the browser.
 4. More building interiors; only the safehouse can be entered.
 5. More objectives, such as escorts and a radio call.
-6. More kinds of zombies, a bigger town with special locations, vehicles and crafting.
+6. A bigger town with special locations, vehicles and crafting.
 7. Settings for field of view and key bindings.
 8. Filipino language option.

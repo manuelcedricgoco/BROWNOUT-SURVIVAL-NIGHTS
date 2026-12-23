@@ -101,7 +101,10 @@ slot and is never stored separately.
 
 **Zombies.** `senses.ts` answers what a zombie can see and hear, `ZombieBrain` picks its state,
 `ZombieMover` walks it there, and `ZombieSystem` applies attacks. Each zombie thinks four times a
-second, not every tick. The kinds differ only in the numbers in `constants/zombies.ts`.
+second, not every tick. The kinds differ only in the numbers in `constants/zombies.ts`. What makes a
+kind special (slowing hits, spores, a charge) are optional numbers in `ZOMBIES`; the server never
+asks for a kind by name. On the client, `zombieShapes.ts` describes each body in three parts, and
+bodies that use the same part share its mesh.
 
 **Zombie paths.** Each destination has a flow field: a search over a 1 m grid, shared by every zombie
 going there, so a horde costs about the same as one zombie. Standing barricades cost extra steps, so
