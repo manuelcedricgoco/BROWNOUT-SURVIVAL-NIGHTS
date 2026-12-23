@@ -1,5 +1,5 @@
 import { AMMO_KINDS, WEAPON_IDS, WEAPONS, type WeaponId } from './weapons.js';
-import type { LootArea } from './world.js';
+import type { TownArea } from './world.js';
 
 /** Every weapon that can lie around or be carried. */
 export const WEAPON_ITEMS = WEAPON_IDS.filter(
@@ -55,17 +55,17 @@ export interface ItemDefinition {
   /** Most a player can hold, however many slots are free. */
   readonly limit?: number;
   /** Where in town it turns up, most likely first. */
-  readonly areas: readonly LootArea[];
+  readonly areas: readonly TownArea[];
   /** Gear that turns up by chance: how often compared to other gear, and from which night. */
   readonly find?: { readonly weight: number; readonly fromNight: number };
 }
 
-const FOOD_AREAS = ['market', 'home', 'farm'] as const;
-const MEDICINE_AREAS = ['clinic', 'school', 'church'] as const;
+const FOOD_AREAS = ['home', 'farm', 'church'] as const;
+const MEDICINE_AREAS = ['clinic', 'church', 'home'] as const;
 const BLADE_AREAS = ['farm', 'garage', 'home'] as const;
 const GUN_AREAS = ['plaza', 'garage', 'farm'] as const;
-const CLOTHING_AREAS = ['home', 'market'] as const;
-const BACKPACK_AREAS = ['school', 'home'] as const;
+const CLOTHING_AREAS = ['home'] as const;
+const BACKPACK_AREAS = ['home'] as const;
 
 function find(weight: number, fromNight: number): Pick<ItemDefinition, 'find'> {
   return { find: { weight, fromNight } };
@@ -74,7 +74,7 @@ function find(weight: number, fromNight: number): Pick<ItemDefinition, 'find'> {
 /** Weapons and things to wear take a slot each. */
 function single(
   name: string,
-  areas: readonly LootArea[],
+  areas: readonly TownArea[],
   extra: Pick<ItemDefinition, 'find' | 'limit'> = {},
 ): ItemDefinition {
   return { name, stack: 1, bundle: 1, areas, ...extra };
@@ -91,7 +91,7 @@ export const ITEMS: Readonly<Record<ItemKind, ItemDefinition>> = {
   machineGun: single(WEAPONS.machineGun.name, GUN_AREAS, find(1, 5)),
   sniper: single(WEAPONS.sniper.name, GUN_AREAS, find(1, 4)),
 
-  pistolAmmo: { name: '.45 ACP rounds', stack: 60, bundle: 12, areas: ['plaza', 'home', 'market'] },
+  pistolAmmo: { name: '.45 ACP rounds', stack: 60, bundle: 12, areas: ['plaza', 'home', 'garage'] },
   shotgunAmmo: { name: '12-gauge shells', stack: 25, bundle: 5, areas: ['farm', 'home'] },
   semiAutoAmmo: { name: '5.56 mm rounds', stack: 60, bundle: 20, areas: GUN_AREAS },
   machineGunAmmo: { name: '7.62 mm rounds', stack: 120, bundle: 60, areas: GUN_AREAS },
@@ -100,25 +100,25 @@ export const ITEMS: Readonly<Record<ItemKind, ItemDefinition>> = {
   sardines: { name: 'Canned sardines', stack: 5, bundle: 1, areas: FOOD_AREAS },
   cornedBeef: { name: 'Canned corned beef', stack: 5, bundle: 1, areas: FOOD_AREAS },
   fruitCocktail: { name: 'Canned fruit cocktail', stack: 5, bundle: 1, areas: FOOD_AREAS },
-  mre: { name: 'MRE ration', stack: 3, bundle: 1, areas: ['plaza', 'market'], ...find(2, 1) },
+  mre: { name: 'MRE ration', stack: 3, bundle: 1, areas: ['plaza', 'home'], ...find(2, 1) },
   water: {
     name: 'Water bottle',
     stack: 5,
     bundle: 1,
-    areas: ['market', 'church', 'school', 'home'],
+    areas: ['church', 'home'],
   },
   energyDrink: {
     name: 'Energy drink',
     stack: 5,
     bundle: 1,
-    areas: ['market', 'home'],
+    areas: ['home'],
     ...find(4, 1),
   },
   cure: { name: 'Cure injection', stack: 3, bundle: 1, areas: MEDICINE_AREAS },
   bandage: { name: 'Bandage', stack: 5, bundle: 1, areas: MEDICINE_AREAS },
   firstAidKit: { name: 'First aid kit', stack: 3, bundle: 1, areas: MEDICINE_AREAS },
   pills: { name: 'Pills', stack: 5, bundle: 1, areas: MEDICINE_AREAS },
-  battery: { name: 'Batteries', stack: 5, bundle: 1, areas: ['school', 'plaza', 'home'] },
+  battery: { name: 'Batteries', stack: 5, bundle: 1, areas: ['plaza', 'home', 'garage'] },
 
   hoodie: single('Hoodie', CLOTHING_AREAS, find(3, 1)),
   denimJacket: single('Denim jacket', CLOTHING_AREAS, find(2, 1)),
@@ -131,9 +131,9 @@ export const ITEMS: Readonly<Record<ItemKind, ItemDefinition>> = {
   militaryBackpack: single('Military Backpack', BACKPACK_AREAS, find(1, 4)),
 
   wood: { name: 'Wood', stack: 5, bundle: 1, areas: ['farm', 'home', 'church'] },
-  scrap: { name: 'Scrap', stack: 10, bundle: 1, areas: ['garage', 'school', 'market'] },
+  scrap: { name: 'Scrap', stack: 10, bundle: 1, areas: ['garage', 'plaza', 'home'] },
   // One can to a slot and three to a player, so that fetching fuel stays work for the team.
-  fuel: single('Fuel can', ['garage', 'farm', 'market'], { limit: 3 }),
+  fuel: single('Fuel can', ['garage', 'farm', 'plaza'], { limit: 3 }),
 };
 
 /** What one unit does to whoever uses it. */

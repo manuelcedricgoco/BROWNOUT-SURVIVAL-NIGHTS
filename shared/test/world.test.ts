@@ -6,6 +6,7 @@ import {
   displayNameSchema,
   distanceToStructure,
   findInteraction,
+  floorHeight,
   getNight,
   inputSchema,
   ITEM_SPAWNS,
@@ -61,14 +62,18 @@ describe('world data', () => {
     ['zombie', ZOMBIE_SPAWNS],
     ['item', ITEM_SPAWNS],
     ['lamp', [...PLAZA_LAMPS, ...STREET_LAMPS]],
-  ])('keeps every %s position clear of structures', (_name, points) => {
+  ])('keeps every %s position clear of structures', (name, points) => {
     for (const point of points) {
       expect(Math.max(Math.abs(point.x), Math.abs(point.z))).toBeLessThan(WORLD_HALF_SIZE);
       for (const structure of STRUCTURES) {
+        // What is on the other level, above or below, is not in the way.
+        const floor = floorHeight(point);
+        if (structure.walkOver || (structure.base ?? 0) > floor) continue;
         expect(
           distanceToStructure(point, structure),
           `${JSON.stringify(point)} is too close to ${JSON.stringify(structure)}`,
-        ).toBeGreaterThan(0.75);
+          // Shelves and beds may be close, but there has to be room to stand.
+        ).toBeGreaterThan(name === 'item' ? 0.5 : 0.75);
       }
     }
   });

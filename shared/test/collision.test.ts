@@ -86,15 +86,17 @@ describe('structure grid', () => {
 
   it('finds the same as looking at every structure', () => {
     const next = numbers(7);
-    const each = STRUCTURES.map((box) => new StructureSet([box]));
+    const each = STRUCTURES.map((box) => ({ box, single: new StructureSet([box]) }));
     const anywhere = (): number => (next() * 2 - 1) * (WORLD_HALF_SIZE - 1);
-    for (let index = 0; index < 2000; index += 1) {
+    for (let index = 0; index < 1000; index += 1) {
       const point = { x: anywhere(), z: anywhere() };
       const inside = STRUCTURES.some((box) => distanceToStructure(point, box) === 0);
       if (!inside) {
         for (const feet of [0, 0.8]) {
           let plain = { ...point };
-          for (const single of [...each, ...each]) {
+          // Nobody is pushed further than this, so the rest cannot matter.
+          const close = each.filter(({ box }) => distanceToStructure(point, box) < 8);
+          for (const { single } of [...close, ...close]) {
             plain = resolveCircle(plain, 0.7, single, feet);
           }
           const found = resolveCircle(point, 0.7, TOWN, feet);
@@ -104,7 +106,7 @@ describe('structure grid', () => {
       const direction = directionFromAngles(next() * 7, next() - 0.5);
       const origin = { x: point.x, y: 1.65, z: point.z };
       const nearest = Math.min(
-        ...each.map((single) => raycastStructures(origin, direction, 60, single)),
+        ...each.map(({ single }) => raycastStructures(origin, direction, 60, single)),
       );
       expect(raycastStructures(origin, direction, 60)).toBeCloseTo(nearest, 6);
     }

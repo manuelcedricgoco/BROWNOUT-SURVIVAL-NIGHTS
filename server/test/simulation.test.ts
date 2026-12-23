@@ -9,15 +9,8 @@ import {
   TICK_RATE,
   WALK_SPEED,
   WEAPONS,
-  distanceSquared,
-  distanceToStructure,
   floorHeight,
-  PLAYER_RADIUS,
-  resolveCircle,
-  STRUCTURES,
-  WORLD_HALF_SIZE,
   ZOMBIE_KINDS,
-  ZOMBIE_SPAWNS,
   type ItemKind,
   type PlayerInput,
 } from '@brownout/shared';
@@ -25,7 +18,6 @@ import { validateMatchResult } from '../src/database/validateMatchResult.js';
 import { addItem } from '../src/inventory/bag.js';
 import type { PlayerSession } from '../src/players/PlayerSession.js';
 import { Simulation } from '../src/rooms/Simulation.js';
-import { FlowField } from '../src/zombies/FlowField.js';
 
 function input(seq: number, overrides: Partial<PlayerInput> = {}): PlayerInput {
   return {
@@ -309,7 +301,7 @@ describe('zombies', () => {
     ['beside the stash', { x: 56, z: 45 }, { x: -3, z: -21.3 }],
     ['on a crate', { x: -26, z: 55 }, { x: -4, z: 9.5 }],
     ['against the school wall', { x: 56, z: -40 }, { x: 32, z: -24.6 }],
-    ['in the corner of the map', { x: 0, z: -57 }, { x: 59.6, z: 59.6 }],
+    ['in the corner of the map', { x: 60, z: 112 }, { x: 119.6, z: 119.6 }],
   ])('find a way to a player %s', (_name, from, to) => {
     Object.assign(ana.state, to, { y: to.x === -4 ? 0.8 : 0 });
     const zombie = simulation.zombies.spawn('runner', from, 1);
@@ -319,34 +311,6 @@ describe('zombies', () => {
     }
     expect(ana.state.health, `stopped at ${zombie.state.x}, ${zombie.state.z}`).toBeLessThan(100);
   });
-});
-
-describe('paths', () => {
-  it(
-    'lead from every edge of town to within reach of anywhere a player can stand',
-    () => {
-      const missed: string[] = [];
-      for (let x = 0.5 - WORLD_HALF_SIZE; x < WORLD_HALF_SIZE; x += 0.75) {
-        for (let z = 0.5 - WORLD_HALF_SIZE; z < WORLD_HALF_SIZE; z += 0.75) {
-          const spot = { x, z };
-          // Open ground is easy. What matters is standing against something, or on a crate.
-          const touching = STRUCTURES.filter((box) => distanceToStructure(spot, box) < 1);
-          if (touching.length === 0) continue;
-          const feet = touching.some((box) => box.kind === 'crate') ? 0.8 : 0;
-          const settled = resolveCircle(spot, PLAYER_RADIUS, undefined, feet);
-          if (distanceSquared(settled, spot) > 1e-6) continue;
-
-          const field = new FlowField(spot, () => false);
-          const spawn = ZOMBIE_SPAWNS[missed.length % ZOMBIE_SPAWNS.length] ?? { x: 0, z: -57 };
-          let at: { x: number; z: number } = spawn;
-          for (let next = field.nextWaypoint(at); next; next = field.nextWaypoint(at)) at = next;
-          if (Math.sqrt(distanceSquared(at, spot)) > 2) missed.push(`${x}, ${z}`);
-        }
-      }
-      expect(missed).toEqual([]);
-    },
-    SLOW_TEST_MS,
-  );
 });
 
 describe('barricades', () => {

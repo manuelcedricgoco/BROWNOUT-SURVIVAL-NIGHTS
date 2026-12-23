@@ -76,7 +76,9 @@ const queue = new Uint16Array(CELL_COUNT);
 /** Free cells to start from when the target itself hugs a wall or stands on something. */
 function cellsAround(target: Point): number[] {
   const others = new StructureSet(
-    TOWN.at(target.x, target.z).filter((structure) => distanceToStructure(target, structure) > 0),
+    TOWN.at(target.x, target.z).filter(
+      (structure) => distanceToStructure(target, structure) > 1e-6,
+    ),
   );
   const cells = new Map<number, number>();
   for (let dz = -2; dz <= 2; dz += 1) {

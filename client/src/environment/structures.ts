@@ -129,6 +129,22 @@ const plain =
 export const PAINTERS: Readonly<Record<StructureKind, Painter>> = {
   bunkerWall: plain('#6b6d66'),
   earth: plain('#3c4a2c'),
+  buildingWall: plain('#a7a394'),
+  fence: plain('#7d858a'),
+  shelf: plain('#5a4b36'),
+  counter: plain('#7a5c36'),
+  desk: plain('#7a5c36'),
+  bed: plain('#b9c0ba'),
+  faucet: plain('#9aa3a6'),
+  fountain: plain('#8d897e'),
+  pump: plain('#3f6257'),
+  water: (sketch, _glow, { x, z, width, depth }) => {
+    sketch.box('#27424a', width, 0.05, depth, { x, y: 0.03, z });
+  },
+  waterTower: plain('#8c9094'),
+  mast: plain('#8c9094'),
+  tent: plain('#4d5b45'),
+  fillingStation: plain('#a7a394'),
   church: (sketch, glow, box) => {
     const { x, z, width, depth, height } = box;
     walls(sketch, '#9a8f7a', box);
@@ -165,41 +181,6 @@ export const PAINTERS: Readonly<Record<StructureKind, Painter>> = {
       });
     }
     door(sketch, box, 2, 2.7);
-  },
-  market: (sketch, _glow, box) => {
-    const { x, z, width, depth, height } = box;
-    walls(sketch, '#6f6a5c', box);
-    roof(sketch, '#7a4630', box, 1.7, 2);
-    // Awnings above head height, over crates of produce painted against the wall.
-    const colors = ['#8c3b32', '#b8a24c', '#3d6a5b', '#6d5a86'];
-    for (let index = 0; index < 5; index += 1) {
-      const along = (index - 2) * (width / 5);
-      for (const face of [-1, 1]) {
-        sketch.box(pick(colors, index + (face > 0 ? 2 : 0)), 3, 0.08, 1.5, {
-          x: x + along,
-          y: 2.75,
-          z: z + face * (depth / 2 + 0.6),
-          rotateX: face * 0.35,
-        });
-        sketch.box('#2a2620', 2.6, 1.6, 0.1, {
-          x: x + along,
-          y: 1.5,
-          z: z + face * (depth / 2 + 0.02),
-        });
-      }
-    }
-    sketch.box('#d8d2bd', 5, 0.9, 0.12, {
-      x: x - width / 2 - 0.05,
-      y: height - 0.7,
-      z,
-      rotateY: Math.PI / 2,
-    });
-  },
-  school: (sketch, glow, box) => {
-    walls(sketch, '#8f9a80', box);
-    roof(sketch, '#5d3b30', box, 1.9, 2);
-    windows(sketch, glow, box, { y: 2.3, spacing: 2.6, size: [1.6, 1.2], offset: 0 });
-    door(sketch, box);
   },
   clinic: (sketch, glow, box) => {
     const { x, z, depth } = box;

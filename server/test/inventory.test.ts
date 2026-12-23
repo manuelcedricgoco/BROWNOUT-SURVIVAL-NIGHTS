@@ -381,10 +381,6 @@ describe('supplies', () => {
   const kindsIn = (supplies: readonly { kind: ItemKind }[]): Set<ItemKind> =>
     new Set(supplies.map(({ kind }) => kind));
 
-  it('has 70 places to look', () => {
-    expect(ITEM_SPAWNS).toHaveLength(70);
-  });
-
   it.each([1, 8])('always places the objectives and a cure for %i players', (players) => {
     const random = seeded(players);
     for (const night of NIGHTS) {

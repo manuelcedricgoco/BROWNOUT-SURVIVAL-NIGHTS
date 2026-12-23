@@ -4,11 +4,13 @@ import type { Scene } from '@babylonjs/core/scene';
 import {
   distanceToStructure,
   PLAZA_LAMPS,
+  ROADS,
   SAFEHOUSE,
   STREET_LAMPS,
   STRUCTURES,
   WORLD_HALF_SIZE,
   type Point,
+  type Rectangle,
   type StructureKind,
 } from '@brownout/shared';
 import { MeshSketch } from './MeshSketch';
@@ -34,26 +36,10 @@ interface District {
   readonly plants: MeshSketch;
 }
 
-interface Road {
-  readonly x: number;
-  readonly z: number;
-  readonly width: number;
-  readonly depth: number;
-}
-
-/** Roads run where no structure stands. */
-const ROADS: readonly Road[] = [
-  { x: 9.5, z: -40, width: 5, depth: 40 },
-  { x: 9.5, z: -14, width: 5, depth: 14 },
-  { x: 30, z: -2, width: 60, depth: 5 },
-  { x: -30, z: -5, width: 60, depth: 5 },
-  { x: 13, z: 40, width: 5, depth: 44 },
-  { x: -11, z: -33, width: 4, depth: 54 },
-];
-const PLAZA: Road = { x: 0, z: 4, width: 26, depth: 26 };
+const PLAZA: Rectangle = { x: 0, z: 4, width: 26, depth: 26 };
 
 /** Muddy paddies between the houses and the edge of town. */
-const PADDIES: readonly Road[] = [
+const PADDIES: readonly Rectangle[] = [
   { x: -50, z: -30, width: 16, depth: 9 },
   { x: 25, z: -52, width: 34, depth: 12 },
   { x: 53, z: 18, width: 10, depth: 14 },
@@ -214,7 +200,7 @@ function paintSkyline(sketch: MeshSketch): void {
   }
 }
 
-function isInside(point: Point, road: Road, margin: number): boolean {
+function isInside(point: Point, road: Rectangle, margin: number): boolean {
   return (
     Math.abs(point.x - road.x) < road.width / 2 + margin &&
     Math.abs(point.z - road.z) < road.depth / 2 + margin
