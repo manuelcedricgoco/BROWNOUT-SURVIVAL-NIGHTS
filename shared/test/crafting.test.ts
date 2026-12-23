@@ -158,3 +158,28 @@ describe('the crafting table', () => {
     }
   });
 });
+
+describe('steel plates', () => {
+  const door = { x: 0, z: -13.5 };
+  const offered = (health: number, items: Partial<Record<ItemKind, number>>) => {
+    const state = room();
+    state.barricades.set('front', health);
+    return findInteraction(state, player(items, door), 'me');
+  };
+
+  it('go over three boards, once at least half of the last plate is gone', () => {
+    const plate = { type: 'plate', id: 'front' };
+    for (const health of [180, 200, 240]) {
+      expect(offered(health, { steelPlate: 1, wood: 1 }), `${health}`).toEqual(plate);
+      expect(offered(health, { wood: 1 }), `${health}`).toBeNull();
+    }
+    for (const health of [241, 300]) {
+      expect(offered(health, { steelPlate: 1, wood: 1 }), `${health}`).toBeNull();
+    }
+  });
+
+  it('wait until the boards are whole', () => {
+    expect(offered(179, { steelPlate: 1, wood: 1 })).toEqual({ type: 'barricade', id: 'front' });
+    expect(offered(179, { steelPlate: 1 })).toEqual({ type: 'unavailable', reason: 'needsWood' });
+  });
+});

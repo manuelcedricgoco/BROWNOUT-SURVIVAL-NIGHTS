@@ -10,7 +10,11 @@ import {
 } from '../constants/vehicles.js';
 import { INTERACT_RANGE } from '../constants/player.js';
 import { WATER_SOURCES } from '../constants/places.js';
-import { BARRICADE_MAX_HEALTH } from '../constants/safehouse.js';
+import {
+  BARRICADE_MAX_HEALTH,
+  PLATE_HEALTH,
+  REINFORCED_MAX_HEALTH,
+} from '../constants/safehouse.js';
 import {
   BARRICADE_IDS,
   BARRICADES,
@@ -42,7 +46,7 @@ export type Interaction =
   | { type: 'refuel' }
   | { type: 'pickUp'; id: string }
   | { type: 'refill' }
-  | { type: 'barricade'; id: BarricadeId }
+  | { type: 'barricade' | 'plate'; id: BarricadeId }
   | { type: 'stash' }
   | { type: 'table' }
   | { type: 'unlock' | 'enter' | 'mend' | 'trunk'; id: VehicleKind }
@@ -120,7 +124,13 @@ export function findInteraction(
 
   for (const id of BARRICADE_IDS) {
     if (distanceToStructure(player, BARRICADES[id]) > INTERACT_RANGE) continue;
-    if ((state.barricades.get(id) ?? 0) >= BARRICADE_MAX_HEALTH) continue;
+    const health = state.barricades.get(id) ?? 0;
+    if (health >= BARRICADE_MAX_HEALTH) {
+      // A new plate would mostly be wasted while more than half of the old one is left.
+      const fits = health <= REINFORCED_MAX_HEALTH - PLATE_HEALTH / 2;
+      if (fits && countOf(player, 'steelPlate') > 0) return { type: 'plate', id };
+      continue;
+    }
     if (countOf(player, 'wood') > 0) return { type: 'barricade', id };
     unavailable ??= { type: 'unavailable', reason: 'needsWood' };
   }

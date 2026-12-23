@@ -70,6 +70,10 @@ export class InteractionSystem {
         return this.work(session, interaction.id, WORK_SECONDS.barricade, dt, () => {
           if (removeItem(session.state, 'wood', 1) > 0) barricades.addPlank(interaction.id);
         });
+      case 'plate':
+        return this.work(session, `plate ${interaction.id}`, WORK_SECONDS.plate, dt, () => {
+          if (removeItem(session.state, 'steelPlate', 1) > 0) barricades.addPlate(interaction.id);
+        });
       case 'refill':
         return this.work(session, 'refill', WORK_SECONDS.refill, dt, () =>
           inventory.refill(session),

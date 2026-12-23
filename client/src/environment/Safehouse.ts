@@ -4,10 +4,12 @@ import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 import {
   BARRICADE_IDS,
+  BARRICADE_MAX_HEALTH,
   BARRICADES,
   GENERATOR,
   isGeneratorRunning,
   PLANK_HEALTH,
+  SAFEHOUSE,
   type BarricadeId,
   type SurvivalState,
 } from '@brownout/shared';
@@ -17,6 +19,7 @@ import { createMaterial, createPaintedMaterial } from './materials';
 interface BarricadeView {
   readonly node: TransformNode;
   readonly planks: readonly Mesh[];
+  readonly plate: Mesh;
   health: number;
   shake: number;
 }
@@ -49,6 +52,7 @@ export class Safehouse {
       view.shake = Math.max(0, view.shake - deltaSeconds * 4);
       const standing = Math.ceil(health / PLANK_HEALTH);
       view.planks.forEach((plank, index) => plank.setEnabled(index < standing));
+      view.plate.setEnabled(health > BARRICADE_MAX_HEALTH);
       view.node.rotation.x = Math.sin(time * 60) * 0.05 * view.shake;
     }
 
@@ -79,6 +83,17 @@ export class Safehouse {
       plank.parent = node;
       return plank;
     });
-    return { node, planks, health: 0, shake: 0 };
+    // On the outside, where the dead have to get through it first.
+    const outside = z > SAFEHOUSE.z ? 1 : -1;
+    const sketch = new MeshSketch().box('#7f898f', length - 0.2, 1.3, 0.04, { y: 1.1 });
+    for (const side of [-1, 1]) {
+      for (const y of [0.6, 1.1, 1.6]) {
+        sketch.box('#c9d0d4', 0.08, 0.08, 0.07, { x: side * (length / 2 - 0.22), y });
+      }
+    }
+    const plate = sketch.build(`plate-${id}`, scene, material);
+    plate.position.z = outside * 0.17;
+    plate.parent = node;
+    return { node, planks, plate, health: 0, shake: 0 };
   }
 }

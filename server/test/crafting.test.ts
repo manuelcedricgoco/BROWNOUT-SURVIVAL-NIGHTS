@@ -227,6 +227,62 @@ describe('the server', () => {
   });
 });
 
+describe('steel plates', () => {
+  const front = (): number => simulation.world.state.barricades.get('front')!;
+  const board = (health: number): void => {
+    simulation.barricades.damage('front', front());
+    for (let plank = 0; plank < 3; plank += 1) simulation.barricades.addPlank('front');
+    if (health > 180) simulation.barricades.addPlate('front');
+    simulation.barricades.damage('front', front() - health);
+    expect(front()).toBe(health);
+  };
+
+  it('are bolted over the boards in 1.5 seconds', () => {
+    Object.assign(ana.state, { x: 0, z: -13.5 });
+    for (const health of [180, 240]) {
+      board(health);
+      give(ana, { steelPlate: 1 });
+      play(1.4, [ana, { interact: true }]);
+      expect(front()).toBe(health);
+      play(0.2, [ana, { interact: true }]);
+      expect(front()).toBe(300);
+      expect(bagOf(ana)).toEqual({});
+      send(ana);
+      play(0.1);
+    }
+  });
+
+  it('are not taken away by one more board', () => {
+    board(230);
+    simulation.barricades.addPlank('front');
+    expect(front()).toBe(230);
+    board(150);
+    simulation.barricades.addPlank('front');
+    expect(front()).toBe(180);
+  });
+
+  it('make a barricade hold two thirds longer', () => {
+    const secondsToBreak = (health: number): number => {
+      newMatch();
+      Object.assign(ana.state, { x: 0, z: -15 });
+      Object.assign(ben.state, { x: 0, z: -18 });
+      for (const id of ['back', 'side'] as const) simulation.barricades.addPlank(id);
+      board(health);
+      const walker = simulation.zombies.spawn('walker', { x: 0, z: -11.2 }, 1);
+      simulation.zombies.damage(walker, 1, ana);
+      let ticks = 0;
+      for (; front() > 0 && ticks < 4000; ticks += 1) {
+        ana.state.health = 100;
+        simulation.step();
+      }
+      return ticks / 20;
+    };
+    const ratio = secondsToBreak(300) / secondsToBreak(180);
+    expect(ratio).toBeGreaterThan(1.5);
+    expect(ratio).toBeLessThan(1.84);
+  });
+});
+
 describe('conservation', () => {
   it('changes nothing but what the recipes say', () => {
     const cat = join(simulation, 'c');

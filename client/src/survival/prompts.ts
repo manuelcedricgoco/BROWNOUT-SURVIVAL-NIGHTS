@@ -104,6 +104,8 @@ function describe(
       return 'Hold to refuel the generator';
     case 'barricade':
       return `Hold to board up the ${BARRICADES[interaction.id].name}`;
+    case 'plate':
+      return `Hold to bolt a steel plate over the ${BARRICADES[interaction.id].name}`;
     case 'refill':
       return 'Hold to refill bottles';
     case 'stash':
