@@ -15,8 +15,23 @@ export interface NightDefinition {
   readonly scrapRequired: number;
   /** Fuel cans the team is asked to deliver. */
   readonly fuelRequired: number;
+  /** Whether the Mutation comes, on top of the total. */
+  readonly mutation: boolean;
+  /** Share of each kind. */
   readonly weights: Readonly<Record<ZombieKind, number>>;
 }
+
+const NONE: NightDefinition['weights'] = {
+  walker: 0,
+  runner: 0,
+  brute: 0,
+  crawler: 0,
+  dog: 0,
+  mushroom: 0,
+  root: 0,
+  carabao: 0,
+  mutation: 0,
+};
 
 export const NIGHTS: readonly NightDefinition[] = [
   {
@@ -29,7 +44,8 @@ export const NIGHTS: readonly NightDefinition[] = [
     healthMultiplier: 1,
     scrapRequired: 2,
     fuelRequired: 2,
-    weights: { walker: 1, runner: 0, brute: 0, crawler: 0 },
+    mutation: false,
+    weights: { ...NONE, walker: 1 },
   },
   {
     night: 2,
@@ -41,7 +57,8 @@ export const NIGHTS: readonly NightDefinition[] = [
     healthMultiplier: 1,
     scrapRequired: 2,
     fuelRequired: 2,
-    weights: { walker: 0.88, runner: 0.12, brute: 0, crawler: 0 },
+    mutation: false,
+    weights: { ...NONE, walker: 0.76, runner: 0.12, dog: 0.12 },
   },
   {
     night: 3,
@@ -53,7 +70,8 @@ export const NIGHTS: readonly NightDefinition[] = [
     healthMultiplier: 1.1,
     scrapRequired: 3,
     fuelRequired: 3,
-    weights: { walker: 0.7, runner: 0.18, brute: 0, crawler: 0.12 },
+    mutation: false,
+    weights: { ...NONE, walker: 0.58, runner: 0.14, crawler: 0.1, dog: 0.08, mushroom: 0.1 },
   },
   {
     night: 4,
@@ -65,7 +83,17 @@ export const NIGHTS: readonly NightDefinition[] = [
     healthMultiplier: 1.15,
     scrapRequired: 3,
     fuelRequired: 3,
-    weights: { walker: 0.62, runner: 0.2, brute: 0.06, crawler: 0.12 },
+    mutation: false,
+    weights: {
+      ...NONE,
+      walker: 0.48,
+      runner: 0.14,
+      brute: 0.06,
+      crawler: 0.08,
+      dog: 0.08,
+      mushroom: 0.08,
+      root: 0.08,
+    },
   },
   {
     night: 5,
@@ -77,7 +105,18 @@ export const NIGHTS: readonly NightDefinition[] = [
     healthMultiplier: 1.25,
     scrapRequired: 4,
     fuelRequired: 4,
-    weights: { walker: 0.54, runner: 0.25, brute: 0.08, crawler: 0.13 },
+    mutation: false,
+    weights: {
+      ...NONE,
+      walker: 0.38,
+      runner: 0.16,
+      brute: 0.06,
+      crawler: 0.08,
+      dog: 0.1,
+      mushroom: 0.08,
+      root: 0.08,
+      carabao: 0.06,
+    },
   },
   {
     night: 6,
@@ -89,7 +128,18 @@ export const NIGHTS: readonly NightDefinition[] = [
     healthMultiplier: 1.35,
     scrapRequired: 4,
     fuelRequired: 4,
-    weights: { walker: 0.46, runner: 0.3, brute: 0.11, crawler: 0.13 },
+    mutation: true,
+    weights: {
+      ...NONE,
+      walker: 0.3,
+      runner: 0.2,
+      brute: 0.08,
+      crawler: 0.08,
+      dog: 0.12,
+      mushroom: 0.08,
+      root: 0.08,
+      carabao: 0.06,
+    },
   },
   {
     night: 7,
@@ -101,13 +151,29 @@ export const NIGHTS: readonly NightDefinition[] = [
     healthMultiplier: 1.5,
     scrapRequired: 5,
     fuelRequired: 5,
-    weights: { walker: 0.4, runner: 0.33, brute: 0.14, crawler: 0.13 },
+    mutation: true,
+    weights: {
+      ...NONE,
+      walker: 0.27,
+      runner: 0.22,
+      brute: 0.09,
+      crawler: 0.08,
+      dog: 0.12,
+      mushroom: 0.08,
+      root: 0.08,
+      carabao: 0.06,
+    },
   },
 ];
 
-/** Walkers already wandering around town by day. */
+/** Zombies already wandering around town by day. */
 export function strayCount(night: number, playerCount: number): number {
   return 2 + night + Math.floor(playerCount / 2);
+}
+
+/** How many of the strays are dogs. The rest are walkers. */
+export function strayDogCount(night: number, strays: number): number {
+  return night >= 2 ? Math.floor(strays / 4) : 0;
 }
 
 /**

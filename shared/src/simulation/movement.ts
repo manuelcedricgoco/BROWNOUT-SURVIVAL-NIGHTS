@@ -6,6 +6,7 @@ import {
   JUMP_STAMINA,
   MAX_STAMINA,
   PLAYER_RADIUS,
+  SLOW_FACTOR,
   SPRINT_SPEED,
   STAMINA_DRAIN_PER_SECOND,
   STAMINA_RECOVERED,
@@ -29,6 +30,8 @@ export interface MovementState {
   weakened: boolean;
   /** Faster after an energy drink. Set by the server as well. */
   boosted: boolean;
+  /** Held back by roots. Set by the server as well. */
+  slowed: boolean;
 }
 
 type MovementInput = Pick<PlayerInput, 'moveX' | 'moveZ' | 'yaw' | 'sprint' | 'jump'>;
@@ -45,7 +48,10 @@ export function stepMovement(state: MovementState, input: MovementInput): Moveme
   const forward = input.moveZ * scale;
 
   const sprinting = input.sprint && !state.exhausted && state.stamina > 0 && forward > 0.1;
-  const speed = (sprinting ? SPRINT_SPEED : WALK_SPEED) * (state.boosted ? BOOST_FACTOR : 1);
+  const speed =
+    (sprinting ? SPRINT_SPEED : WALK_SPEED) *
+    (state.boosted ? BOOST_FACTOR : 1) *
+    (state.slowed ? SLOW_FACTOR : 1);
   const sin = Math.sin(input.yaw);
   const cos = Math.cos(input.yaw);
 
@@ -77,6 +83,6 @@ export function stepMovement(state: MovementState, input: MovementInput): Moveme
   );
   const exhausted = stamina <= 0 || (state.exhausted && stamina < STAMINA_RECOVERED);
 
-  const { weakened, boosted } = state;
-  return { ...position, y, velocityY, stamina, exhausted, weakened, boosted };
+  const { weakened, boosted, slowed } = state;
+  return { ...position, y, velocityY, stamina, exhausted, weakened, boosted, slowed };
 }

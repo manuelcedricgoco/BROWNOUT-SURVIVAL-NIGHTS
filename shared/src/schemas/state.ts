@@ -47,6 +47,7 @@ export const PlayerState = schema(
     exhausted: t.boolean().default(false),
     weakened: t.boolean().default(false),
     boosted: t.boolean().default(false),
+    slowed: t.boolean().default(false),
     /** Sequence number of the last input applied by the server. */
     lastInputSeq: t.float64().default(0),
 

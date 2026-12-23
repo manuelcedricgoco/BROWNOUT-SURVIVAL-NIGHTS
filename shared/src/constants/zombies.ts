@@ -1,5 +1,35 @@
-export const ZOMBIE_KINDS = ['walker', 'runner', 'brute', 'crawler'] as const;
+export const ZOMBIE_KINDS = [
+  'walker',
+  'runner',
+  'brute',
+  'crawler',
+  'dog',
+  /** Bursts into spores when killed. */
+  'mushroom',
+  /** Slows whoever it hits. */
+  'root',
+  'carabao',
+  /** Part human, part carabao, part roots. One comes on each of the last nights. */
+  'mutation',
+] as const;
 export type ZombieKind = (typeof ZOMBIE_KINDS)[number];
+
+/** Running straight ahead at a player, after a warning. */
+export interface ChargeDefinition {
+  /** Distance to the player at which it may start, in metres. */
+  readonly from: number;
+  readonly to: number;
+  /** How long it lowers its head first, still turning with the player. */
+  readonly aimMs: number;
+  readonly speed: number;
+  readonly maxMs: number;
+  readonly damage: number;
+  readonly barricadeDamage: number;
+  /** How long it stands still afterwards. */
+  readonly recoverMs: number;
+  /** Time from the end of one charge to the start of the next. */
+  readonly cooldownMs: number;
+}
 
 /**
  * Every kind runs the same state machine and differs only in these numbers. The states are in
@@ -19,6 +49,8 @@ export interface ZombieDefinition {
   readonly windupMs: number;
   readonly attackCooldownMs: number;
   readonly radius: number;
+  /** Used in place of the radius for being hit, by long bodies that still have to fit a door. */
+  readonly hitRadius?: number;
   readonly height: number;
   /** How far it sees a player at night, in metres. */
   readonly sight: number;
@@ -26,6 +58,11 @@ export interface ZombieDefinition {
   readonly hearing: number;
   /** How long it stares before giving chase. */
   readonly reactionMs: number;
+  /** A hit slows the player for this long. */
+  readonly slowSeconds?: number;
+  /** Set free when it is killed. */
+  readonly spores?: { readonly radius: number; readonly infectionChance: number };
+  readonly charge?: ChargeDefinition;
 }
 
 export const ZOMBIES: Readonly<Record<ZombieKind, ZombieDefinition>> = {
@@ -88,6 +125,109 @@ export const ZOMBIES: Readonly<Record<ZombieKind, ZombieDefinition>> = {
     sight: 10,
     hearing: 1.5,
     reactionMs: 400,
+  },
+  dog: {
+    health: 35,
+    speed: 4.9,
+    damage: 8,
+    infectionChance: 0.22,
+    barricadeDamage: 3,
+    attackRange: 1.2,
+    windupMs: 250,
+    attackCooldownMs: 900,
+    radius: 0.35,
+    hitRadius: 0.5,
+    height: 0.75,
+    sight: 22,
+    hearing: 1.6,
+    reactionMs: 300,
+  },
+  mushroom: {
+    health: 70,
+    speed: 1.6,
+    damage: 10,
+    infectionChance: 0.15,
+    barricadeDamage: 8,
+    attackRange: 1.3,
+    windupMs: 450,
+    attackCooldownMs: 1400,
+    radius: 0.45,
+    height: 1.7,
+    sight: 14,
+    hearing: 1,
+    reactionMs: 800,
+    spores: { radius: 3.5, infectionChance: 0.4 },
+  },
+  root: {
+    health: 160,
+    speed: 1.3,
+    damage: 10,
+    infectionChance: 0.08,
+    barricadeDamage: 14,
+    attackRange: 2.4,
+    windupMs: 600,
+    attackCooldownMs: 1800,
+    radius: 0.5,
+    height: 2,
+    sight: 14,
+    hearing: 1.2,
+    reactionMs: 900,
+    slowSeconds: 2.5,
+  },
+  carabao: {
+    health: 300,
+    speed: 1.8,
+    damage: 22,
+    infectionChance: 0.05,
+    barricadeDamage: 30,
+    attackRange: 1.8,
+    windupMs: 600,
+    attackCooldownMs: 2000,
+    radius: 0.7,
+    hitRadius: 1,
+    height: 1.5,
+    sight: 18,
+    hearing: 1,
+    reactionMs: 800,
+    charge: {
+      from: 5,
+      to: 16,
+      aimMs: 1000,
+      speed: 8,
+      maxMs: 2500,
+      damage: 40,
+      barricadeDamage: 60,
+      recoverMs: 1200,
+      cooldownMs: 7000,
+    },
+  },
+  mutation: {
+    health: 800,
+    speed: 1.7,
+    damage: 30,
+    infectionChance: 0.15,
+    barricadeDamage: 45,
+    attackRange: 2.2,
+    windupMs: 800,
+    attackCooldownMs: 2400,
+    radius: 0.7,
+    hitRadius: 0.9,
+    height: 2.6,
+    sight: 22,
+    hearing: 1.2,
+    reactionMs: 1200,
+    slowSeconds: 2,
+    charge: {
+      from: 6,
+      to: 16,
+      aimMs: 1200,
+      speed: 7,
+      maxMs: 2500,
+      damage: 45,
+      barricadeDamage: 90,
+      recoverMs: 1500,
+      cooldownMs: 10_000,
+    },
   },
 };
 

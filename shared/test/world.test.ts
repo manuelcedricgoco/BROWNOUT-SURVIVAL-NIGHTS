@@ -14,6 +14,7 @@ import {
   MAX_PLAYERS_PER_ROOM,
   MAX_SLOTS,
   NIGHTS,
+  nightSpeedFactor,
   PLAYER_RADIUS,
   PLAYER_SPAWNS,
   PLAZA_LAMPS,
@@ -22,19 +23,23 @@ import {
   resolveCircle,
   SPRINT_SPEED,
   stepMovement,
+  strayDogCount,
   STREET_LAMPS,
   STRUCTURES,
   TICK_SECONDS,
   TOTAL_NIGHTS,
   WALK_SPEED,
   WORLD_HALF_SIZE,
+  ZOMBIE_KINDS,
   ZOMBIE_SPAWNS,
+  ZOMBIES,
   type ItemKind,
   type MovementState,
   type Outfit,
   type PlayerStatus,
   type Point,
   type Structure,
+  type ZombieKind,
 } from '../src/index';
 
 const idle = { moveX: 0, moveZ: 0, yaw: 0, sprint: false, jump: false };
@@ -47,6 +52,7 @@ const start: MovementState = {
   exhausted: false,
   weakened: false,
   boosted: false,
+  slowed: false,
 };
 
 describe('world data', () => {
@@ -109,7 +115,50 @@ describe('nights', () => {
   });
 });
 
+describe('zombie kinds', () => {
+  it('fit through the safehouse openings', () => {
+    for (const kind of ZOMBIE_KINDS) expect(ZOMBIES[kind].radius, kind).toBeLessThanOrEqual(0.7);
+  });
+
+  it('never outrun a sprinting player on the last night, unless they charge', () => {
+    for (const kind of ZOMBIE_KINDS) {
+      expect(ZOMBIES[kind].speed * nightSpeedFactor(TOTAL_NIGHTS), kind).toBeLessThan(SPRINT_SPEED);
+    }
+  });
+
+  it('appear from the night the design says', () => {
+    const first = (kind: ZombieKind) => NIGHTS.find(({ weights }) => weights[kind] > 0)?.night;
+    expect((['dog', 'mushroom', 'root', 'carabao'] as const).map(first)).toEqual([2, 3, 4, 5]);
+    expect(first('mutation')).toBeUndefined();
+    expect(NIGHTS.filter(({ mutation }) => mutation).map(({ night }) => night)).toEqual([6, 7]);
+  });
+
+  it('leave time to step out of the way of a charge', () => {
+    const chargers = ZOMBIE_KINDS.filter((kind) => ZOMBIES[kind].charge);
+    expect(chargers).toEqual(['carabao', 'mutation']);
+    for (const kind of chargers) {
+      const { charge, radius } = ZOMBIES[kind];
+      const steps = ((charge?.from ?? 0) / (charge?.speed ?? 1)) * WALK_SPEED;
+      expect(steps, kind).toBeGreaterThan(radius + PLAYER_RADIUS);
+    }
+  });
+
+  it('include a dog among every four strays from day 2', () => {
+    expect([strayDogCount(1, 8), strayDogCount(2, 3), strayDogCount(2, 5)]).toEqual([0, 0, 1]);
+    expect(strayDogCount(7, 13)).toBe(3);
+  });
+});
+
 describe('movement', () => {
+  it('is slowed by roots, also when sprinting after an energy drink', () => {
+    const slowed = { ...start, slowed: true };
+    const walked = stepMovement(slowed, { ...idle, moveZ: 1 });
+    expect(walked.z - start.z).toBeCloseTo(WALK_SPEED * 0.55 * TICK_SECONDS);
+    const both = stepMovement({ ...slowed, boosted: true }, { ...idle, moveZ: 1, sprint: true });
+    expect(both.z - start.z).toBeCloseTo(SPRINT_SPEED * 0.55 * 1.25 * TICK_SECONDS);
+    expect(both.slowed).toBe(true);
+  });
+
   it('is a quarter faster after an energy drink, walking and sprinting', () => {
     const boosted = { ...start, boosted: true };
     const walked = stepMovement(boosted, { ...idle, moveZ: 1 });

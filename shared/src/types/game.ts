@@ -16,6 +16,9 @@ export type PlayerStatus = (typeof PLAYER_STATUSES)[number];
  * chase, attack: hunting a player, or breaking a barricade in the way.
  * search: lost the player and is looking around where it last saw them.
  * return: walking back home.
+ * aim: lowering its head before a charge, still turning with the player.
+ * charge: running straight ahead.
+ * recover: standing still after a charge.
  * dead: falling down; removed shortly after.
  */
 export const ZOMBIE_MODES = [
@@ -27,6 +30,9 @@ export const ZOMBIE_MODES = [
   'attack',
   'search',
   'return',
+  'aim',
+  'charge',
+  'recover',
   'dead',
 ] as const;
 export type ZombieMode = (typeof ZOMBIE_MODES)[number];

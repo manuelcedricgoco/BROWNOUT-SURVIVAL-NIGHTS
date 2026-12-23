@@ -6,6 +6,8 @@ export const WALK_SPEED = 3.4;
 export const SPRINT_SPEED = 5.8;
 /** After an energy drink a player walks and sprints this much faster. */
 export const BOOST_FACTOR = 1.25;
+/** Speed that is left while roots hold on to a player. */
+export const SLOW_FACTOR = 0.55;
 
 /** Reaches just over a metre: enough for a crate, not for a car. */
 export const JUMP_SPEED = 6;
