@@ -622,6 +622,28 @@ td:first-child {
   width: 13em;
 }
 
+.ride {
+  margin-bottom: 0.4em;
+}
+
+.speed {
+  font-family: var(--display);
+  font-size: 1.8em;
+  line-height: 1.1;
+}
+
+.driving .hud-weapon {
+  display: none;
+}
+
+.meter-vehicle .meter-fill {
+  background: #a9b0b5;
+}
+
+.meter-fuel .meter-fill {
+  background: #d9803a;
+}
+
 .condition {
   color: #ff8d78;
   font-weight: 600;
@@ -1002,7 +1024,7 @@ input[type='range'] {
   background: rgb(255 179 71 / 45%);
 }
 
-.touch .touch-use.ready {
+.touch :is(.touch-use, .touch-reload).ready {
   border-color: var(--lamp);
   background: var(--lamp);
   color: #1b1204;
@@ -1026,10 +1048,23 @@ input[type='range'] {
 /* Only what works in the current situation is on the screen. */
 
 [data-mode='panel'] .touch,
+[data-mode='driving'] .touch :is(.touch-attack, .touch-swap, .touch-jump, .touch-sprint),
+[data-mode='riding'] .touch :is(.stick-zone, .touch-sprint),
 [data-mode='downed'] .touch :is(.touch-actions, .touch-light, .touch-bag),
 [data-mode='dead'] .touch :is(.touch-actions :not(.touch-attack), .touch-light, .touch-bag),
 :is([data-mode='downed'], [data-mode='dead']) .touch :is(.stick-zone, .touch-sprint) {
   display: none;
+}
+
+/* A driver has two buttons left, which move to where the thumb rests. */
+[data-mode='driving'] .touch-actions .touch-use {
+  --x: 0.8;
+  --y: 0.8;
+}
+
+[data-mode='driving'] .touch-actions .touch-reload {
+  --x: 2.05;
+  --y: 0.8;
 }
 
 /* The thumbs cover the lower corners, so everything to read sits between and above them. */
@@ -1064,6 +1099,24 @@ input[type='range'] {
 
 .touch-mode .hud-vitals > * {
   flex: 1 0 3.5em;
+}
+
+/* One line: the speed and two bars. */
+.touch-mode .hud-vitals > .ride {
+  flex-basis: 100%;
+  display: flex;
+  align-items: end;
+  gap: 0.5em;
+  margin: 0;
+}
+
+.touch-mode .ride .meter {
+  flex: 1;
+}
+
+.touch-mode .speed {
+  min-width: 4.2em;
+  font-size: 1.3em;
 }
 
 .touch-mode .hud-vitals > .condition {

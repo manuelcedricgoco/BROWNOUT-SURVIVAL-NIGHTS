@@ -18,6 +18,7 @@ import {
   PLAYER_RADIUS,
   PLAYER_SPAWNS,
   PLAZA_LAMPS,
+  refuelProblem,
   residentCount,
   resolveCircle,
   SPRINT_SPEED,
@@ -27,12 +28,14 @@ import {
   STRUCTURES,
   TICK_SECONDS,
   TOTAL_NIGHTS,
+  VEHICLES,
   WALK_SPEED,
   WATER_SOURCES,
   WORLD_HALF_SIZE,
   ZOMBIE_KINDS,
   ZOMBIE_SPAWNS,
   ZOMBIES,
+  type GamePhase,
   type ItemKind,
   type MovementState,
   type Outfit,
@@ -501,5 +504,37 @@ describe('validation', () => {
     for (const bad of ['ab', 'x'.repeat(21), '<b>hi</b>', '   ']) {
       expect(displayNameSchema.safeParse(bad).success).toBe(false);
     }
+  });
+});
+
+describe('pouring fuel into a tank', () => {
+  const can = [{ kind: 'fuel' as const, quantity: 1, loaded: 0 }];
+  function problem(
+    { phase = 'day' as GamePhase, speed = 0, fuel = 10, trunk = [] as [string, number][] },
+    slots: Outfit['slots'] = can,
+  ) {
+    const tricycle = {
+      ...VEHICLES.tricycle.parked,
+      kind: 'tricycle' as const,
+      health: 250,
+      fuel,
+      speed,
+    };
+    const vehicles = new Map([['tricycle', { ...tricycle, locked: false, trunk: new Map(trunk) }]]);
+    return refuelProblem({ phase, vehicles }, { slots, vehicle: 'tricycle', seat: 0 });
+  }
+
+  it('works standing, with a can in the bag or in the trunk', () => {
+    expect(problem({})).toBeNull();
+    expect(problem({}, [])).toBe('noFuel');
+    expect(problem({ trunk: [['fuel', 1]] }, [])).toBeNull();
+    expect(problem({ speed: 2 })).toBe('moving');
+    expect(problem({ fuel: 86 })).toBe('full');
+  });
+
+  it('never works in the dark', () => {
+    expect(problem({ phase: 'night' })).toBe('dark');
+    expect(problem({ phase: 'dusk' })).toBeNull();
+    expect(problem({ phase: 'dawn' })).toBeNull();
   });
 });

@@ -1,5 +1,15 @@
-import { ITEM_KINDS, MAX_SLOTS, type ItemKind, type Outfit, type Slot } from '@brownout/shared';
+import {
+  fromVehicle,
+  ITEM_KINDS,
+  MAX_SLOTS,
+  STASH,
+  VEHICLES,
+  type ItemKind,
+  type Outfit,
+  type Slot,
+} from '@brownout/shared';
 import { describe, expect, it } from 'vitest';
+import { storageFor } from '../src/inventory/storage';
 import {
   ammoOf,
   describeSlot,
@@ -90,5 +100,54 @@ describe('slots in words', () => {
     for (const kind of ITEM_KINDS) {
       expect(describeSlot({ kind, quantity: 1, loaded: 0 })).not.toContain('undefined');
     }
+  });
+});
+
+describe('shared storage', () => {
+  const { parked, length } = VEHICLES.tricycle;
+  const behind = fromVehicle(parked, { x: 0, z: -length / 2 - 0.8 });
+  const state = (locked: boolean, contents: [string, number][] = []) => ({
+    stash: new Map([['wood', 7]]),
+    vehicles: new Map([
+      [
+        'tricycle',
+        {
+          ...parked,
+          kind: 'tricycle' as const,
+          speed: 0,
+          health: 250,
+          fuel: 9,
+          locked,
+          trunk: new Map(contents),
+        },
+      ],
+    ]),
+  });
+  const at = (point: { x: number; z: number }) => ({ ...point, vehicle: '' as const });
+
+  it('is the stash in the safehouse, without a limit', () => {
+    const storage = storageFor(state(false), at({ x: STASH.x, z: STASH.z + 1 }));
+    expect(storage?.title).toBe('Stash. Everyone can take from it.');
+    expect(storage?.items.get('wood')).toBe(7);
+    expect(storage?.roomFor('fuel')).toBe(Infinity);
+  });
+
+  it('is the trunk behind an unlocked vehicle, with the room that is left', () => {
+    const storage = storageFor(
+      state(false, [
+        ['wood', 6],
+        ['fuel', 5],
+      ]),
+      at(behind),
+    );
+    expect(storage?.title).toBe(
+      'Trunk of the tricycle, 7 of 8 slots used. Everyone can take from it.',
+    );
+    expect(storage?.items.get('fuel')).toBe(5);
+    expect(storage?.roomFor('fuel')).toBe(1);
+    expect(storage?.roomFor('wood')).toBe(9);
+    expect(storageFor(state(true), at(behind))).toBeNull();
+    expect(storageFor(state(false), { ...at(behind), vehicle: 'tricycle' })).toBeNull();
+    expect(storageFor(state(false), at({ x: 0, z: 0 }))).toBeNull();
   });
 });

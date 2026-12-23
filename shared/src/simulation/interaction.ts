@@ -1,5 +1,13 @@
 import type { ItemKind } from '../constants/items.js';
-import { EXIT_SPEED, VEHICLE_REACH, VEHICLES, type VehicleKind } from '../constants/vehicles.js';
+import {
+  EXIT_SPEED,
+  LEAST_ROOM,
+  STANDING,
+  TANK_SECONDS,
+  VEHICLE_REACH,
+  VEHICLES,
+  type VehicleKind,
+} from '../constants/vehicles.js';
 import { INTERACT_RANGE } from '../constants/player.js';
 import { WATER_SOURCES } from '../constants/places.js';
 import { BARRICADE_MAX_HEALTH } from '../constants/safehouse.js';
@@ -12,7 +20,7 @@ import {
   type Point,
   type Structure,
 } from '../constants/world.js';
-import type { PlayerStatus } from '../types/game.js';
+import type { GamePhase, PlayerStatus } from '../types/game.js';
 import {
   distanceSquared,
   distanceToStructure,
@@ -131,6 +139,27 @@ export function storageAt(
   const vehicle = nearestVehicle(vehicles, player);
   if (!vehicle || vehicle.locked || !isBehind(vehicle, player)) return null;
   return { type: 'trunk', id: vehicle.kind };
+}
+
+/** Why a driver cannot pour in a can right now, or null when they can. */
+export type RefuelProblem = 'dark' | 'moving' | 'full' | 'noFuel';
+
+export function refuelProblem(
+  {
+    phase,
+    vehicles,
+  }: {
+    readonly phase: GamePhase;
+    readonly vehicles: ReadableMap<VehicleView & { readonly trunk: ReadableMap<number> }>;
+  },
+  driver: Pick<Outfit, 'slots'> & Rider,
+): RefuelProblem | null {
+  const vehicle = vehicles.get(driver.vehicle);
+  // Or a team could drive in circles until morning.
+  if (phase === 'night') return 'dark';
+  if (countOf(driver, 'fuel') + (vehicle?.trunk.get('fuel') ?? 0) < 1) return 'noFuel';
+  if (!vehicle || Math.abs(vehicle.speed) >= STANDING) return 'moving';
+  return vehicle.fuel > TANK_SECONDS - LEAST_ROOM ? 'full' : null;
 }
 
 /** Whether the generator is powering the plaza and safehouse. The grid only fails at night. */

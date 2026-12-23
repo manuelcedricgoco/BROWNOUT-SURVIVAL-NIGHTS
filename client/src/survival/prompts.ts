@@ -2,10 +2,13 @@ import {
   BARRICADES,
   driverOf,
   findInteraction,
+  isDriver,
   ITEMS,
+  refuelProblem,
   VEHICLES,
   type Interaction,
   type PlayerState,
+  type RefuelProblem,
   type SurvivalState,
 } from '@brownout/shared';
 
@@ -42,6 +45,44 @@ export function interactionPrompt(
   }
   return { text: describe(state, interaction), available: true };
 }
+
+/** The same with the key or button to press, for the middle of the screen. */
+export function promptLine(
+  state: SurvivalState,
+  player: PlayerState,
+  sessionId: string,
+  touch: boolean,
+): Prompt | null {
+  const prompt = interactionPrompt(state, player, sessionId);
+  if (!prompt?.available) return prompt;
+  if (player.vehicle === '') {
+    return { ...prompt, text: `${touch ? 'Use' : 'E'}: ${prompt.text}` };
+  }
+  // On a touchscreen the buttons change their names instead.
+  if (touch) return null;
+  const others = [
+    canRefuel(state, player) ? ', R: Refuel' : '',
+    canTakeWheel(state, player) ? ', Space: Take the wheel' : '',
+  ];
+  return { ...prompt, text: `E: ${prompt.text}${others.join('')}` };
+}
+
+export function canRefuel(state: SurvivalState, player: PlayerState): boolean {
+  return isDriver(player) && refuelProblem(state, player) === null;
+}
+
+/** Whether a passenger can slide over to the driver's seat. */
+export function canTakeWheel({ players }: SurvivalState, { vehicle, seat }: PlayerState): boolean {
+  return vehicle !== '' && seat !== 0 && driverOf(players, vehicle) === null;
+}
+
+/** What to tell a driver who tries to refuel. */
+export const REFUEL_PROBLEMS: Readonly<Record<RefuelProblem, string>> = {
+  dark: 'Too dark to refuel. Wait for dawn.',
+  moving: 'Stop to refuel.',
+  full: 'The tank is full.',
+  noFuel: 'You need a fuel can, in your bag or in the trunk.',
+};
 
 /** Null for what would be in the way all the time one is driving. */
 function missing(interaction: Unavailable): string | null {

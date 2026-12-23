@@ -140,6 +140,10 @@ export const VEHICLE_REACH = 1.6;
 /** A tank holds this many seconds of a running engine. That is less than the shortest night. */
 export const TANK_SECONDS = 90;
 export const STARTING_FUEL = 45;
+/** A can is not emptied into a tank with room for less than this many seconds. */
+export const LEAST_ROOM = 5;
+/** Slower than this counts as standing, in metres per second. */
+export const STANDING = 0.5;
 /** Health that one unit of scrap restores. */
 export const MEND_HEALTH = 100;
 

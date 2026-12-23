@@ -7,6 +7,7 @@ import {
   isDriver,
   ITEMS,
   PLAYER_EYE_HEIGHT,
+  refuelProblem,
   ServerMessage,
   WEAPONS,
   type PlayerState,
@@ -24,6 +25,7 @@ import { LocalPlayer } from '../player/LocalPlayer';
 import { Spectator } from '../player/Spectator';
 import { Viewpoint } from '../player/Viewpoint';
 import { TownScene, type CameraView } from '../scenes/TownScene';
+import { canRefuel, canTakeWheel, REFUEL_PROBLEMS } from '../survival/prompts';
 import { el } from '../ui/dom';
 import { enterFullscreen, leaveFullscreen } from '../ui/fullscreen';
 import { Hud } from '../ui/Hud';
@@ -296,6 +298,9 @@ export class GameSession {
       player: server,
       camera: view,
       stamina: this.player.movement.stamina,
+      speed:
+        this.player.driver?.motion.speed ??
+        (server.vehicle === '' ? 0 : (state.vehicles.get(server.vehicle)?.speed ?? 0)),
       connected: online,
       ping: this.connection.ping,
       spectating: watched === null ? null : (state.players.get(watched)?.displayName ?? null),
@@ -307,10 +312,20 @@ export class GameSession {
       performance: this.showPerformance ? this.scene.performance : null,
     });
     // Decides which touch buttons make sense right now; see ui/styles.css.
+    const role = driving ? 'driver' : server.vehicle === '' ? 'none' : 'passenger';
     this.container.dataset['mode'] =
-      inLobby || this.menu.isOpen || this.inventory.isOpen ? 'panel' : server.status;
+      inLobby || this.menu.isOpen || this.inventory.isOpen
+        ? 'panel'
+        : { none: server.status, driver: 'driving', passenger: 'riding' }[role];
     if (this.device instanceof TouchControls) {
-      this.device.setUsable(findInteraction(state, server, sessionId) !== null);
+      const interaction = findInteraction(state, server, sessionId);
+      this.device.setUsable(
+        interaction !== null && (role === 'none' || interaction.type !== 'unavailable'),
+      );
+      this.device.setRiding(role, {
+        canTakeWheel: canTakeWheel(state, server),
+        canRefuel: canRefuel(state, server),
+      });
     }
   }
 
@@ -443,9 +458,12 @@ export class GameSession {
     const server = state.players?.get(sessionId);
     if (!server?.connected || !this.connected) return;
     switch (action.type) {
-      case 'reload':
-        this.room.send(ClientMessage.Reload);
+      case 'reload': {
+        const problem = isDriver(server) ? refuelProblem(state, server) : null;
+        if (problem) this.hud.showToast(REFUEL_PROBLEMS[problem]);
+        else this.room.send(ClientMessage.Reload);
         break;
+      }
       case 'flashlight':
         this.room.send(ClientMessage.ToggleFlashlight);
         break;
@@ -465,11 +483,15 @@ export class GameSession {
         if (this.inventory.isOpen) this.closeInventory();
         else this.openInventory(server);
         break;
-      case 'interact':
-        if (findInteraction(state, server, sessionId)?.type === 'stash') {
+      case 'interact': {
+        const interaction = findInteraction(state, server, sessionId);
+        if (interaction?.type === 'stash' || interaction?.type === 'trunk') {
           this.openInventory(server);
+        } else if (interaction?.type === 'unavailable' && interaction.reason === 'tooFast') {
+          this.hud.showToast('Slow down to get out.');
         }
         break;
+      }
     }
   }
 

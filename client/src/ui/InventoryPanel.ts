@@ -1,9 +1,7 @@
 import {
   BACKPACKS,
-  distanceToStructure,
   fitsBackpack,
   heldWeapon,
-  INTERACT_RANGE,
   isBackpack,
   ITEM_KINDS,
   ITEMS,
@@ -11,13 +9,13 @@ import {
   QUICK_SLOTS,
   roomFor,
   slotCount,
-  STASH,
   type ItemKind,
   type PlayerState,
   type RemovablePlace,
   type SurvivalState,
 } from '@brownout/shared';
 import type { ItemIcons } from '../environment/ItemIcons';
+import { storageFor, type Storage } from '../inventory/storage';
 import { describeSlot, slotActionLabel } from '../inventory/weapons';
 import { button, el, setText } from './dom';
 import { createSlotView, type SlotView } from './SlotView';
@@ -40,7 +38,7 @@ interface StashEntry {
   readonly take: HTMLButtonElement;
 }
 
-/** The whole bag, what is worn, and the team stash when the player stands at it. */
+/** The whole bag, what is worn, and the team stash or the trunk that the player stands at. */
 export class InventoryPanel {
   readonly root: HTMLElement;
   private readonly size = el('span', { class: 'muted' });
@@ -138,12 +136,12 @@ export class InventoryPanel {
       this.worn[place].set(single(player[place]), { selected: place === selected });
     }
 
-    const atStash = distanceToStructure(player, STASH) <= INTERACT_RANGE;
-    this.updateActions(player, atStash);
-    this.updateStash(state, player, atStash);
+    const storage = storageFor(state, player);
+    this.updateActions(player, storage);
+    this.updateStorage(player, storage);
   }
 
-  private updateActions(player: PlayerState, atStash: boolean): void {
+  private updateActions(player: PlayerState, storage: Storage | null): void {
     const { selected, selectedKind: kind } = this;
     const slot = typeof selected === 'number' ? player.slots[selected] : undefined;
     const tooSmall = slot !== undefined && isBackpack(kind) && !fitsBackpack(player, kind);
@@ -154,7 +152,8 @@ export class InventoryPanel {
     this.useButton.hidden = label === null;
     setText(this.useButton, label ?? '');
     this.useButton.disabled = tooSmall || noRoom;
-    this.storeButton.hidden = slot === undefined || !atStash;
+    this.storeButton.hidden = slot === undefined || !storage;
+    this.storeButton.disabled = kind === '' || (storage?.roomFor(kind) ?? 0) < 1;
     this.dropButton.hidden = slot === undefined;
     setText(
       this.detail,
@@ -170,19 +169,16 @@ export class InventoryPanel {
     );
   }
 
-  private updateStash({ stash }: SurvivalState, player: PlayerState, atStash: boolean): void {
-    this.stashList.hidden = !atStash;
+  private updateStorage(player: PlayerState, storage: Storage | null): void {
+    this.stashList.hidden = !storage;
     setText(
       this.stashHint,
-      !atStash
-        ? 'Stand at the stash in the safehouse to share items.'
-        : stash.size === 0
-          ? 'The stash is empty. Everyone can take what you store here.'
-          : 'Stash. Everyone can take from it.',
+      storage?.title ??
+        'Stand at the stash in the safehouse, or behind an unlocked vehicle, to share items.',
     );
-    if (!atStash) return;
+    if (!storage) return;
     for (const kind of ITEM_KINDS) {
-      const stored = stash.get(kind) ?? 0;
+      const stored = storage.items.get(kind) ?? 0;
       if (stored === 0 && !this.stash.has(kind)) continue;
       const { root, text, take } = this.stashEntry(kind);
       root.hidden = stored === 0;

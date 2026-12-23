@@ -11,11 +11,11 @@ import {
   type ItemKind,
   type VehicleKind,
 } from '@brownout/shared';
-import { interactionPrompt } from '../src/survival/prompts';
+import { interactionPrompt, promptLine, REFUEL_PROBLEMS } from '../src/survival/prompts';
 
 function beside(
   kind: VehicleKind,
-  vehicle: Partial<Pick<VehicleState, 'locked' | 'health' | 'speed'>>,
+  vehicle: Partial<Pick<VehicleState, 'locked' | 'health' | 'speed' | 'fuel'>>,
   { along = 0, carrying }: { along?: number; carrying?: ItemKind } = {},
 ) {
   const state = new SurvivalState();
@@ -40,7 +40,8 @@ function beside(
     const shown = interactionPrompt(state, player, 'a');
     return shown && [shown.text, shown.available];
   };
-  return { player, seat, prompt };
+  const line = (touch: boolean) => promptLine(state, player, 'a', touch)?.text ?? null;
+  return { state, player, seat, prompt, line };
 }
 
 describe('the prompt beside a vehicle', () => {
@@ -88,5 +89,38 @@ describe('the prompt beside a vehicle', () => {
     Object.assign(moving.player, { vehicle: kind, seat: 0 });
     // Not while driving along, where it would only be in the way.
     expect(moving.prompt()).toBeNull();
+  });
+});
+
+describe('the line under the crosshair', () => {
+  it('begins with the key or button', () => {
+    const { line } = beside('tricycle', {});
+    expect(line(false)).toBe('E: Drive the tricycle');
+    expect(line(true)).toBe('Use: Drive the tricycle');
+    expect(beside('tricycle', { locked: true }).line(false)).toBe('Locked. Find the tricycle key.');
+  });
+
+  it('tells a driver how to refuel when that is possible', () => {
+    const { state, player, line } = beside('tricycle', { fuel: 20 }, { carrying: 'fuel' });
+    state.phase = 'day';
+    Object.assign(player, { vehicle: 'tricycle', seat: 0 });
+    expect(line(false)).toBe('E: Get out, R: Refuel');
+    state.vehicles.get('tricycle')!.fuel = 90;
+    expect(line(false)).toBe('E: Get out');
+    // On a phone the buttons say so themselves.
+    expect(line(true)).toBeNull();
+  });
+
+  it('tells a passenger when nobody drives', () => {
+    const { player, seat, line } = beside('policeCar', {});
+    Object.assign(player, { vehicle: 'policeCar', seat: 1 });
+    expect(line(false)).toBe('E: Get out, Space: Take the wheel');
+    seat('b', 0);
+    expect(line(false)).toBe('E: Get out');
+  });
+
+  it('explains why there is no refuelling', () => {
+    expect(REFUEL_PROBLEMS.dark).toBe('Too dark to refuel. Wait for dawn.');
+    for (const text of Object.values(REFUEL_PROBLEMS)) expect(text).toMatch(/^[A-Z].*\.$/);
   });
 });

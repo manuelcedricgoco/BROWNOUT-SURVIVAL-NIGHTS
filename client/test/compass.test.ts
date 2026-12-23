@@ -1,7 +1,15 @@
-import { PLACES, SAFEHOUSE, type Point } from '@brownout/shared';
+import {
+  PLACES,
+  SAFEHOUSE,
+  VEHICLE_KINDS,
+  VEHICLES,
+  VehicleState,
+  type Point,
+  type VehicleKind,
+} from '@brownout/shared';
 import { describe, expect, it } from 'vitest';
 import { duskWarning } from '../src/survival/objectives';
-import { bearings, PlaceNames } from '../src/ui/Compass';
+import { bearings, PlaceNames, vehicleMarks } from '../src/ui/Compass';
 
 const DEGREE = Math.PI / 180;
 /** A mark at an angle from north and a distance from the origin. */
@@ -57,6 +65,35 @@ describe('compass', () => {
       bearings(facing(0), [at('far', degrees, 90), near]).map(({ name }) => name);
     expect(names(19)).toEqual(['', 'near']);
     expect(names(21)).toEqual(['far', 'near']);
+  });
+});
+
+describe('vehicles on the compass', () => {
+  const state = (...unlocked: VehicleKind[]) => ({
+    vehicles: new Map(
+      VEHICLE_KINDS.map((kind) => {
+        const { x, z } = VEHICLES[kind].parked;
+        return [kind, new VehicleState({ kind, x, z, locked: !unlocked.includes(kind) })];
+      }),
+    ),
+  });
+
+  it('are shown once they are unlocked, except the one being ridden', () => {
+    const names = (riding: VehicleKind | '', ...unlocked: VehicleKind[]) =>
+      vehicleMarks(state(...unlocked), riding).map(({ name }) => name);
+    expect(names('')).toEqual([]);
+    expect(names('', 'policeCar', 'tricycle')).toEqual(['Tricycle', 'Police car']);
+    expect(names('tricycle', 'policeCar', 'tricycle')).toEqual(['Police car']);
+  });
+
+  it('point to where the vehicle stands now, but not from right beside it', () => {
+    const { x, z } = VEHICLES.tricycle.parked;
+    const marks = vehicleMarks(state('tricycle'), '');
+    expect(bearings(facing(0, { x, z: z - 30 }), marks)[0]).toMatchObject({
+      offset: 0,
+      metres: 30,
+    });
+    expect(bearings(facing(0, { x, z: z - 2 }), marks)).toEqual([]);
   });
 });
 

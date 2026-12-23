@@ -1,6 +1,5 @@
 import {
   bodyOf,
-  countOf,
   CRASHING,
   distanceSquared,
   driverOf,
@@ -16,8 +15,10 @@ import {
   obstaclesFor,
   PLAYER_RADIUS,
   pushOut,
+  refuelProblem,
   resolveCircle,
   seatPosition,
+  STANDING,
   STARTING_FUEL,
   stepVehicle,
   TANK_SECONDS,
@@ -44,10 +45,6 @@ const SILENCE_MS = 500;
 const GAP = 0.1;
 /** Burnt fuel is sent to clients in portions of this many seconds. */
 const FUEL_PORTION = 0.25;
-/** Slower than this counts as standing. */
-const STANDING = 0.5;
-/** A can is kept when the tank has room for less than this many seconds. */
-const LEAST_ROOM = 5;
 /** No part of a vehicle is further from its middle than this, with a zombie beside it. */
 const AROUND = 4;
 const HANDS_OFF: DriveInput = { throttle: 0, steer: 0 };
@@ -246,16 +243,10 @@ export class VehicleSystem {
     this.world.makeNoise(vehicle, NOISE.work);
   }
 
-  /** Not in the dark, or a team could drive in circles until morning. */
   private canPour(session: PlayerSession): boolean {
     const vehicle = this.vehicleOf(session);
     if (!vehicle || !isDriver(session.state) || !this.world.isPlaying) return false;
-    return (
-      this.world.state.phase !== 'night' &&
-      Math.abs(vehicle.speed) < STANDING &&
-      vehicle.fuel <= TANK_SECONDS - LEAST_ROOM &&
-      (countOf(session.state, 'fuel') > 0 || (vehicle.trunk.get('fuel') ?? 0) > 0)
-    );
+    return refuelProblem(this.world.state, session.state) === null;
   }
 
   private step(vehicle: VehicleState, input: DriveInput, running: boolean): void {

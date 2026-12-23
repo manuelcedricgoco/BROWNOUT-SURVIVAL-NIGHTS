@@ -2,6 +2,7 @@ import {
   countOf,
   getNight,
   heldWeapon,
+  isDriver,
   isGeneratorRunning,
   ITEMS,
   MAX_BATTERY,
@@ -9,6 +10,8 @@ import {
   MAX_STAMINA,
   MAX_THIRST,
   PLAYER_MAX_HEALTH,
+  TANK_SECONDS,
+  VEHICLES,
   WEAPONS,
   type GamePhase,
   type PlayerState,
@@ -17,8 +20,8 @@ import {
 import { ammoOf } from '../inventory/weapons';
 import { currentObjectives, duskWarning } from '../survival/objectives';
 import type { CameraView, PerformanceReport } from '../scenes/TownScene';
-import { conditionText, interactionPrompt } from '../survival/prompts';
-import { Compass, PlaceNames } from './Compass';
+import { conditionText, promptLine } from '../survival/prompts';
+import { Compass, PlaceNames, vehicleMarks } from './Compass';
 import { el, setText } from './dom';
 
 const PHASE_LABELS: Readonly<Record<GamePhase, string>> = {
@@ -38,6 +41,8 @@ export interface HudView {
   readonly camera: CameraView;
   /** Predicted, so it reacts at once. */
   readonly stamina: number;
+  /** Of the vehicle the player rides in, in metres per second. */
+  readonly speed: number;
   readonly connected: boolean;
   /** Round trip in milliseconds, once measured. */
   readonly ping: number | null;
@@ -65,6 +70,14 @@ export class Hud {
   private readonly connection = el('span', { class: 'connection', attributes: { role: 'status' } });
   private readonly performance = el('span', { class: 'performance' });
   private readonly condition = el('p', { class: 'condition', attributes: { role: 'status' } });
+  private readonly speed = el('strong', { class: 'speed' });
+  private readonly vehicleHealth = createMeter('Vehicle', 'meter-vehicle');
+  private readonly fuel = createMeter('Fuel', 'meter-fuel');
+  private readonly ride = el('div', { class: 'ride' }, [
+    this.speed,
+    this.vehicleHealth.root,
+    this.fuel.root,
+  ]);
   private readonly health = createMeter('Health', 'meter-health');
   private readonly stamina = createMeter('Stamina', 'meter-stamina');
   private readonly hunger = createMeter('Hunger', 'meter-hunger');
@@ -117,6 +130,7 @@ export class Hud {
       ]),
       el('div', { class: 'hud-bottom' }, [
         el('div', { class: 'hud-vitals' }, [
+          this.ride,
           this.condition,
           this.health.root,
           this.stamina.root,
@@ -163,7 +177,7 @@ export class Hud {
     this.root.classList.toggle('in-lobby', state.phase === 'lobby');
     this.announcePhase(state, player);
     this.warnBeforeDusk(state);
-    if (playing) this.updateWay(view.camera);
+    if (playing) this.updateWay(view.camera, state, player);
 
     setText(this.nightNumber, `Night ${state.night}`);
     setText(this.nightName, `: ${getNight(state.night).name}`);
@@ -180,6 +194,7 @@ export class Hud {
     this.thirst.set(player.thirst / MAX_THIRST);
     this.battery.set(player.battery / MAX_BATTERY);
     this.updateCondition(player);
+    this.updateRide(state, player, view.speed);
     this.root.classList.toggle('spectating', player.status === 'dead');
     const danger = { alive: Math.max(0, 1 - player.health / 40) * 0.8, downed: 0.8, dead: 0 };
     this.danger.style.opacity = String(danger[player.status]);
@@ -193,13 +208,12 @@ export class Hud {
     setText(this.supplies, describeSupplies(player));
 
     const alive = player.status === 'alive';
-    const prompt = playing ? interactionPrompt(state, player, this.sessionId) : null;
-    const key = this.touch ? 'Use' : 'E';
-    setText(this.prompt, !prompt ? '' : prompt.available ? `${key}: ${prompt.text}` : prompt.text);
+    const prompt = playing ? promptLine(state, player, this.sessionId, this.touch) : null;
+    setText(this.prompt, prompt?.text ?? '');
     this.prompt.classList.toggle('unavailable', prompt !== null && !prompt.available);
     this.work.hidden = player.workProgress <= 0;
     this.work.style.setProperty('--progress', player.workProgress.toFixed(3));
-    this.crosshair.hidden = !alive || !playing;
+    this.crosshair.hidden = !alive || !playing || isDriver(player);
     setText(this.banner, bannerText(view, playing, this.touch));
 
     this.connection.className = `connection ${connectionTone(view)}`;
@@ -214,6 +228,20 @@ export class Hud {
 
   dispose(): void {
     for (const timer of this.timers.values()) window.clearTimeout(timer);
+  }
+
+  private updateRide(
+    { vehicles }: SurvivalState,
+    player: PlayerState,
+    metresPerSecond: number,
+  ): void {
+    const vehicle = player.vehicle === '' ? undefined : vehicles.get(player.vehicle);
+    this.ride.hidden = !vehicle;
+    this.root.classList.toggle('driving', isDriver(player));
+    if (!vehicle) return;
+    setText(this.speed, `${Math.round(Math.abs(metresPerSecond) * 3.6)} km/h`);
+    this.vehicleHealth.set(vehicle.health / VEHICLES[vehicle.kind].health);
+    this.fuel.set(vehicle.fuel / TANK_SECONDS);
   }
 
   private updateCondition(player: PlayerState): void {
@@ -252,8 +280,8 @@ export class Hud {
     this.flash(this.announcement, 'visible', 4500);
   }
 
-  private updateWay(camera: CameraView): void {
-    this.compass.update(camera);
+  private updateWay(camera: CameraView, state: SurvivalState, player: PlayerState): void {
+    this.compass.update(camera, vehicleMarks(state, player.vehicle));
     const name = this.placeNames.enter(camera, performance.now() / 1000);
     if (!name) return;
     this.placeName.textContent = name;

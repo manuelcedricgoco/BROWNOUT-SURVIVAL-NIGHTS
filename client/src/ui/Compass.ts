@@ -4,9 +4,14 @@ import {
   PLACES,
   RAMP,
   SAFEHOUSE,
+  VEHICLE_KINDS,
+  VEHICLES,
   type PlaceId,
   type Point,
+  type ReadableMap,
   type Rectangle,
+  type VehicleKind,
+  type VehicleView,
 } from '@brownout/shared';
 import { el, setText } from './dom';
 
@@ -50,6 +55,24 @@ const MARKS: readonly Mark[] = [
     return { name: NAMES[id], x, z, area };
   }),
 ];
+/** Someone this close to a vehicle sees it, in metres to each side. */
+const BESIDE = 5;
+
+/** The vehicles everyone can use, so that nobody forgets where one was left. */
+export function vehicleMarks(
+  { vehicles }: { readonly vehicles: ReadableMap<VehicleView> },
+  riding: VehicleKind | '',
+): Mark[] {
+  return VEHICLE_KINDS.flatMap((kind) => {
+    const vehicle = vehicles.get(kind);
+    if (!vehicle || vehicle.locked || kind === riding) return [];
+    const { x, z } = vehicle;
+    const { name } = VEHICLES[kind];
+    const area = { x, z, width: BESIDE * 2, depth: BESIDE * 2 };
+    return [{ name: name.charAt(0).toUpperCase() + name.slice(1), x, z, area }];
+  });
+}
+
 const DIRECTIONS = ['N', 'E', 'S', 'W'] as const;
 
 /** Where to draw what lies in a direction, or null when it is out of view. */
@@ -103,7 +126,7 @@ interface Tick {
   readonly distance: HTMLElement;
 }
 
-/** A strip at the top of the screen with the safehouse, the places and north. */
+/** A strip at the top of the screen with the safehouse, the places, the vehicles and north. */
 export class Compass {
   /** It changes with every movement, which would drown out everything else in a screen reader. */
   readonly root = el('div', { class: 'compass', attributes: { 'aria-hidden': 'true' } });
@@ -112,18 +135,18 @@ export class Compass {
     this.root.append(root);
     return root;
   });
-  private readonly ticks: readonly Tick[] = MARKS.map(() => {
+  private readonly ticks: readonly Tick[] = [...MARKS, ...VEHICLE_KINDS].map(() => {
     const [name, distance] = [el('span'), el('span', { class: 'distance' })];
     const root = el('span', { class: 'mark' }, [name, distance]);
     this.root.append(root);
     return { root, name, distance };
   });
 
-  update(view: Point & { readonly yaw: number }): void {
+  update(view: Point & { readonly yaw: number }, vehicles: readonly Mark[]): void {
     this.directions.forEach((root, index) => {
       place(root, offsetOf((index * Math.PI) / 2, view.yaw));
     });
-    const shown = bearings(view, MARKS);
+    const shown = bearings(view, [...MARKS, ...vehicles]);
     this.ticks.forEach(({ root, name, distance }, index) => {
       const mark = shown[index];
       place(root, mark?.offset ?? null);

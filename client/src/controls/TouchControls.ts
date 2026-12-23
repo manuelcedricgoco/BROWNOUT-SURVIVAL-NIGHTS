@@ -1,6 +1,8 @@
-import { el } from '../ui/dom';
+import { el, setText } from '../ui/dom';
 import type { ControlAction, Controls } from './Controls';
 import { readStick } from './stick';
+
+export type Riding = 'none' | 'driver' | 'passenger';
 
 const LOOK_SENSITIVITY = 0.005;
 
@@ -12,6 +14,8 @@ export class TouchControls {
   private readonly root: HTMLElement;
   private readonly sprintButton: HTMLElement;
   private readonly useButton: HTMLElement;
+  private readonly reloadButton: HTMLElement;
+  private readonly jumpButton: HTMLElement;
   private readonly listeners = new AbortController();
   /** Lets go of everything a finger is still holding. */
   private readonly releases: (() => void)[] = [];
@@ -37,15 +41,18 @@ export class TouchControls {
       if (held) this.controls.act({ type: 'interact' });
     });
 
+    this.reloadButton = this.tapButton('Reload', 'touch-reload', { type: 'reload' });
+    this.jumpButton = this.holdButton('Jump', 'touch-jump', (held) => this.controls.setJump(held));
+
     this.root = el('div', { class: 'touch' }, [
       look,
       this.createStick(),
       this.sprintButton,
       el('div', { class: 'touch-actions' }, [
         this.createAttackButton(),
-        this.holdButton('Jump', 'touch-jump', (held) => this.controls.setJump(held)),
+        this.jumpButton,
         this.useButton,
-        this.tapButton('Reload', 'touch-reload', { type: 'reload' }),
+        this.reloadButton,
         this.tapButton('Swap', 'touch-swap', { type: 'nextWeapon' }),
       ]),
       el('div', { class: 'touch-utility' }, [
@@ -65,6 +72,18 @@ export class TouchControls {
   /** Lights up the Use button when there is something to use. */
   setUsable(usable: boolean): void {
     this.useButton.classList.toggle('ready', usable);
+  }
+
+  /**
+   * What the buttons do depends on the seat. A passenger has no use for Jump, unless nobody drives: then it
+   * takes the wheel. Which buttons a driver has is in ui/styles.css.
+   */
+  setRiding(role: Riding, { canTakeWheel = false, canRefuel = false } = {}): void {
+    setText(this.useButton, role === 'none' ? 'Use' : 'Exit');
+    setText(this.reloadButton, role === 'driver' ? 'Fuel' : 'Reload');
+    this.reloadButton.classList.toggle('ready', canRefuel);
+    setText(this.jumpButton, role === 'none' ? 'Jump' : 'Drive');
+    this.jumpButton.hidden = role === 'passenger' && !canTakeWheel;
   }
 
   dispose(): void {

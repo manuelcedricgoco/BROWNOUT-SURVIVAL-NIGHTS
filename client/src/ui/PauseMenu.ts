@@ -10,7 +10,7 @@ const QUALITY_LABELS: Readonly<Record<Quality, string>> = {
 };
 
 const DESKTOP_KEYS: readonly (readonly [string, string])[] = [
-  ['WASD', 'Move'],
+  ['WASD', 'Move or steer'],
   ['Shift', 'Sprint'],
   ['Space', 'Jump'],
   ['Mouse', 'Aim and attack'],
@@ -18,8 +18,8 @@ const DESKTOP_KEYS: readonly (readonly [string, string])[] = [
   ['Tab', 'Bag'],
   ['1 to 6', 'Use a quick slot'],
   ['Q', 'Next weapon'],
-  ['R', 'Reload'],
-  ['F', 'Flashlight'],
+  ['R', 'Reload, or refuel a vehicle'],
+  ['F', 'Flashlight or headlights'],
   ['H, B', 'Heal, load batteries'],
   ['Esc', 'This menu'],
 ];
@@ -70,7 +70,7 @@ export class PauseMenu {
       ),
       el('p', {
         class: 'muted',
-        text: 'Move with your left thumb; tap Sprint, or push well past the stick, to run. Tap a slot at the bottom to use what is in it. Drag anywhere else to look around. You can keep aiming while you hold Attack.',
+        text: 'Move with your left thumb; tap Sprint, or push well past the stick, to run. Tap a slot at the bottom to use what is in it. Drag anywhere else to look around. You can keep aiming while you hold Attack. In a vehicle, the stick is throttle, brake and steering.',
       }),
     ];
     this.desktopOnly = [
