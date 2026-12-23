@@ -15,9 +15,10 @@ import {
   type SurvivalState,
 } from '@brownout/shared';
 import { ammoOf } from '../inventory/weapons';
-import { currentObjectives } from '../survival/objectives';
-import type { PerformanceReport } from '../scenes/TownScene';
+import { currentObjectives, duskWarning } from '../survival/objectives';
+import type { CameraView, PerformanceReport } from '../scenes/TownScene';
 import { conditionText, interactionPrompt } from '../survival/prompts';
+import { Compass, PlaceNames } from './Compass';
 import { el, setText } from './dom';
 
 const PHASE_LABELS: Readonly<Record<GamePhase, string>> = {
@@ -34,6 +35,7 @@ const LOW = 0.25;
 export interface HudView {
   readonly state: SurvivalState;
   readonly player: PlayerState;
+  readonly camera: CameraView;
   /** Predicted, so it reacts at once. */
   readonly stamina: number;
   readonly connected: boolean;
@@ -55,6 +57,9 @@ export class Hud {
   private readonly nightName = el('span', { class: 'night-name' });
   private readonly clock = el('span', { class: 'clock' });
   private readonly phaseBar = el('div', { class: 'phase-fill' });
+  private readonly compass = new Compass();
+  private readonly placeNames = new PlaceNames();
+  private readonly placeName = el('p', { class: 'place-name', attributes: { role: 'status' } });
   private readonly objectives = el('ul', { class: 'objectives' });
   private readonly power = el('span', { class: 'power' });
   private readonly connection = el('span', { class: 'connection', attributes: { role: 'status' } });
@@ -85,6 +90,8 @@ export class Hud {
   private objectivesKey = '';
   private phase: GamePhase = 'lobby';
   private infected = false;
+  /** The last day on which everyone was told to head back. */
+  private warnedOnDay = 0;
 
   constructor(
     container: HTMLElement,
@@ -99,6 +106,7 @@ export class Hud {
         el('strong', {}, [this.nightNumber, this.nightName]),
         this.clock,
         el('div', { class: 'phase-track' }, [this.phaseBar]),
+        el('div', { class: 'hud-way' }, [this.compass.root, this.announcement, this.placeName]),
       ]),
       this.team,
       el('div', { class: 'hud-side' }, [
@@ -121,7 +129,6 @@ export class Hud {
       this.prompt,
       this.work,
       this.toast,
-      this.announcement,
       this.banner,
     ]);
     container.append(this.root);
@@ -155,6 +162,8 @@ export class Hud {
     const playing = state.phase !== 'lobby' && state.phase !== 'ended';
     this.root.classList.toggle('in-lobby', state.phase === 'lobby');
     this.announcePhase(state, player);
+    this.warnBeforeDusk(state);
+    if (playing) this.updateWay(view.camera);
 
     setText(this.nightNumber, `Night ${state.night}`);
     setText(this.nightName, `: ${getNight(state.night).name}`);
@@ -233,6 +242,22 @@ export class Hud {
     if (state.phase === 'night' && !player.flashlightOn) {
       this.showToast(this.touch ? 'Light: flashlight' : 'F: flashlight');
     }
+  }
+
+  private warnBeforeDusk(state: SurvivalState): void {
+    const warning = this.warnedOnDay === state.night ? null : duskWarning(state);
+    if (!warning) return;
+    this.warnedOnDay = state.night;
+    this.announcement.textContent = warning;
+    this.flash(this.announcement, 'visible', 4500);
+  }
+
+  private updateWay(camera: CameraView): void {
+    this.compass.update(camera);
+    const name = this.placeNames.enter(camera, performance.now() / 1000);
+    if (!name) return;
+    this.placeName.textContent = name;
+    this.flash(this.placeName, 'visible', 3000);
   }
 
   private flash(element: HTMLElement, className: string, milliseconds: number): void {

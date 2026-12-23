@@ -455,6 +455,69 @@ td:first-child {
   background: rgb(0 0 0 / 55%);
 }
 
+/* The compass, with messages that come and go below it. */
+.hud-way {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* What lies ahead: names over the middle of a strip, directions below them. */
+.compass {
+  position: relative;
+  width: min(36em, 46vw);
+  height: 2.9em;
+  margin-top: 0.35em;
+  font-size: 0.85em;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.compass > * {
+  position: absolute;
+  transform: translateX(-50%);
+}
+
+.compass > [hidden] {
+  display: none;
+}
+
+.compass .direction {
+  top: 0;
+  color: #d6d2c4;
+}
+
+.compass .north {
+  font-weight: bold;
+  color: var(--lamp);
+}
+
+.compass .mark {
+  top: 1.05em;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  border-top: 2px solid currentcolor;
+  min-width: 2px;
+}
+
+.compass .distance {
+  font-size: 0.85em;
+  color: #d6d2c4;
+}
+
+.place-name {
+  margin: 0.2em 0 0;
+  font-family: var(--display);
+  font-size: 1.15em;
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+
+.place-name.visible {
+  opacity: 1;
+}
+
 .phase-fill {
   height: 100%;
   transform-origin: left;
@@ -683,11 +746,7 @@ td:first-child {
 }
 
 .announcement {
-  position: absolute;
-  top: 17%;
-  left: 50%;
-  width: 90%;
-  transform: translateX(-50%);
+  margin: 0.15em 0 0;
   text-align: center;
   font-family: var(--display);
   font-size: clamp(1.3em, 3.4vw, 2em);
@@ -718,7 +777,7 @@ td:first-child {
 }
 
 .spectating .banner {
-  top: 15%;
+  top: calc(var(--top) + 5.8em);
   font-size: 1.25em;
 }
 
@@ -1033,6 +1092,16 @@ input[type='range'] {
   font-size: 1.45em;
 }
 
+/* Names stick out at both ends, so this leaves some room to the lists. */
+.touch-mode .compass {
+  width: 38vw;
+}
+
+/* Below the messages under the compass. */
+.touch-mode .toast {
+  top: 40%;
+}
+
 .touch-mode .prompt {
   top: 54%;
 }
@@ -1047,8 +1116,7 @@ input[type='range'] {
 
 /* Between the team on the left and the objectives on the right. */
 .touch-mode .announcement {
-  top: 21%;
-  width: 50%;
+  max-width: 50vw;
   font-size: 1.5em;
   line-height: 1.2;
 }
@@ -1093,13 +1161,28 @@ input[type='range'] {
     right: var(--right);
   }
 
+  /* Below a full team of eight, across the whole screen. */
+  .touch-mode .hud-way {
+    position: absolute;
+    top: calc(var(--top) + 15.6em);
+    left: var(--left);
+    right: var(--right);
+  }
+
+  .touch-mode .compass {
+    width: 100%;
+  }
+
   .touch-mode .announcement {
-    top: 27%;
-    width: 90%;
+    max-width: 90vw;
+  }
+
+  .touch-mode .toast {
+    top: 45%;
   }
 
   .touch-mode .spectating .banner {
-    top: 30%;
+    top: calc(var(--top) + 15.2em);
     max-width: 90%;
   }
 }

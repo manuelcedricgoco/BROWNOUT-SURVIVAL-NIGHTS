@@ -282,6 +282,7 @@ export class GameSession {
     this.hud.update({
       state,
       player: server,
+      camera: view,
       stamina: this.player.stamina,
       connected: online,
       ping: this.connection.ping,

@@ -26,6 +26,7 @@ export type SoundName =
   | 'heartbeat'
   | 'powerDown'
   | 'powerUp'
+  | 'bell'
   | 'dryFire';
 
 /** How far away a sound fades out, in metres. */
@@ -304,6 +305,26 @@ export class SoundBoard {
       case 'powerDown':
         this.tone(output, { wave: 'sawtooth', from: 118, to: 18, seconds: 2.2, gain: 0.35 });
         this.burst(output, { type: 'lowpass', from: 700, to: 60, seconds: 1.4, gain: 0.5 });
+        break;
+      case 'bell':
+        // The church bell, three times. A struck bell sounds in tones that are no plain chord.
+        for (const delay of [0, 1.1, 2.2]) {
+          for (const [pitch, gain] of [
+            [196, 0.22],
+            [392, 0.16],
+            [466, 0.12],
+            [784, 0.06],
+          ] as const) {
+            this.tone(output, {
+              wave: 'sine',
+              from: pitch,
+              to: pitch * 0.995,
+              seconds: 2,
+              gain,
+              delay,
+            });
+          }
+        }
         break;
       case 'powerUp':
         this.tone(output, { wave: 'sawtooth', from: 24, to: 96, seconds: 1.3, gain: 0.3 });

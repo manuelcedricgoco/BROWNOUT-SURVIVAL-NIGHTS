@@ -7,6 +7,7 @@ import {
   type SurvivalState,
   type ZombieMode,
 } from '@brownout/shared';
+import { duskWarning } from '../survival/objectives';
 import { zombieSound, zombieVoice, type SoundBoard, type SoundPlace } from './SoundBoard';
 
 const HEARTBEAT_HEALTH = 30;
@@ -33,6 +34,7 @@ export class MatchAudio {
   private readonly barricades = new Map<string, number>();
   private readonly modes = new Map<string, ZombieMode>();
   private delivered = 0;
+  private wasLate = false;
   private wasNight = false;
   private wasRunning = false;
   private heartbeat = 0;
@@ -54,6 +56,10 @@ export class MatchAudio {
       wind: night ? 1 : state.phase === 'dusk' ? 0.7 : 0.4,
       hum: running ? Math.max(0, 1 - distance / HUM_RANGE) ** 2 : 0,
     });
+    // The church bell calls everyone back, wherever they are.
+    const late = duskWarning(state) !== null;
+    if (late && !this.wasLate) sounds.play('bell');
+    this.wasLate = late;
     if (night && !this.wasNight) sounds.play('powerDown');
     if (running && !this.wasRunning) sounds.play('powerUp', GENERATOR);
     if (!running && this.wasRunning && night) sounds.play('powerDown', GENERATOR);

@@ -5,6 +5,18 @@ export interface Objective {
   readonly done: boolean;
 }
 
+/** Long enough to walk back from the furthest place, for whoever leaves at once. */
+const DUSK_WARNING_SECONDS = 45;
+
+/** What to tell everyone shortly before dusk, or null while there is time. */
+export function duskWarning({
+  phase,
+  phaseRemaining,
+}: Pick<SurvivalState, 'phase' | 'phaseRemaining'>): string | null {
+  if (phase !== 'day' || phaseRemaining <= 0 || phaseRemaining > DUSK_WARNING_SECONDS) return null;
+  return `Dusk in ${Math.ceil(phaseRemaining)} seconds. Head back.`;
+}
+
 /** What the team should do now. Shared by everyone, because it only reads shared state. */
 export function currentObjectives(state: SurvivalState): Objective[] {
   const { phase } = state;
