@@ -63,6 +63,9 @@ export class TouchControls {
     ]);
     // A long press must not open the browser's menu in the middle of a fight.
     this.root.addEventListener('contextmenu', (event) => event.preventDefault());
+    // Buttons act when the finger comes down. The click that follows would hit whatever opened below it,
+    // such as the Close button of the bag.
+    this.root.addEventListener('touchend', (event) => event.preventDefault());
     const { signal } = this.listeners;
     window.addEventListener('blur', () => this.release(), { signal });
     document.addEventListener('visibilitychange', () => this.release(), { signal });
