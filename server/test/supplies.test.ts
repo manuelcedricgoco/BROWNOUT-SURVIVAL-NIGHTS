@@ -86,6 +86,7 @@ describe('supplies', () => {
       for (const id of PLACE_IDS) check(from(id), PLACES[id].loot, Math.floor(players / 3), id);
       check(from('outskirts'), OUTSKIRTS_LOOT, 0, 'the outskirts');
       for (const { kind } of supplies) {
+        expect(kind).not.toBe('emptyBottle');
         expect(ITEMS[kind].find?.fromNight ?? 0, kind).toBeLessThanOrEqual(night.night);
         if (isWeaponItem(kind) || !(AMMO_KINDS as readonly string[]).includes(kind)) continue;
         // Nor ammunition that fits nothing yet.

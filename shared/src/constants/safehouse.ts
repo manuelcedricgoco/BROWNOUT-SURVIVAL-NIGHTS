@@ -8,4 +8,5 @@ export const WORK_SECONDS = {
   barricade: 1.5,
   repair: 1.5,
   refuel: 1.5,
+  refill: 1.5,
 } as const;

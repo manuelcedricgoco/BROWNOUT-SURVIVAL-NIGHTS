@@ -1,5 +1,6 @@
 import type { ItemKind } from '../constants/items.js';
 import { INTERACT_RANGE } from '../constants/player.js';
+import { WATER_SOURCES } from '../constants/places.js';
 import { BARRICADE_MAX_HEALTH } from '../constants/safehouse.js';
 import {
   BARRICADE_IDS,
@@ -8,6 +9,7 @@ import {
   STASH,
   type BarricadeId,
   type Point,
+  type Structure,
 } from '../constants/world.js';
 import type { PlayerStatus } from '../types/game.js';
 import { distanceSquared, distanceToStructure, hasLineOfSight } from './collision.js';
@@ -22,10 +24,14 @@ export type Interaction =
   | { type: 'repair' }
   | { type: 'refuel' }
   | { type: 'pickUp'; id: string }
+  | { type: 'refill' }
   | { type: 'barricade'; id: BarricadeId }
   | { type: 'stash' }
   /** Something is in reach, but the player lacks what it needs. Only used for prompts. */
-  | { type: 'unavailable'; reason: 'needsScrap' | 'needsFuel' | 'needsWood' | 'noRoom' };
+  | {
+      type: 'unavailable';
+      reason: 'needsScrap' | 'needsFuel' | 'needsWood' | 'noRoom' | 'needsBottle';
+    };
 
 /** The parts of the room state this needs, so both the server and the client can pass theirs. */
 interface InteractionState {
@@ -73,6 +79,13 @@ export function findInteraction(
   });
   if (item !== null) return { type: 'pickUp', id: item };
 
+  const atWater = WATER_SOURCES.some((source) => {
+    return (
+      distanceToStructure(player, source) <= INTERACT_RANGE && reachable(edgeOf(source, player))
+    );
+  });
+  if (atWater && countOf(player, 'emptyBottle') > 0) return { type: 'refill' };
+
   if (distanceToStructure(player, STASH) <= INTERACT_RANGE) return { type: 'stash' };
 
   for (const id of BARRICADE_IDS) {
@@ -85,6 +98,7 @@ export function findInteraction(
   if (nearest(state.items, player, range, reachable) !== null) {
     unavailable ??= { type: 'unavailable', reason: 'noRoom' };
   }
+  if (atWater) unavailable ??= { type: 'unavailable', reason: 'needsBottle' };
   return unavailable;
 }
 
@@ -100,6 +114,15 @@ export function isGeneratorRunning(state: {
     state.generatorFuel > 0 &&
     state.scrapDelivered >= state.scrapRequired
   );
+}
+
+/** The point of a structure closest to someone, just outside it, so it is not in its own way. */
+function edgeOf(box: Structure, from: Point): Point {
+  const clamp = (value: number, middle: number, size: number): number => {
+    const reach = size / 2 + 0.01;
+    return Math.min(middle + reach, Math.max(middle - reach, value));
+  };
+  return { x: clamp(from.x, box.x, box.width), z: clamp(from.z, box.z, box.depth) };
 }
 
 function nearest<T extends Point>(

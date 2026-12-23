@@ -40,6 +40,8 @@ export const ITEM_KINDS = [
   ...CLOTHING_KINDS,
   ...VEST_KINDS,
   ...BACKPACK_KINDS,
+  /** What drinking leaves. Filled again at a water source; see WATER_SOURCES. */
+  'emptyBottle',
   'wood',
   'scrap',
   'fuel',
@@ -54,7 +56,7 @@ export interface ItemDefinition {
   readonly bundle: number;
   /** Most a player can hold, however many slots are free. */
   readonly limit?: number;
-  /** Where in town it turns up, most likely first. */
+  /** Where in town it turns up, most likely first. Nothing for what is never placed. */
   readonly areas: readonly TownArea[];
   /** Gear that turns up by chance: how often compared to other gear, and from which night. */
   readonly find?: { readonly weight: number; readonly fromNight: number };
@@ -130,6 +132,7 @@ export const ITEMS: Readonly<Record<ItemKind, ItemDefinition>> = {
   hikingBackpack: single('Hiking Backpack', BACKPACK_AREAS, find(2, 1)),
   militaryBackpack: single('Military Backpack', BACKPACK_AREAS, find(1, 4)),
 
+  emptyBottle: { name: 'Empty bottle', stack: 5, bundle: 1, areas: [] },
   wood: { name: 'Wood', stack: 5, bundle: 1, areas: ['farm', 'home', 'church'] },
   scrap: { name: 'Scrap', stack: 10, bundle: 1, areas: ['garage', 'plaza', 'home'] },
   // One can to a slot and three to a player, so that fetching fuel stays work for the team.

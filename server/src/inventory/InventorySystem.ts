@@ -111,13 +111,22 @@ export class InventorySystem {
       if (index < QUICK_SLOTS) state.activeSlot = index;
       else if (moveSlot(state, index, state.activeSlot)) stopReload(session);
     } else if (isConsumable(kind)) {
-      if (this.survival.consume(session, kind)) takeFromSlot(slot, 1);
+      if (!this.survival.consume(session, kind)) return;
+      takeFromSlot(slot, 1);
+      if (kind === 'water') this.keepBottle(session, slot);
     } else if (isBackpack(kind) || isVest(kind) || isClothing(kind)) {
       if (isBackpack(kind) && !fitsBackpack(state, kind)) return;
       const before = this.wear(session, kind);
       if (before) slot.kind = before;
       else clearSlot(slot);
     }
+  }
+
+  /** Fills all empty bottles. Full ones stack just as high, so each stack stays where it is. */
+  refill({ state }: PlayerSession): void {
+    state.slots.forEach((slot) => {
+      if (slot.kind === 'emptyBottle') slot.kind = 'water';
+    });
   }
 
   move(session: PlayerSession, from: number, to: number): void {
@@ -227,6 +236,16 @@ export class InventorySystem {
     const id = this.world.createId();
     this.world.state.items.set(id, new ItemState({ kind, quantity, loaded, x, z }));
     return id;
+  }
+
+  /** An empty bottle stays where the last full one was, or goes wherever there is room. */
+  private keepBottle({ state }: PlayerSession, slot: Slot): void {
+    if (slot.kind === '') {
+      slot.kind = 'emptyBottle';
+      slot.quantity = 1;
+    } else if (addItem(state, 'emptyBottle', 1) === 0) {
+      this.putDown(state, 'emptyBottle', 1);
+    }
   }
 
   /** Usually somewhere the item makes sense, but not always, so searching stays interesting. */

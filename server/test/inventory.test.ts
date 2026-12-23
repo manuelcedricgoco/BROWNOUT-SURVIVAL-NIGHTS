@@ -464,6 +464,106 @@ describe('supplies', () => {
   });
 });
 
+describe('bottles', () => {
+  /** Beside the fountain on the plaza. */
+  const FOUNTAIN = { x: -8.5, z: -2.6 };
+
+  function hold(session: PlayerSession, seconds: number): void {
+    for (let tick = 0; tick < Math.round(seconds * TICK_RATE); tick += 1) {
+      session.interacting = true;
+      simulation.step();
+    }
+  }
+
+  function drink(slot: number): void {
+    ana.state.thirst = 10;
+    simulation.inventory.use(ana, slot);
+  }
+
+  beforeEach(() => {
+    empty(ana);
+    Object.assign(ana.state, FOUNTAIN);
+  });
+
+  it('leaves an empty one in the slot of the last full one', () => {
+    put(ana, 3, 'water');
+    drink(3);
+    expect(slotsOf(ana)).toEqual([[3, 'emptyBottle', 1]]);
+    expect(onGround()).toEqual([]);
+  });
+
+  it('puts an empty one with the others, or in a free slot, while there are full ones', () => {
+    put(ana, 3, 'water', 3);
+    drink(3);
+    drink(3);
+    expect(slotsOf(ana)).toEqual([
+      [3, 'water', 1],
+      [6, 'emptyBottle', 2],
+    ]);
+  });
+
+  it('leaves an empty one on the ground when the bag is full', () => {
+    for (let slot = 0; slot < 18; slot += 1) put(ana, slot, 'knife');
+    put(ana, 3, 'water', 2);
+    drink(3);
+    expect(ana.state.slots[3]).toMatchObject({ kind: 'water', quantity: 1 });
+    expect(onGround()).toEqual([[0, 'emptyBottle', 1]]);
+  });
+
+  it('keeps the bottle of someone who is not thirsty', () => {
+    put(ana, 3, 'water');
+    ana.state.thirst = 100;
+    simulation.inventory.use(ana, 3);
+    expect(slotsOf(ana)).toEqual([[3, 'water', 1]]);
+  });
+
+  it('fills every empty one after 1.5 seconds', () => {
+    put(ana, 2, 'water', 3);
+    put(ana, 8, 'emptyBottle', 5);
+    put(ana, 9, 'emptyBottle', 2);
+    hold(ana, 1.4);
+    expect(countOf(ana.state, 'water')).toBe(3);
+    expect(ana.state.workProgress).toBeGreaterThan(0.9);
+    hold(ana, 0.15);
+    expect(countOf(ana.state, 'water')).toBe(10);
+    expect(countOf(ana.state, 'emptyBottle')).toBe(0);
+  });
+
+  it('neither loses nor copies one, however full the bag', () => {
+    const random = seeded(9);
+    for (let round = 0; round < 200; round += 1) {
+      empty(ana);
+      let bottles = 0;
+      for (let slot = 0; slot < 18; slot += 1) {
+        const kind = (['emptyBottle', 'water', 'knife', 'pills'] as const)[
+          Math.floor(random() * 4)
+        ]!;
+        const quantity = kind === 'knife' ? 1 : 1 + Math.floor(random() * 5);
+        put(ana, slot, kind, quantity);
+        if (kind === 'emptyBottle' || kind === 'water') bottles += quantity;
+      }
+      const other = countOf(ana.state, 'pills') + countOf(ana.state, 'knife');
+      simulation.inventory.refill(ana);
+      expect(countOf(ana.state, 'water')).toBe(bottles);
+      expect(countOf(ana.state, 'emptyBottle')).toBe(0);
+      expect(countOf(ana.state, 'pills') + countOf(ana.state, 'knife')).toBe(other);
+    }
+  });
+
+  it('stops when the button is let go or the player goes down', () => {
+    put(ana, 8, 'emptyBottle');
+    hold(ana, 1);
+    ana.interacting = false;
+    run(0.05);
+    hold(ana, 1);
+    expect(countOf(ana.state, 'water')).toBe(0);
+    ana.state.status = 'downed';
+    hold(ana, 1);
+    expect(countOf(ana.state, 'water')).toBe(0);
+    expect(ana.state.workProgress).toBe(0);
+  });
+});
+
 describe('conservation', () => {
   /**
    * Everything in the match, with the rounds in guns counted as ammunition. Checks without `expect`,

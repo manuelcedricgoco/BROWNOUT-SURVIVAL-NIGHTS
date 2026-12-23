@@ -200,6 +200,16 @@ export const ITEM_SHAPES: Readonly<Record<ItemKind, Draw>> = {
     );
   }),
 
+  // Clear, lying on its side, without a label or a cap.
+  emptyBottle: (sketch) => {
+    const lying = { rotateZ: Math.PI / 2 - 0.35 };
+    sketch.cylinder('#b9d3da', { height: 0.38, bottom: 0.2, sides: 8 }, lying);
+    sketch.cylinder(
+      '#8fb0ba',
+      { height: 0.1, bottom: 0.18, top: 0.08, sides: 8 },
+      { ...lying, x: -0.225, y: 0.082 },
+    );
+  },
   wood: (sketch) => {
     for (const [y, turn] of [
       [-0.08, 0.1],

@@ -12,6 +12,7 @@ const MISSING: Readonly<Record<(Interaction & { type: 'unavailable' })['reason']
   needsFuel: 'The generator needs fuel.',
   needsWood: 'Wood is needed to board this up.',
   noRoom: 'You cannot carry more of this.',
+  needsBottle: 'Empty bottles can be filled here.',
 };
 
 export interface Prompt {
@@ -48,6 +49,8 @@ function describe(
       return 'Hold to refuel the generator';
     case 'barricade':
       return `Hold to board up the ${BARRICADES[interaction.id].name}`;
+    case 'refill':
+      return 'Hold to refill bottles';
     case 'stash':
       return 'Open the team stash';
     case 'pickUp': {

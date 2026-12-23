@@ -28,6 +28,7 @@ import {
   TICK_SECONDS,
   TOTAL_NIGHTS,
   WALK_SPEED,
+  WATER_SOURCES,
   WORLD_HALF_SIZE,
   ZOMBIE_KINDS,
   ZOMBIE_SPAWNS,
@@ -328,6 +329,49 @@ describe('findInteraction', () => {
       id: 'front',
     });
     expect(findInteraction(state, carrying({ x: 40, z: -2 }), 'a')).toBeNull();
+  });
+
+  const FOUNTAIN = { x: -8.5, z: -2.6 };
+
+  it('refills bottles at every water source, but only with an empty one', () => {
+    for (const source of WATER_SOURCES) {
+      const { x, z, width, depth, kind } = source;
+      const around = [
+        { x: x - width / 2 - 0.6, z },
+        { x: x + width / 2 + 0.6, z },
+        { x, z: z - depth / 2 - 0.6 },
+        { x, z: z + depth / 2 + 0.6 },
+      ];
+      const found = around.map((at) => findInteraction(state, carrying(at, 'emptyBottle'), 'a'));
+      expect(found, kind).toContainEqual({ type: 'refill' });
+    }
+    expect(findInteraction(state, carrying(FOUNTAIN), 'a')).toEqual({
+      type: 'unavailable',
+      reason: 'needsBottle',
+    });
+    expect(findInteraction(state, carrying(FOUNTAIN, 'water'), 'a')).toEqual({
+      type: 'unavailable',
+      reason: 'needsBottle',
+    });
+  });
+
+  it('refills after picking up, and does not speak of bottles when something else is wrong', () => {
+    const items = new Map([['i', { ...FOUNTAIN, kind: 'sardines' as const }]]);
+    const thirsty = carrying(FOUNTAIN, 'emptyBottle');
+    expect(findInteraction({ ...state, items }, thirsty, 'a')).toEqual({ type: 'pickUp', id: 'i' });
+    const full = carrying(FOUNTAIN, ...Array<ItemKind>(18).fill('knife'));
+    expect(findInteraction({ ...state, items }, full, 'a')).toEqual({
+      type: 'unavailable',
+      reason: 'noRoom',
+    });
+  });
+
+  it('does not refill through a wall', () => {
+    // On the classroom's side of the wall that the faucet of the school hangs on.
+    const classroom = carrying({ x: 33.2, z: -29.8 }, 'emptyBottle');
+    expect(findInteraction(state, classroom, 'a')).toBeNull();
+    const hallway = carrying({ x: 33.2, z: -27.8 }, 'emptyBottle');
+    expect(findInteraction(state, hallway, 'a')).toEqual({ type: 'refill' });
   });
 
   it('says when an item does not fit', () => {

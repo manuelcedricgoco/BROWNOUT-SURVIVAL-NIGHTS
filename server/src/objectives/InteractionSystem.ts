@@ -59,6 +59,10 @@ export class InteractionSystem {
         return this.work(session, interaction.id, WORK_SECONDS.barricade, dt, () => {
           if (removeItem(session.state, 'wood', 1) > 0) barricades.addPlank(interaction.id);
         });
+      case 'refill':
+        return this.work(session, 'refill', WORK_SECONDS.refill, dt, () =>
+          inventory.refill(session),
+        );
       // The stash is a menu on the client; its transfers arrive as messages.
       case 'stash':
       case 'unavailable':
