@@ -16,18 +16,16 @@ interface Particle {
   age: number;
 }
 
-/** Bits that fly off a zombie when it is hit. There are never more than the graphics level allows. */
+/** Bits that fly off a zombie when it is hit, or spores. There are never more than the graphics level allows. */
 export class Particles {
   private readonly template: Mesh;
   private readonly particles: Particle[] = [];
   private limit = 0;
   private next = 0;
 
-  constructor(scene: Scene) {
-    const material = createPaintedMaterial(scene, 'particles', '#1c0503');
-    this.template = new MeshSketch()
-      .box('#6e1a12', 0.06, 0.06, 0.06)
-      .build('particle', scene, material);
+  constructor(scene: Scene, name: string, look: { color: string; emissive: string }) {
+    const material = createPaintedMaterial(scene, name, look.emissive);
+    this.template = new MeshSketch().box(look.color, 0.06, 0.06, 0.06).build(name, scene, material);
     this.template.isVisible = false;
   }
 
@@ -37,13 +35,13 @@ export class Particles {
     this.next = 0;
   }
 
-  burst(x: number, y: number, z: number, count: number): void {
+  burst(x: number, y: number, z: number, count: number, force = 1): void {
     for (let index = 0; index < Math.min(count, this.limit); index += 1) {
       // The oldest particle is reused once the limit is reached.
       const particle = this.particles[this.next] ?? this.create();
       this.next = (this.next + 1) % this.limit;
       const angle = Math.random() * Math.PI * 2;
-      const speed = 0.6 + Math.random() * 1.8;
+      const speed = (0.6 + Math.random() * 1.8) * force;
       particle.velocityX = Math.cos(angle) * speed;
       particle.velocityY = 0.8 + Math.random() * 2.2;
       particle.velocityZ = Math.sin(angle) * speed;
@@ -71,7 +69,7 @@ export class Particles {
   }
 
   private create(): Particle {
-    const mesh = this.template.createInstance(`particle-${this.particles.length}`);
+    const mesh = this.template.createInstance(`${this.template.name}-${this.particles.length}`);
     const particle = { mesh, velocityX: 0, velocityY: 0, velocityZ: 0, age: LIFETIME };
     this.particles.push(particle);
     return particle;

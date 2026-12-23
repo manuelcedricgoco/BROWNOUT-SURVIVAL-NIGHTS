@@ -1,4 +1,4 @@
-import type { WeaponId } from '@brownout/shared';
+import { ZOMBIES, type WeaponId, type ZombieKind, type ZombieMode } from '@brownout/shared';
 
 /** Where a sound comes from, relative to nothing: world coordinates. */
 export interface SoundPlace {
@@ -19,6 +19,10 @@ export type SoundName =
   | 'groan'
   | 'scream'
   | 'death'
+  | 'bark'
+  | 'snarl'
+  | 'bellow'
+  | 'puff'
   | 'heartbeat'
   | 'powerDown'
   | 'powerUp'
@@ -31,6 +35,8 @@ const RANGES: Partial<Record<SoundName, number>> = {
   rifle: 110,
   groan: 26,
   scream: 38,
+  bark: 38,
+  bellow: 40,
   hammer: 34,
   crack: 40,
 };
@@ -53,6 +59,20 @@ export function weaponSound(id: WeaponId): SoundName {
     case 'sniper':
       return 'rifle';
   }
+}
+
+/** What is heard when a zombie starts doing something. Each is a warning that players can learn. */
+export function zombieSound(kind: ZombieKind, mode: ZombieMode): SoundName | null {
+  // They have seen someone.
+  if (mode === 'detect') return kind === 'dog' ? 'bark' : 'scream';
+  if (mode === 'aim') return 'bellow';
+  if (mode === 'dead') return ZOMBIES[kind].spores ? 'puff' : 'death';
+  return null;
+}
+
+/** What a zombie sounds like in between. */
+export function zombieVoice(kind: ZombieKind): SoundName {
+  return kind === 'dog' ? 'snarl' : 'groan';
 }
 
 /**
@@ -239,6 +259,43 @@ export class SoundBoard {
           gain: 0.35,
           rough: 30,
         });
+        break;
+      case 'bark':
+        for (const delay of [0, 0.22]) {
+          this.tone(output, {
+            wave: 'sawtooth',
+            from: 420 * vary,
+            to: 170 * vary,
+            seconds: 0.13,
+            gain: 0.45,
+            rough: 70,
+            delay,
+          });
+        }
+        break;
+      case 'snarl':
+        this.tone(output, {
+          wave: 'sawtooth',
+          from: 125 * vary,
+          to: 95 * vary,
+          seconds: 0.6 + Math.random() * 0.4,
+          gain: 0.3,
+          rough: 45,
+        });
+        break;
+      case 'bellow':
+        this.tone(output, {
+          wave: 'sawtooth',
+          from: 74 * vary,
+          to: 118 * vary,
+          seconds: 0.95,
+          gain: 0.6,
+          rough: 14,
+        });
+        this.burst(output, { type: 'lowpass', from: 500, to: 160, seconds: 0.9, gain: 0.35 });
+        break;
+      case 'puff':
+        this.burst(output, { type: 'bandpass', from: 1800, to: 350, seconds: 0.55, gain: 0.6 });
         break;
       case 'heartbeat':
         this.tone(output, { wave: 'sine', from: 62, to: 38, seconds: 0.13, gain: 0.8 });

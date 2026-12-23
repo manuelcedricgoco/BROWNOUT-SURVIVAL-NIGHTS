@@ -4,7 +4,9 @@ import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Scene } from '@babylonjs/core/scene';
 import { ZOMBIE_KINDS, ZOMBIES, type ZombieKind } from '@brownout/shared';
 import { afterAll, describe, expect, it } from 'vitest';
+import { zombieSound, zombieVoice } from '../src/audio/SoundBoard';
 import { MeshSketch } from '../src/environment/MeshSketch';
+import { conditionText } from '../src/survival/prompts';
 import { BODIES, SKINS } from '../src/zombies/zombieShapes';
 
 const engine = new NullEngine();
@@ -65,5 +67,33 @@ describe('infected bodies', () => {
       ]);
     });
     expect(new Set(looks).size).toBe(ZOMBIE_KINDS.length);
+  });
+});
+
+describe('sounds of the infected', () => {
+  it('warn of what is coming', () => {
+    expect(zombieSound('walker', 'detect')).toBe('scream');
+    expect(zombieSound('dog', 'detect')).toBe('bark');
+    expect(zombieSound('carabao', 'aim')).toBe('bellow');
+    expect(zombieSound('mutation', 'aim')).toBe('bellow');
+    expect(zombieSound('walker', 'dead')).toBe('death');
+    expect(zombieSound('mushroom', 'dead')).toBe('puff');
+    expect(zombieSound('walker', 'chase')).toBeNull();
+  });
+
+  it('differ between dogs and people', () => {
+    expect(zombieVoice('dog')).toBe('snarl');
+    expect(zombieVoice('walker')).toBe('groan');
+  });
+});
+
+describe('the condition line', () => {
+  it.each([
+    [{ infected: false, bandaged: false, slowed: false }, ''],
+    [{ infected: true, bandaged: false, slowed: false }, 'Infected'],
+    [{ infected: false, bandaged: false, slowed: true }, 'Slowed'],
+    [{ infected: true, bandaged: true, slowed: true }, 'Infected, bandaged · Slowed'],
+  ])('for %o says "%s"', (player, text) => {
+    expect(conditionText(player)).toBe(text);
   });
 });

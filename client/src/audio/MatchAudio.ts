@@ -7,7 +7,7 @@ import {
   type SurvivalState,
   type ZombieMode,
 } from '@brownout/shared';
-import type { SoundBoard, SoundPlace } from './SoundBoard';
+import { zombieSound, zombieVoice, type SoundBoard, type SoundPlace } from './SoundBoard';
 
 const HEARTBEAT_HEALTH = 30;
 const HUM_RANGE = 22;
@@ -85,16 +85,15 @@ export class MatchAudio {
 
   private updateZombies(state: SurvivalState, listener: SoundPlace, deltaSeconds: number): void {
     state.zombies.forEach((zombie, id) => {
-      const { mode } = zombie;
+      const { kind, mode } = zombie;
       const before = this.modes.get(id);
       this.modes.set(id, mode);
       if (distanceSquared(zombie, listener) > EARSHOT ** 2) return;
       if (mode !== before && before !== undefined) {
-        // The scream is the player's warning that they have been seen.
-        if (mode === 'detect') this.sounds.play('scream', zombie);
-        if (mode === 'dead') this.sounds.play('death', zombie);
+        const sound = zombieSound(kind, mode);
+        if (sound) this.sounds.play(sound, zombie);
       }
-      if (Math.random() < VOICES[mode] * deltaSeconds) this.sounds.play('groan', zombie);
+      if (Math.random() < VOICES[mode] * deltaSeconds) this.sounds.play(zombieVoice(kind), zombie);
     });
     for (const id of this.modes.keys()) if (!state.zombies.has(id)) this.modes.delete(id);
   }

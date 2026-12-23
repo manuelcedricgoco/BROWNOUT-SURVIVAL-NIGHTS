@@ -1,5 +1,5 @@
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
-import { isWeaponItem, type ItemKind } from '@brownout/shared';
+import { isWeaponItem, ITEM_KINDS, type ItemKind } from '@brownout/shared';
 
 /** Sharp on phones, where a slot of 48 px has two or three times as many real pixels. */
 const ICON_SIZE = 128;
@@ -28,7 +28,17 @@ const FROM_ABOVE: View = { yaw: 0.55, pitch: 0.42, roll: 0 };
 export class ItemIcons {
   private readonly icons = new Map<ItemKind, HTMLCanvasElement>();
 
-  constructor(private readonly shapes: Readonly<Record<ItemKind, Mesh>>) {}
+  constructor(private readonly paint: (kind: ItemKind) => HTMLCanvasElement) {}
+
+  /**
+   * Paints one picture that is still missing. False when there is none left. Called while the match
+   * loads, because painting takes long enough to notice in the middle of a fight.
+   */
+  prepareNext(): boolean {
+    const kind = ITEM_KINDS.find((candidate) => !this.icons.has(candidate));
+    if (kind) this.iconOf(kind);
+    return kind !== undefined;
+  }
 
   /** Fills a canvas with the picture of an item, or clears it. */
   draw(target: HTMLCanvasElement, kind: ItemKind | ''): void {
@@ -41,15 +51,20 @@ export class ItemIcons {
   private iconOf(kind: ItemKind): HTMLCanvasElement {
     let icon = this.icons.get(kind);
     if (!icon) {
-      icon = document.createElement('canvas');
-      icon.width = PAINT_SIZE;
-      icon.height = PAINT_SIZE;
-      const pixels = iconPixels(this.shapes[kind], kind, PAINT_SIZE);
-      icon.getContext('2d')?.putImageData(new ImageData(pixels, PAINT_SIZE), 0, 0);
+      icon = this.paint(kind);
       this.icons.set(kind, icon);
     }
     return icon;
   }
+}
+
+export function paintIcon(mesh: Mesh, kind: ItemKind): HTMLCanvasElement {
+  const icon = document.createElement('canvas');
+  icon.width = PAINT_SIZE;
+  icon.height = PAINT_SIZE;
+  const pixels = iconPixels(mesh, kind, PAINT_SIZE);
+  icon.getContext('2d')?.putImageData(new ImageData(pixels, PAINT_SIZE), 0, 0);
+  return icon;
 }
 
 /** Paints a mesh into a square of RGBA pixels, scaled to fit. */

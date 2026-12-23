@@ -4,9 +4,15 @@ import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { SceneInstrumentation } from '@babylonjs/core/Instrumentation/sceneInstrumentation';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Scene } from '@babylonjs/core/scene';
-import { isGeneratorRunning, PLAYER_EYE_HEIGHT, type SurvivalState } from '@brownout/shared';
+import {
+  isGeneratorRunning,
+  PLAYER_EYE_HEIGHT,
+  ZOMBIES,
+  type SurvivalState,
+  type ZombieKind,
+} from '@brownout/shared';
 import { WeaponView } from '../combat/WeaponView';
-import { ItemIcons } from '../environment/ItemIcons';
+import { ItemIcons, paintIcon } from '../environment/ItemIcons';
 import { ItemRenderer } from '../environment/ItemRenderer';
 import { Lighting } from '../environment/Lighting';
 import { Particles } from '../environment/Particles';
@@ -19,6 +25,9 @@ import { ZombieRenderer } from '../zombies/ZombieRenderer';
 import { AdaptiveQuality } from './AdaptiveQuality';
 import { FrameMonitor, type FrameReport } from './FrameMonitor';
 import { graphicsPreset, guessLevel, type GraphicsLevel, type GraphicsPreset } from './graphics';
+
+/** Item pictures are painted this many frames apart, right after entering the room. */
+const FRAMES_PER_ICON = 5;
 
 /** Where the camera is and which way it looks. */
 export interface CameraView {
@@ -52,12 +61,15 @@ export class TownScene {
   private readonly undergrowth: readonly Mesh[];
   private readonly shadows: SoftShadows;
   private readonly particles: Particles;
+  private readonly spores: Particles;
   private readonly frames = new FrameMonitor();
   private readonly quality: AdaptiveQuality;
   private preset: GraphicsPreset;
   private instrumentation: SceneInstrumentation | null = null;
   private report: PerformanceReport | null = null;
   private time = 0;
+  private untilIcon = FRAMES_PER_ICON;
+  private iconsReady = false;
   private readonly onResize = (): void => {
     // The pixel ratio changes when a window moves to another screen.
     this.engine.setHardwareScalingLevel(1 / this.quality.pixelRatio);
@@ -95,10 +107,12 @@ export class TownScene {
     this.undergrowth = town.undergrowth;
     this.lighting.limitLamps([...town.districts, ...town.undergrowth]);
     this.shadows = new SoftShadows(this.scene);
-    this.particles = new Particles(this.scene);
+    this.particles = new Particles(this.scene, 'blood', { color: '#6e1a12', emissive: '#1c0503' });
+    this.spores = new Particles(this.scene, 'spores', { color: '#d8cdb8', emissive: '#4a463c' });
     this.safehouse = new Safehouse(this.scene);
     this.items = new ItemRenderer(this.scene);
-    this.icons = new ItemIcons(this.items.templates);
+    const { templates } = this.items;
+    this.icons = new ItemIcons((kind) => paintIcon(templates[kind], kind));
     this.zombies = new ZombieRenderer(this.scene);
     this.teammates = new RemotePlayers(this.scene, localSessionId);
     this.weapon = new WeaponView(this.scene, this.camera);
@@ -142,9 +156,12 @@ export class TownScene {
     );
   }
 
-  showDeath(zombieId: string): void {
+  showDeath(zombieId: string, kind: ZombieKind): void {
     const at = this.zombies.positionOf(zombieId);
-    if (at) this.particles.burst(at.x, 0.9, at.z, 14);
+    if (!at) return;
+    const { height, spores } = ZOMBIES[kind];
+    this.particles.burst(at.x, height / 2, at.z, 14);
+    if (spores) this.spores.burst(at.x, height * 0.7, at.z, 30, spores.radius * 0.8);
   }
 
   run(frame: (deltaSeconds: number) => void): void {
@@ -194,6 +211,8 @@ export class TownScene {
     this.teammates.update(state, deltaSeconds, this.shadows);
     this.shadows.end();
     this.particles.update(deltaSeconds);
+    this.spores.update(deltaSeconds);
+    this.prepareIcons();
     this.scene.render();
   }
 
@@ -205,7 +224,17 @@ export class TownScene {
     this.engine.dispose();
   }
 
+  private prepareIcons(): void {
+    if (this.iconsReady) return;
+    this.untilIcon -= 1;
+    if (this.untilIcon > 0) return;
+    this.untilIcon = FRAMES_PER_ICON;
+    this.iconsReady = !this.icons.prepareNext();
+  }
+
   private measure(seconds: number): void {
+    // Painting pictures slows down the first moments, which says nothing about the device.
+    if (!this.iconsReady) return;
     const frames = this.frames.add(seconds);
     if (!frames) return;
     if (this.quality.adjust(frames.fps)) this.applyQuality();
@@ -226,5 +255,6 @@ export class TownScene {
     this.camera.maxZ = preset.viewDistance;
     this.lighting.configure({ ...preset, phone: this.phone });
     this.particles.setLimit(preset.particles);
+    this.spores.setLimit(Math.ceil(preset.particles / 2));
   }
 }

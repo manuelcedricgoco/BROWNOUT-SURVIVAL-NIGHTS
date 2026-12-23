@@ -4,7 +4,7 @@ import { Scene } from '@babylonjs/core/scene';
 import { ITEM_KINDS, WEAPON_IDS, WEAPONS } from '@brownout/shared';
 import { afterAll, describe, expect, it } from 'vitest';
 import { weaponSound } from '../src/audio/SoundBoard';
-import { iconPixels } from '../src/environment/ItemIcons';
+import { iconPixels, ItemIcons } from '../src/environment/ItemIcons';
 import { ITEM_SHAPES } from '../src/environment/itemShapes';
 import { MeshSketch } from '../src/environment/MeshSketch';
 
@@ -82,6 +82,24 @@ describe('item icons', () => {
     }
     expect(seen.length).toBeGreaterThan(10);
     expect(seen).not.toContain(false);
+  });
+});
+
+describe('icons painted ahead', () => {
+  it('are painted one at a time, and never again', () => {
+    const painted: string[] = [];
+    const icons = new ItemIcons((kind) => {
+      painted.push(kind);
+      return {} as HTMLCanvasElement;
+    });
+    const slot = { getContext: () => ({ drawImage: () => undefined }) };
+    icons.draw(slot as unknown as HTMLCanvasElement, 'pistol');
+    expect(painted).toEqual(['pistol']);
+    let steps = 0;
+    while (icons.prepareNext()) steps += 1;
+    expect(steps).toBe(ITEM_KINDS.length - 1);
+    for (const kind of ITEM_KINDS) icons.draw(slot as unknown as HTMLCanvasElement, kind);
+    expect([...painted].sort()).toEqual([...ITEM_KINDS].sort());
   });
 });
 

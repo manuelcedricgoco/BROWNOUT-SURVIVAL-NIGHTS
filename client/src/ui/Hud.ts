@@ -17,7 +17,7 @@ import {
 import { ammoOf } from '../inventory/weapons';
 import { currentObjectives } from '../survival/objectives';
 import type { PerformanceReport } from '../scenes/TownScene';
-import { interactionPrompt } from '../survival/prompts';
+import { conditionText, interactionPrompt } from '../survival/prompts';
 import { el, setText } from './dom';
 
 const PHASE_LABELS: Readonly<Record<GamePhase, string>> = {
@@ -207,8 +207,9 @@ export class Hud {
     for (const timer of this.timers.values()) window.clearTimeout(timer);
   }
 
-  private updateCondition({ infected, bandaged }: PlayerState): void {
-    setText(this.condition, !infected ? '' : bandaged ? 'Infected, bandaged' : 'Infected');
+  private updateCondition(player: PlayerState): void {
+    const { infected } = player;
+    setText(this.condition, conditionText(player));
     if (infected && !this.infected) {
       this.showToast('You have been infected. Find a cure injection.', 4500);
     }

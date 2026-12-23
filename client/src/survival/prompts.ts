@@ -58,3 +58,13 @@ function describe(
     }
   }
 }
+
+/** What is wrong with a player, or nothing. */
+export function conditionText({
+  infected,
+  bandaged,
+  slowed,
+}: Pick<PlayerState, 'infected' | 'bandaged' | 'slowed'>): string {
+  const infection = !infected ? '' : bandaged ? 'Infected, bandaged' : 'Infected';
+  return [infection, slowed ? 'Slowed' : ''].filter(Boolean).join(' · ');
+}

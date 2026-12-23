@@ -207,8 +207,8 @@ export class GameSession {
       const shooter = room.state.players.get(sessionId);
       if (shooter) this.sounds.play(weaponSound(weapon), shooter);
     });
-    this.on(ServerMessage.ZombieDied, ({ zombieId, killerSessionId }) => {
-      this.scene.showDeath(zombieId);
+    this.on(ServerMessage.ZombieDied, ({ zombieId, kind, killerSessionId }) => {
+      this.scene.showDeath(zombieId, kind);
       if (killerSessionId === room.sessionId) this.hud.markHit(true);
     });
     this.on(ServerMessage.PlayerHurt, () => {
