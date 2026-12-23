@@ -15,6 +15,7 @@ import {
   resolveCircle,
   STRUCTURES,
   WORLD_HALF_SIZE,
+  ZOMBIE_KINDS,
   ZOMBIE_SPAWNS,
   type ItemKind,
   type PlayerInput,
@@ -608,7 +609,7 @@ describe('a full room', () => {
       const night = getNight(7);
       for (let index = 0; index < 90; index += 1) {
         full.zombies.spawn(
-          'walker',
+          ZOMBIE_KINDS[index % ZOMBIE_KINDS.length] ?? 'walker',
           { x: (index % 10) * 5 - 20, z: -50 + (index % 3) },
           night.night,
         );

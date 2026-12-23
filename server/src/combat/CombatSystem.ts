@@ -116,12 +116,12 @@ export class CombatSystem {
     let nearest = raycastStructures(origin, direction, weapon.range);
     let result: { zombie: ZombieEntity; headshot: boolean } | null = null;
     for (const zombie of this.world.zombies.values()) {
-      const { radius, height } = ZOMBIES[zombie.state.kind];
+      const { radius, hitRadius = radius, height } = ZOMBIES[zombie.state.kind];
       const hit = rayCylinder(
         origin,
         direction,
         zombie.state,
-        radius + weapon.hitPadding,
+        hitRadius + weapon.hitPadding,
         weapon.ammo ? height : MELEE_SWEEP_HEIGHT,
       );
       if (!hit || hit.distance > nearest) continue;

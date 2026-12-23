@@ -253,3 +253,92 @@ describe('a charge', () => {
     expect(ana.state.health).toBe(100);
   });
 });
+
+describe('spawning', () => {
+  /** Zombies of a kind that are standing. */
+  function count(kind: ZombieKind): number {
+    return [...simulation.world.zombies.values()].filter(({ state }) => state.kind === kind).length;
+  }
+
+  /** A new match at nightfall. Its clock stands still. */
+  function nightfall(night: number, players = 1): void {
+    simulation = new Simulation({ random: () => roll, timeScale: 0 });
+    for (let index = 0; index < players; index += 1) {
+      simulation.addPlayer({ sessionId: `${index}`, uid: `uid-${index}`, displayName: 'Player' });
+    }
+    simulation.director.start(night);
+    simulation.zombies.clear();
+    simulation.director.update(1000);
+    simulation.director.update(1000);
+    expect(simulation.world.state.phase).toBe('night');
+  }
+
+  function goTo(progress: number): void {
+    const { state } = simulation.world;
+    state.phaseRemaining = state.phaseLength * (1 - progress);
+    run(0.1);
+  }
+
+  it('makes one in four strays a dog from day 2', () => {
+    const strays = (day: number): [walkers: number, dogs: number] => {
+      simulation = new Simulation({ random: () => roll });
+      simulation.addPlayer({ sessionId: 'a', uid: 'uid-ana', displayName: 'Ana' });
+      simulation.addPlayer({ sessionId: 'b', uid: 'uid-ben', displayName: 'Ben' });
+      simulation.director.start(day);
+      return [count('walker'), count('dog')];
+    };
+    expect(strays(1)).toEqual([4, 0]);
+    expect(strays(2)).toEqual([4, 1]);
+    expect(strays(7)).toEqual([8, 2]);
+  });
+
+  it.each([6, 7])('sends one mutation two fifths into night %i', (night) => {
+    nightfall(night);
+    goTo(0.39);
+    expect(count('mutation')).toBe(0);
+    goTo(0.41);
+    expect(count('mutation')).toBe(1);
+    goTo(0.9);
+    expect(count('mutation')).toBe(1);
+  });
+
+  it('sends none on night 5', () => {
+    nightfall(5);
+    goTo(0.9);
+    expect(count('mutation')).toBe(0);
+  });
+
+  it('sends the mutation even when the town is full', () => {
+    nightfall(6);
+    for (let index = 0; index < 30; index += 1) spawnAt('walker', 40, -50 + index);
+    const before = simulation.world.zombies.size;
+    goTo(0.41);
+    expect(simulation.world.zombies.size).toBe(before + 1);
+    expect(count('mutation')).toBe(1);
+  });
+
+  it.each([
+    [1, 1080],
+    [3, 1944],
+  ])('gives the mutation of night 6 for %i players %i health', (players, health) => {
+    nightfall(6, players);
+    goTo(0.41);
+    const mutation = [...simulation.world.zombies.values()].find(
+      ({ state }) => state.kind === 'mutation',
+    );
+    expect(mutation?.health).toBeCloseTo(health);
+  });
+});
+
+describe('shooting', () => {
+  it.each([
+    ['carabao', true],
+    ['walker', false],
+  ] as const)('at 0.9 metres from the middle of a %s hits: %s', (kind, hit) => {
+    place(ana, -4, -5);
+    ana.state.activeSlot = 1;
+    const target = spawnAt(kind, -14, -5);
+    simulation.combat.attack(ana, { yaw: Math.atan2(-10, 0.9), pitch: 0.05 });
+    expect(target.health < ZOMBIES[kind].health).toBe(hit);
+  });
+});

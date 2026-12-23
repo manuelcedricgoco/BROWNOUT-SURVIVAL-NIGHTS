@@ -5,6 +5,7 @@ import {
   SAFEHOUSE,
   spawnIntervalFactor,
   strayCount,
+  strayDogCount,
   ZOMBIE_KINDS,
   ZOMBIE_SPAWNS,
   type NightDefinition,
@@ -15,6 +16,8 @@ import type { ZombieSystem } from './ZombieSystem.js';
 
 /** At night, zombies with nothing to do are drawn towards the living this often. */
 const DRAW_SECONDS = 9;
+/** Share of the night that has passed when the mutation comes. */
+const MUTATION_PROGRESS = 0.4;
 /** Strays keep at least this far from the safehouse, in metres. */
 const STRAY_DISTANCE = 26;
 const STRAY_SPAWNS = ITEM_SPAWNS.filter(
@@ -28,17 +31,20 @@ export class SpawnDirector {
   private maxAlive = 0;
   private untilNext = 0;
   private untilDraw = 0;
+  private mutationDue = false;
 
   constructor(
     private readonly world: World,
     private readonly zombies: ZombieSystem,
   ) {}
 
-  /** Only walkers wander around by day. */
+  /** Walkers, and from the second day a few dogs. */
   placeStrays(night: NightDefinition): void {
     const count = strayCount(night.night, this.world.sessions.size);
+    const dogs = strayDogCount(night.night, count);
     for (let index = 0; index < count; index += 1) {
-      this.zombies.spawn('walker', this.world.pick(STRAY_SPAWNS), night.healthMultiplier);
+      const kind = index < dogs ? 'dog' : 'walker';
+      this.zombies.spawn(kind, this.world.pick(STRAY_SPAWNS), night.healthMultiplier);
     }
   }
 
@@ -49,6 +55,7 @@ export class SpawnDirector {
     this.maxAlive = Math.round(night.maxAlive * scale);
     this.untilNext = 0;
     this.untilDraw = 0;
+    this.mutationDue = night.mutation;
   }
 
   stop(): void {
@@ -59,6 +66,10 @@ export class SpawnDirector {
   update(dt: number): void {
     if (!this.night) return;
     this.draw(dt);
+    const { phaseRemaining, phaseLength } = this.world.state;
+    const progress = phaseLength > 0 ? 1 - phaseRemaining / phaseLength : 0;
+    if (this.mutationDue && progress >= MUTATION_PROGRESS) this.sendMutation(this.night);
+
     this.untilNext -= dt;
     if (this.untilNext > 0 || this.remaining === 0) return;
     if (this.world.zombies.size >= this.maxAlive) return;
@@ -70,12 +81,16 @@ export class SpawnDirector {
     );
     this.lureToPlayer(zombie);
     this.remaining -= 1;
-
-    const { phaseRemaining, phaseLength } = this.world.state;
-    const progress = phaseLength > 0 ? 1 - phaseRemaining / phaseLength : 0;
     this.untilNext =
       (this.night.spawnIntervalSeconds * spawnIntervalFactor(progress)) /
       playerScale(this.world.sessions.size);
+  }
+
+  /** Comes on top of the night's total, however full the town is. More players make it tougher. */
+  private sendMutation(night: NightDefinition): void {
+    this.mutationDue = false;
+    const health = night.healthMultiplier * playerScale(this.world.sessions.size);
+    this.lureToPlayer(this.zombies.spawn('mutation', this.world.pick(ZOMBIE_SPAWNS), health));
   }
 
   private draw(dt: number): void {
