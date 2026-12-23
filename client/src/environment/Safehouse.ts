@@ -13,6 +13,8 @@ import {
   type BarricadeId,
   type SurvivalState,
 } from '@brownout/shared';
+import { reshape, wholeOf } from '../models/kits';
+import type { ModelLibrary } from '../models/ModelLibrary';
 import { MeshSketch } from './MeshSketch';
 import { createMaterial, createPaintedMaterial } from './materials';
 
@@ -24,12 +26,20 @@ interface BarricadeView {
   shake: number;
 }
 
+/** Middle of each board, in the order in which they are nailed on. */
+const PLANK_HEIGHTS = [0.95, 1.65, 0.4] as const;
+const PLATE_HEIGHT = 1.1;
+
+function placeOfPlank(index: number): { y: number; z: number; tilt: number } {
+  return { y: PLANK_HEIGHTS[index] ?? 0, z: index * 0.04, tilt: (index - 1) * 0.09 };
+}
+
 /** The parts of the base that change: planks over the openings and the generator's status lamp. */
 export class Safehouse {
   private readonly barricades: Readonly<Record<BarricadeId, BarricadeView>>;
   private readonly status: StandardMaterial;
 
-  constructor(scene: Scene) {
+  constructor(scene: Scene, models?: ModelLibrary) {
     const material = createPaintedMaterial(scene, 'planks');
     this.barricades = Object.fromEntries(
       BARRICADE_IDS.map((id) => [id, this.buildBarricade(scene, id, material)]),
@@ -41,6 +51,23 @@ export class Safehouse {
       .blob('#ffffff', 0.22, 0.22, { x: x - 0.9, y: height + 0.1, z })
       .build('generator-status', scene, this.status);
     bulb.freezeWorldMatrix();
+    if (models) {
+      models.cover(material);
+      void models.kit('base').then((kit) => {
+        if (scene.isDisposed) return;
+        for (const id of BARRICADE_IDS) {
+          const { planks, plate } = this.barricades[id];
+          planks.forEach((plank, index) => {
+            const data = wholeOf(kit?.get(`plank-${index}`) ?? [], 1, placeOfPlank(index));
+            if (data) reshape(plank, data);
+          });
+          const data = wholeOf(kit?.get('plate') ?? [], 1, { y: PLATE_HEIGHT });
+          if (data) reshape(plate, data);
+        }
+        const data = wholeOf(kit?.get('statusLamp') ?? [], 1, { x: x - 0.9, y: height + 0.1, z });
+        if (data) reshape(bulb, data);
+      });
+    }
   }
 
   update(state: SurvivalState, time: number, deltaSeconds: number): void {
@@ -72,20 +99,17 @@ export class Safehouse {
     node.position.set(x, 0, z);
     if (depth > width) node.rotation.y = Math.PI / 2;
     const length = Math.max(width, depth) + 0.4;
-    const planks = [0.75, 1.45, 0.2].map((y, index) => {
+    const planks = PLANK_HEIGHTS.map((_, index) => {
+      const { tilt, ...at } = placeOfPlank(index);
       const plank = new MeshSketch()
-        .box(index % 2 ? '#8a6a40' : '#7a5b35', length, 0.34, 0.09, {
-          y: y + 0.2,
-          rotateZ: (index - 1) * 0.09,
-          z: index * 0.04,
-        })
+        .box(index % 2 ? '#8a6a40' : '#7a5b35', length, 0.34, 0.09, { ...at, rotateZ: tilt })
         .build(`plank-${id}-${index}`, scene, material);
       plank.parent = node;
       return plank;
     });
     // On the outside, where the dead have to get through it first.
     const outside = z > SAFEHOUSE.z ? 1 : -1;
-    const sketch = new MeshSketch().box('#7f898f', length - 0.2, 1.3, 0.04, { y: 1.1 });
+    const sketch = new MeshSketch().box('#7f898f', length - 0.2, 1.3, 0.04, { y: PLATE_HEIGHT });
     for (const side of [-1, 1]) {
       for (const y of [0.6, 1.1, 1.6]) {
         sketch.box('#c9d0d4', 0.08, 0.08, 0.07, { x: side * (length / 2 - 0.22), y });

@@ -7,9 +7,9 @@ import bpy
 import numpy as np
 from mathutils import Vector
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
-MODELS = os.path.join(ROOT, "client", "src", "assets")
-SOURCES = os.path.join(ROOT, "assets-src", "blend")
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", ".."))
+MODELS = os.path.join(ROOT, "assets-src", "realistic", "models")
+SOURCES = os.path.join(ROOT, "assets-src", "realistic", "blend")
 PICTURES = os.environ.get("BROWNOUT_PICTURES")
 
 

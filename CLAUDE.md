@@ -50,7 +50,9 @@ Cooperative first-person zombie survival for PC and Android browsers. npm worksp
 - The special places, their finds and their residents are in `shared/src/constants/places.ts`; `shared/test/places.test.ts` and
   `server/test/paths.test.ts` check that everything placed there can be reached.
 - Models and textures in `client/src/assets` are made by `npm run assets -- <name>` from `assets-src/blender`; change the script, not
-  the file. A model is optional: the simple shapes it replaces must stay as a fallback. See `docs/ASSETS.md`, and keep its
+  the file. The look is cubic, with one picture (`blocks.webp`) for every model; `assets-src/realistic` is an archive.
+  A model is optional: the simple shapes it replaces must stay as a fallback. What stands in the town is listed in
+  `client/src/environment/townPieces.ts`; run `npm run assets` after a change there. See `docs/ASSETS.md`, and keep its
   list of missing models honest.
 - Graphics levels live in `client/src/scenes/graphics.ts`. Never set `renderListPredicate` on a shadow map:
   it makes Babylon rebuild every shader on every frame.

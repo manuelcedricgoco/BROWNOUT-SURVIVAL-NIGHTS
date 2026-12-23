@@ -1,12 +1,12 @@
 import type { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
-import type { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
+import type { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import type { Scene } from '@babylonjs/core/scene';
 import {
   BUNKER,
-  distanceToStructure,
-  placeAt,
   PLAZA,
   PLAZA_LAMPS,
   ROADS,
@@ -14,11 +14,9 @@ import {
   SAFEHOUSE,
   STREET_LAMPS,
   STRUCTURES,
-  TOWN,
   WATER_SOURCES,
   WORLD_HALF_SIZE,
   type Point,
-  type Rectangle,
   type StructureKind,
 } from '@brownout/shared';
 import { MeshSketch } from './MeshSketch';
@@ -29,11 +27,11 @@ import {
   paintFloors,
   withoutHoles,
 } from './interiors';
-import grimeUrl from '../assets/textures/grime.webp?url';
-import soilUrl from '../assets/textures/soil.webp?url';
 import type { ModelLibrary } from '../models/ModelLibrary';
-import { addDetail, createPaintedMaterial } from './materials';
-import { standModels, TOWN_MODELS } from './townModels';
+import { reshape, type Kit } from '../models/kits';
+import { createPaintedMaterial } from './materials';
+import { build, loadTownKit, sortPieces } from './townModels';
+import { fraction, PADDIES, skyline, undergrowth, type PlacedPiece } from './townPieces';
 import { PAINTERS, paintPalm } from './structures';
 
 /** The town is cut into square districts, so the camera can skip the ones behind it. */
@@ -43,9 +41,9 @@ const GROUND_SIZE = 80;
 /** Grass goes on this far beyond the edge, where fog and palms hide the end of it. */
 const GROUND_REACH = WORLD_HALF_SIZE + 40;
 const POLE_HEIGHT = 5;
-/** Metres that one repeat of the pictures covers. */
-const GRIME_TILE = 5;
-const SOIL_TILE = 4;
+/** Metres that the picture of the ground covers, and one repeat of its grain. */
+const GROUND_PICTURE = 320;
+const GRAIN = 2;
 
 export interface Town {
   /** Everything that never moves. */
@@ -64,55 +62,18 @@ export interface Town {
 const BUNKER_KEY = 'bunker';
 
 interface District {
-  /** Buildings that have a model, drawn simply until it is here. */
-  readonly standIns: MeshSketch;
-  readonly standInGlow: MeshSketch;
   readonly sketch: MeshSketch;
   readonly glow: MeshSketch;
   readonly plants: MeshSketch;
 }
 
-/** Muddy paddies between the houses, clear of roads and walls. */
-const PADDIES: readonly Rectangle[] = [
-  { x: -51, z: -31.5, width: 16, depth: 9 },
-  { x: 27.5, z: -52, width: 29, depth: 12 },
-  { x: 53, z: 18, width: 10, depth: 14 },
-  { x: 36, z: 49, width: 28, depth: 8 },
-  { x: -40, z: 53, width: 30, depth: 8 },
-  { x: -4.5, z: -56, width: 7, depth: 7 },
-  { x: -104, z: -46, width: 26, depth: 14 },
-  { x: -102, z: 36, width: 26, depth: 14 },
-  { x: -66, z: 30, width: 26, depth: 14 },
-  { x: -60, z: -108, width: 26, depth: 14 },
-  { x: -42, z: -64, width: 26, depth: 14 },
-  { x: -36, z: 104, width: 26, depth: 14 },
-  { x: -26, z: -88, width: 26, depth: 14 },
-  { x: -24, z: 80, width: 26, depth: 14 },
-  { x: 36, z: -108, width: 26, depth: 14 },
-  { x: 62, z: -52, width: 26, depth: 14 },
-  { x: 102, z: 46, width: 26, depth: 14 },
-  { x: 46, z: 92, width: 14, depth: 26 },
-  { x: -104, z: -2, width: 20, depth: 12 },
-  { x: -72, z: 54, width: 20, depth: 12 },
-  { x: 66, z: -18, width: 20, depth: 12 },
-  { x: 98, z: -60, width: 20, depth: 12 },
-  { x: 104, z: 16, width: 20, depth: 12 },
-  { x: 40, z: -86, width: 12, depth: 18 },
-];
-
-/** Builds the static town from the same structure list the server collides against. */
-export function buildTown(
-  scene: Scene,
-  models?: ModelLibrary,
-  /** Told about every mesh that joins the town later, and the places where it stands. */
-  onModel: (source: Mesh, places: readonly AbstractMesh[]) => void = () => undefined,
-): Town {
+/**
+ * Builds the static town from the same structure list the server collides against. It is drawn with simple
+ * shapes, which the models replace when they are here.
+ */
+export function buildTown(scene: Scene, models?: ModelLibrary): Town {
   const painted = createPaintedMaterial(scene, 'town');
   const ground = createPaintedMaterial(scene, 'ground');
-  if (models) {
-    addDetail(painted, grimeUrl, 1.3);
-    addDetail(ground, soilUrl, 1.6);
-  }
   const glow = createPaintedMaterial(scene, 'town-glow');
   const districts = new Map<string, District>();
   const district = (key: string): District => {
@@ -122,8 +83,6 @@ export function buildTown(
         sketch: new MeshSketch(),
         glow: new MeshSketch(),
         plants: new MeshSketch(),
-        standIns: new MeshSketch(),
-        standInGlow: new MeshSketch(),
       };
       districts.set(key, found);
     }
@@ -137,13 +96,7 @@ export function buildTown(
     counts.set(structure.kind, index + 1);
     const below = structure.base === BUNKER.floor;
     const place = below ? district(BUNKER_KEY) : districtAt(structure);
-    const modelled = structure.kind in TOWN_MODELS;
-    PAINTERS[structure.kind](
-      modelled ? place.standIns : place.sketch,
-      modelled ? place.standInGlow : place.glow,
-      structure,
-      index,
-    );
+    PAINTERS[structure.kind](place.sketch, place.glow, structure, index);
   }
   paintSafehouse(districtAt(SAFEHOUSE).sketch);
   paintBuildings((point) => districtAt(point).sketch, STRUCTURES);
@@ -152,27 +105,15 @@ export function buildTown(
   paintSkyline((point) => districtAt(point).sketch);
 
   const meshes: Mesh[] = [];
-  const undergrowth: Mesh[] = [];
+  const plantMeshes: Mesh[] = [];
   const lights: Mesh[] = [];
-  const standIns: Mesh[] = [];
-  for (const [key, { sketch, glow: lit, plants, ...simple }] of districts) {
-    if (!sketch.isEmpty) meshes.push(sketch.build(`district-${key}`, scene, painted, GRIME_TILE));
-    if (!simple.standIns.isEmpty) {
-      const mesh = simple.standIns.build(`district-stand-in-${key}`, scene, painted, GRIME_TILE);
-      standIns.push(mesh);
-      meshes.push(mesh);
-    }
-    if (!simple.standInGlow.isEmpty) {
-      const mesh = simple.standInGlow.build(`glow-stand-in-${key}`, scene, glow);
-      standIns.push(mesh);
-      lights.push(mesh);
-    }
+  for (const [key, { sketch, glow: lit, plants }] of districts) {
+    if (!sketch.isEmpty) meshes.push(sketch.build(`district-${key}`, scene, painted));
     if (!lit.isEmpty) lights.push(lit.build(`glow-${key}`, scene, glow));
-    if (!plants.isEmpty)
-      undergrowth.push(plants.build(`plants-${key}`, scene, painted, GRIME_TILE));
+    if (!plants.isEmpty) plantMeshes.push(plants.build(`plants-${key}`, scene, painted));
   }
   for (const [key, sketch] of paintGround()) {
-    meshes.push(sketch.build(`ground-${key}`, scene, ground, SOIL_TILE));
+    meshes.push(sketch.build(`ground-${key}`, scene, ground));
   }
   const bunker = meshes.filter(({ name }) => name.endsWith(BUNKER_KEY));
   // These never lose power, and glow in any light.
@@ -182,26 +123,67 @@ export function buildTown(
   paintEmergencyLamps(lamps);
   lights.push(lamps.build('emergency', scene, emergency));
 
-  for (const mesh of [...meshes, ...undergrowth]) mesh.receiveShadows = true;
+  for (const mesh of [...meshes, ...plantMeshes]) mesh.receiveShadows = true;
   const kept = (mesh: AbstractMesh) => {
     freeze(mesh);
     const { minimumWorld, maximumWorld } = mesh.getBoundingInfo().boundingBox;
-    const isPlant = undergrowth.some((plants) => plants === mesh);
+    const isPlant = plantMeshes.some((plants) => plants === mesh);
     return { mesh, from: minimumWorld, to: maximumWorld, isPlant };
   };
-  let everything = [...meshes, ...lights, ...undergrowth].map(kept);
+  const everything = [...meshes, ...lights, ...plantMeshes].map(kept);
+
+  /** Puts the models in place of the simple shapes, one district after another so the game does not stop. */
+  const rebuild = async ({ kit, picture, grain }: Finery): Promise<void> => {
+    models?.cover(painted);
+    models?.cover(glow);
+    const change = (name: string, data: VertexData | null, material: StandardMaterial): void => {
+      if (!data || scene.isDisposed) return;
+      let mesh = [...meshes, ...lights, ...plantMeshes].find((known) => known.name === name);
+      if (!mesh) {
+        // A lamp where nothing shone before.
+        mesh = new Mesh(name, scene);
+        mesh.isPickable = false;
+        everything.push(kept(mesh));
+      }
+      mesh.material = material;
+      mesh.unfreezeWorldMatrix();
+      mesh.doNotSyncBoundingInfo = false;
+      reshape(mesh, data);
+      const at = everything.findIndex((known) => known.mesh === mesh);
+      everything[at] = kept(mesh);
+    };
+    const inside = ({ layer, ...at }: PlacedPiece): string =>
+      layer === 'bunker' ? BUNKER_KEY : squareOf(at, DISTRICT_SIZE);
+    for (const [key, pieces] of sortPieces(inside)) {
+      const [layer = '', square = ''] = key.split(' ');
+      const { solid, powered } = build(kit, pieces);
+      change(`${layer === 'plants' ? 'plants' : 'district'}-${square}`, solid, painted);
+      change(`glow-${square}`, powered, glow);
+      await pause();
+      if (scene.isDisposed) return;
+    }
+    ground.diffuseTexture = picture;
+    grain.uScale = grain.vScale = GROUND_PICTURE / GRAIN;
+    ground.ambientTexture = grain;
+    for (const mesh of meshes) {
+      const [, square] = /^ground-(-?\d+,-?\d+)$/.exec(mesh.name) ?? [];
+      if (square) change(mesh.name, flatGround(square), ground);
+      // Its floor has come with the other models.
+      else if (mesh.name === `ground-${BUNKER_KEY}`) mesh.isVisible = false;
+    }
+  };
   if (models) {
-    void standModels(models, glow, onModel).then((standing) => {
-      // Without the models the simple shapes stay.
-      if (!standing) return;
-      everything = everything.filter(({ mesh }) => !standIns.some((simple) => simple === mesh));
-      for (const mesh of standIns) mesh.dispose();
-      everything.push(...standing.map(kept));
+    void Promise.all([
+      loadTownKit(models),
+      models.picture('ground'),
+      models.picture('ground-grain'),
+    ]).then(async ([kit, picture, grain]) => {
+      if (kit && picture && grain && !scene.isDisposed) await rebuild({ kit, picture, grain });
     });
   }
   return {
     districts: meshes,
-    undergrowth,
+    undergrowth: plantMeshes,
     glow,
     bunker,
     show({ x, z }, distance, undergrowthDistance) {
@@ -213,6 +195,48 @@ export function buildTown(
       }
     },
   };
+}
+
+interface Finery {
+  readonly kit: Kit;
+  readonly picture: Texture;
+  readonly grain: Texture;
+}
+
+/** Lets the game draw a frame. */
+function pause(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve));
+}
+
+/** One square of the ground without its holes, to lay the picture of the whole town on. */
+function flatGround(square: string): VertexData {
+  const [column = 0, row = 0] = square.split(',').map(Number);
+  const [positions, normals, uvs, indices]: number[][] = [[], [], [], []];
+  const [fromX, fromZ] = [(column - 0.5) * GROUND_SIZE, (row - 0.5) * GROUND_SIZE];
+  const all = {
+    fromX: Math.max(fromX, -GROUND_REACH),
+    toX: Math.min(fromX + GROUND_SIZE, GROUND_REACH),
+    fromZ: Math.max(fromZ, -GROUND_REACH),
+    toZ: Math.min(fromZ + GROUND_SIZE, GROUND_REACH),
+  };
+  for (const piece of withoutHoles(all)) {
+    const first = (positions?.length ?? 0) / 3;
+    for (const [x, z] of [
+      [piece.fromX, piece.fromZ],
+      [piece.fromX, piece.toZ],
+      [piece.toX, piece.toZ],
+      [piece.toX, piece.fromZ],
+    ] as const) {
+      positions?.push(x, 0, z);
+      normals?.push(0, 1, 0);
+      // The picture has north at its top, where its rows begin.
+      uvs?.push(x / GROUND_PICTURE + 0.5, 0.5 - z / GROUND_PICTURE);
+    }
+    indices?.push(first, first + 2, first + 1, first, first + 3, first + 2);
+  }
+  const data = new VertexData();
+  Object.assign(data, { positions, normals, uvs, indices });
+  return data;
 }
 
 function squareOf({ x, z }: Point, size: number): string {
@@ -254,15 +278,8 @@ function paintLamps(districtAt: (point: Point) => District): void {
 /** Shrubs and tall grass without collision, so they stay low and clear of paths. */
 function paintUndergrowth(districtAt: (point: Point) => District): void {
   const greens = ['#33471f', '#2b3d1e', '#3e4f24', '#46502a'];
-  for (let index = 0; index < 1500; index += 1) {
-    const x = (fraction(index * 0.754877) - 0.5) * (WORLD_HALF_SIZE * 2 - 3);
-    const z = (fraction(index * 0.569841) - 0.5) * (WORLD_HALF_SIZE * 2 - 3);
-    const point = { x, z };
-    if ([...ROADS, PLAZA].some((road) => isInside(point, road, 0.6))) continue;
-    if (isInside(point, SAFEHOUSE, 1) || placeAt(point)) continue;
-    if (TOWN.at(x, z).some((structure) => distanceToStructure(point, structure) < 0.4)) continue;
-    const { plants: sketch } = districtAt(point);
-    const size = 0.5 + fraction(index * 0.37) * 0.7;
+  for (const { x, z, size, index } of undergrowth()) {
+    const { plants: sketch } = districtAt({ x, z });
     const color = greens[index % greens.length] ?? '#33471f';
     if (index % 3 === 0) {
       sketch.blob(color, size * 1.5, size, { x, y: size * 0.3, z });
@@ -342,28 +359,9 @@ function paintRoads(sketchAt: (point: Point) => MeshSketch): void {
 
 /** Coconut palms outside the playable area. They have no collision, so none may stand inside it. */
 function paintSkyline(sketchAt: (point: Point) => MeshSketch): void {
-  const count = 170;
-  for (let index = 0; index < count; index += 1) {
-    const angle = (index / count) * Math.PI * 2;
-    // A fixed pattern instead of random numbers, so every player sees the same skyline.
-    const variation = Math.abs(Math.sin(index * 12.9898));
-    const distance = WORLD_HALF_SIZE + 3 + variation * 9;
-    // Projects the circle onto the square edge of the world.
-    const edge = distance / Math.max(Math.abs(Math.cos(angle)), Math.abs(Math.sin(angle)));
-    const [x, z] = [Math.cos(angle) * edge, Math.sin(angle) * edge];
-    paintPalm(sketchAt({ x, z }), x, z, 7 + variation * 4, index);
+  for (const { x, z, height, index } of skyline()) {
+    paintPalm(sketchAt({ x, z }), x, z, height, index);
   }
-}
-
-function isInside(point: Point, road: Rectangle, margin: number): boolean {
-  return (
-    Math.abs(point.x - road.x) < road.width / 2 + margin &&
-    Math.abs(point.z - road.z) < road.depth / 2 + margin
-  );
-}
-
-function fraction(value: number): number {
-  return value - Math.floor(value);
 }
 
 function freeze(mesh: AbstractMesh): void {

@@ -1,7 +1,7 @@
 import '@babylonjs/core/Meshes/instancedMesh';
 import type { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import type { InstancedMesh } from '@babylonjs/core/Meshes/instancedMesh';
-import type { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 import {
@@ -20,6 +20,8 @@ import { createMaterial, createPaintedMaterial } from '../environment/materials'
 import { MeshSketch } from '../environment/MeshSketch';
 import { Particles } from '../environment/Particles';
 import type { SoftShadows } from '../environment/SoftShadows';
+import { reshape, wholeOf, type Kit } from '../models/kits';
+import type { ModelLibrary } from '../models/ModelLibrary';
 import { areHeadlightsOn } from './headlights';
 import type { VehiclePoses } from './VehiclePoses';
 import { VEHICLE_LOOKS } from './vehicleShapes';
@@ -30,7 +32,7 @@ const PUFF = 0.3;
 interface VehicleView {
   readonly root: TransformNode;
   readonly body: Mesh;
-  readonly wheels: readonly { readonly mesh: InstancedMesh; readonly radius: number }[];
+  wheels: readonly { readonly mesh: InstancedMesh; readonly radius: number }[];
   readonly lamps: readonly InstancedMesh[];
   last: Pose | null;
   untilPuff: number;
@@ -45,7 +47,10 @@ export class VehicleRenderer {
   private readonly smoke: Particles;
   private readonly views: Readonly<Record<VehicleKind, VehicleView>>;
 
-  constructor(private readonly scene: Scene) {
+  constructor(
+    private readonly scene: Scene,
+    models?: ModelLibrary,
+  ) {
     this.paint = createPaintedMaterial(scene, 'vehicles', '#0a0b0c');
     this.burnt = createMaterial(scene, 'wrecks', '#1f1b19');
     // One metre wide and high, to be scaled.
@@ -68,6 +73,10 @@ export class VehicleRenderer {
     });
     const views = VEHICLE_KINDS.map((kind) => [kind, this.createView(kind)] as const);
     this.views = Object.fromEntries(views) as Record<VehicleKind, VehicleView>;
+    models?.cover(this.paint);
+    void models?.kit('drivable').then((kit) => {
+      if (kit && !scene.isDisposed) for (const kind of VEHICLE_KINDS) this.dress(kind, kit);
+    });
   }
 
   setParticleLimit(limit: number): void {
@@ -113,6 +122,25 @@ export class VehicleRenderer {
       }
     }
     this.smoke.update(deltaSeconds);
+  }
+
+  private dress(kind: VehicleKind, kit: Kit): void {
+    const view = this.views[kind];
+    const body = wholeOf(kit.get(kind) ?? []);
+    const wheel = wholeOf(kit.get(`${kind}Wheel`) ?? []);
+    if (!body || !wheel) return;
+    reshape(view.body, body);
+    const source = new Mesh(`vehicle-wheel-${kind}`, this.scene);
+    source.material = this.paint;
+    source.isVisible = false;
+    reshape(source, wheel);
+    view.wheels = view.wheels.map(({ mesh: simple, radius }) => {
+      const mesh = source.createInstance(simple.name);
+      mesh.parent = view.root;
+      mesh.position.copyFrom(simple.position);
+      simple.dispose();
+      return { mesh, radius };
+    });
   }
 
   private createView(kind: VehicleKind): VehicleView {

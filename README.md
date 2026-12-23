@@ -11,8 +11,7 @@ seven increasingly difficult nights.
 
 **Status:** playable. Lobbies with room codes, the town with its safehouse, hospital, army base and bunker,
 four vehicles with keys and trunks, scavenging, a shared stash, a crafting table, barricades, the generator, nine kinds of zombies, the seven-night campaign and
-saved progress all work. Four kinds of zombies, three weapons, the hands and the houses are real models; the rest is still
-made of [simple shapes](docs/ASSETS.md#what-is-still-made-of-simple-shapes). Sounds are generated; balance still needs playtesting,
+saved progress all work. Everything in the town is a [cubic model made in Blender](docs/ASSETS.md). Sounds are generated; balance still needs playtesting,
 and it has not been played on a physical Android phone yet, only with emulated touch. See the
 [roadmap](docs/GDD.md#roadmap).
 

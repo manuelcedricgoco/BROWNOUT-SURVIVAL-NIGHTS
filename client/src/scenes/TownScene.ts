@@ -15,13 +15,14 @@ import {
 } from '@brownout/shared';
 import { FireRenderer } from '../combat/FireRenderer';
 import { WeaponView } from '../combat/WeaponView';
-import { ItemIcons, paintIcon } from '../environment/ItemIcons';
+import { ItemIcons, paintIcon, readCover } from '../environment/ItemIcons';
 import { ItemRenderer } from '../environment/ItemRenderer';
 import { Lighting } from '../environment/Lighting';
 import { Particles } from '../environment/Particles';
 import { Safehouse } from '../environment/Safehouse';
 import { SoftShadows } from '../environment/SoftShadows';
 import { buildTown, type Town } from '../environment/Town';
+import blocksUrl from '../assets/textures/blocks.webp?url';
 import type { Quality } from '../game/settings';
 import { ModelLibrary } from '../models/ModelLibrary';
 import { RemotePlayers } from '../player/RemotePlayers';
@@ -80,6 +81,8 @@ export class TownScene {
   private time = 0;
   private untilIcon = FRAMES_PER_ICON;
   private iconsReady = false;
+  /** Painting waits for the models, or every picture would have to be painted twice. */
+  private looksKnown = false;
   private readonly onResize = (): void => {
     // The pixel ratio changes when a window moves to another screen.
     this.engine.setHardwareScalingLevel(1 / this.quality.pixelRatio);
@@ -113,23 +116,22 @@ export class TownScene {
     this.camera.fov = 1.15;
 
     this.models = new ModelLibrary(this.scene);
-    const town = buildTown(this.scene, this.models, (source, places) =>
-      this.lighting.limitLampsOn(source, places),
-    );
+    const town = buildTown(this.scene, this.models);
     this.town = town;
     this.lighting = new Lighting(this.scene, town.glow);
     this.lighting.limitLamps([...town.districts, ...town.undergrowth], town.bunker);
     this.shadows = new SoftShadows(this.scene);
     this.particles = new Particles(this.scene, 'blood', { color: '#6e1a12', emissive: '#1c0503' });
     this.spores = new Particles(this.scene, 'spores', { color: '#d8cdb8', emissive: '#4a463c' });
-    this.fires = new FireRenderer(this.scene);
-    this.safehouse = new Safehouse(this.scene);
-    this.items = new ItemRenderer(this.scene);
+    this.fires = new FireRenderer(this.scene, this.models);
+    this.safehouse = new Safehouse(this.scene, this.models);
+    this.items = new ItemRenderer(this.scene, this.models);
     const { templates } = this.items;
     this.icons = new ItemIcons((kind) => paintIcon(templates[kind], kind));
+    void this.preparePictures();
     this.zombies = new ZombieRenderer(this.scene, this.models);
-    this.vehicles = new VehicleRenderer(this.scene);
-    this.teammates = new RemotePlayers(this.scene, localSessionId);
+    this.vehicles = new VehicleRenderer(this.scene, this.models);
+    this.teammates = new RemotePlayers(this.scene, localSessionId, this.models);
     this.weapon = new WeaponView(this.scene, this.camera, this.models, (mesh) =>
       this.lighting.excludeFromFlashlight([mesh]),
     );
@@ -245,8 +247,16 @@ export class TownScene {
     this.engine.dispose();
   }
 
+  private async preparePictures(): Promise<void> {
+    const [modelled, cover] = await Promise.all([this.items.modelled, readCover(blocksUrl)]);
+    this.looksKnown = true;
+    if (!modelled || !cover || this.scene.isDisposed) return;
+    const { templates } = this.items;
+    this.icons.repaint((kind) => paintIcon(templates[kind], kind, cover));
+  }
+
   private prepareIcons(): void {
-    if (this.iconsReady) return;
+    if (this.iconsReady || !this.looksKnown) return;
     this.untilIcon -= 1;
     if (this.untilIcon > 0) return;
     this.untilIcon = FRAMES_PER_ICON;
@@ -274,7 +284,6 @@ export class TownScene {
     // The view distance differs between all levels, so this only runs when the level changes.
     this.preset = preset;
     this.camera.maxZ = preset.viewDistance;
-    this.models.setRelief(preset.relief);
     this.lighting.configure({ ...preset, phone: this.phone });
     this.particles.setLimit(preset.particles);
     this.spores.setLimit(Math.ceil(preset.particles / 2));

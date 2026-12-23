@@ -5,7 +5,7 @@ import { Color4 } from '@babylonjs/core/Maths/math.color';
 import { BoundingInfo } from '@babylonjs/core/Culling/boundingInfo';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
-import { ZOMBIES, type ZombieKind, type ZombieMode } from '@brownout/shared';
+import { ZOMBIE_KINDS, ZOMBIES, type ZombieKind, type ZombieMode } from '@brownout/shared';
 import { smoothing } from '../environment/interpolation';
 import type { ModelId } from '../models/catalog';
 import { looped, mixPose, type Clip } from '../models/clips';
@@ -14,17 +14,28 @@ import { PoseTexture } from '../models/PoseTexture';
 import type { InfectedBody, Motion } from './body';
 import { BODIES } from './zombieShapes';
 
-/** Kinds with a model. Every other kind keeps its simple shapes. */
-export const MODELLED: readonly (ZombieKind & ModelId)[] = ['walker', 'runner', 'brute', 'crawler'];
+/** Kinds with a model. All of them, but one that cannot be downloaded keeps its simple shapes. */
+export const MODELLED: readonly (ZombieKind & ModelId)[] = ZOMBIE_KINDS;
 
 /** More bodies of one kind than this get simple shapes. */
 const CROWD = 96;
 const DETAIL_DISTANCE = 14;
 const SETTINGS = 'bakedVertexAnimationSettingsInstanced';
+/** Apart from the colours of the model itself, which it multiplies. */
+const TINT = 'instanceColor';
 /** Metres covered by one round of a clip, for a body of 1.75 m. Feet slide when these are wrong. */
-const STRIDES: Readonly<Record<string, number>> = { walk: 0.85, chase: 1.45, crawl: 0.75 };
-/** Who runs takes longer steps than who lurches. */
-const RUNNING_STRIDE = 2.6;
+const STRIDES: Readonly<Record<string, number>> = {
+  walk: 0.85,
+  chase: 1.45,
+  crawl: 0.75,
+  charge: 2,
+};
+/** Who runs takes longer steps than who lurches, and so does who has four legs. */
+const OWN_STRIDES: Partial<Record<ZombieKind, Readonly<Record<string, number>>>> = {
+  runner: { chase: 2.6 },
+  dog: { walk: 0.8, chase: 1.7 },
+  carabao: { walk: 1.7, chase: 2.4, charge: 3.4 },
+};
 const MODEL_HEIGHT = 1.75;
 /** Slower than this, in m/s, someone stands. */
 const STANDING = 0.12;
@@ -41,15 +52,17 @@ export function clipFor(mode: ZombieMode, speed: number, has: (clip: string) => 
       return 'attack';
     case 'detect':
       return first('notice', 'crawl');
-    case 'chase':
     case 'charge':
+      return speed > STANDING ? first('charge', 'chase', 'crawl') : first('idle', 'crawl');
+    case 'aim':
+      return first('aim', 'idle', 'crawl');
+    case 'chase':
       return speed > STANDING ? first('chase', 'crawl') : first('idle', 'crawl');
     case 'idle':
     case 'patrol':
     case 'investigate':
     case 'search':
     case 'return':
-    case 'aim':
     case 'recover':
       if (speed > STANDING) return first('walk', 'crawl');
       return mode === 'search' ? first('search', 'crawl') : first('idle', 'crawl');
@@ -66,16 +79,18 @@ export class InfectedCrowd {
     private readonly kind: ZombieKind,
     private readonly model: Model,
   ) {
-    this.poses = new PoseTexture(scene, model.bones, CROWD);
+    this.poses = new PoseTexture(scene, model.bones.length, CROWD);
     for (const { mesh } of model.parts) {
       mesh.bakedVertexAnimationManager = this.poses.manager;
       mesh.registerInstancedBuffer(SETTINGS, 4);
       mesh.instancedBuffers[SETTINGS] = new Vector4(0, 0, 0, 0);
-      mesh.registerInstancedBuffer('color', 4);
-      mesh.instancedBuffers['color'] = new Color4(1, 1, 1, 1);
+      mesh.registerInstancedBuffer(TINT, 4);
+      mesh.instancedBuffers[TINT] = new Color4(1, 1, 1, 1);
       // Wide enough for someone who reaches ahead or lies on their back.
+      const { minimum, maximum } = mesh.getBoundingInfo();
+      const reach = Math.max(maximum.y, maximum.z - minimum.z);
       mesh.setBoundingInfo(
-        new BoundingInfo(new Vector3(-0.9, -0.1, -1.9), new Vector3(0.9, 1.9, 1.2)),
+        new BoundingInfo(new Vector3(-reach, -0.1, -reach), new Vector3(reach, reach * 1.2, reach)),
       );
     }
   }
@@ -122,8 +137,8 @@ class ModelBody implements InfectedBody {
     // No two people are quite as tall, or wear quite the same shade.
     const variety = looped(offset * 0.713);
     const { height } = ZOMBIES[kind];
-    // Who crawls is as long as others are tall.
-    const size = BODIES[kind].stance === 'lying' ? 1 : height / MODEL_HEIGHT;
+    // Who crawls is as long as others are tall, and animals are drawn as large as they are.
+    const size = BODIES[kind].stance === 'upright' ? height / MODEL_HEIGHT : 1;
     this.scale = size * (0.96 + variety * 0.08);
     const shade = 0.9 + looped(offset * 0.291) * 0.3;
     const tint = new Color4(
@@ -138,7 +153,7 @@ class ModelBody implements InfectedBody {
       const part = mesh.createInstance(`zombie-model-${kind}-${name}`);
       part.parent = root;
       part.instancedBuffers[SETTINGS] = new Vector4(row, row, 0, 0);
-      part.instancedBuffers['color'] = material.startsWith('glow-') ? new Color4(1, 1, 1, 1) : tint;
+      part.instancedBuffers[TINT] = material.startsWith('glow-') ? new Color4(1, 1, 1, 1) : tint;
       return { name, mesh: part };
     });
   }
@@ -154,7 +169,7 @@ class ModelBody implements InfectedBody {
     const name = clipFor(mode, speed, (wanted) => clips.has(wanted));
     const clip = clips.get(name);
     if (!clip) return 0;
-    const stride = this.kind === 'runner' && name === 'chase' ? RUNNING_STRIDE : STRIDES[name];
+    const stride = OWN_STRIDES[this.kind]?.[name] ?? STRIDES[name];
     if (name !== this.clip) {
       this.clip = name;
       if (stride === undefined && !isLoop(name)) this.share = 0;

@@ -17,6 +17,8 @@ import { isWithin } from '../environment/interpolation';
 import { createPaintedMaterial } from '../environment/materials';
 import { MeshSketch } from '../environment/MeshSketch';
 import { Particles } from '../environment/Particles';
+import { reshape, wholeOf } from '../models/kits';
+import type { ModelLibrary } from '../models/ModelLibrary';
 import { drawWeapon } from './weaponShapes';
 
 /** Until then a bottle would only cover the view of whoever threw it. */
@@ -61,7 +63,7 @@ export class FireRenderer {
   private readonly spare: FireView[] = [];
   private created = 0;
 
-  constructor(scene: Scene) {
+  constructor(scene: Scene, models?: ModelLibrary) {
     const material = createPaintedMaterial(scene, 'fire', '#ffffff');
     material.disableLighting = true;
     this.flames = drawFlames().build('fire-template', scene, material);
@@ -72,6 +74,15 @@ export class FireRenderer {
     const glass = createPaintedMaterial(scene, 'thrown', '#2a2a22');
     this.bottle = sketch.build('thrown-template', scene, glass);
     this.bottle.isVisible = false;
+    if (models) {
+      models.cover(glass);
+      void models.kit('weapons').then((kit) => {
+        if (scene.isDisposed) return;
+        const [flames, bottle] = ['flames', 'molotov'].map((name) => wholeOf(kit?.get(name) ?? []));
+        if (flames) reshape(this.flames, flames);
+        if (bottle) reshape(this.bottle, bottle);
+      });
+    }
 
     this.sparks = new Particles(scene, 'sparks', {
       color: '#ffb347',

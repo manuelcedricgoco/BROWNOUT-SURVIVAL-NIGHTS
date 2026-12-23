@@ -10,6 +10,8 @@ import {
   type Point,
   type SurvivalState,
 } from '@brownout/shared';
+import { reshape, wholeOf } from '../models/kits';
+import type { ModelLibrary } from '../models/ModelLibrary';
 import { isWithin } from './interpolation';
 import { ITEM_SHAPES } from './itemShapes';
 import { MeshSketch } from './MeshSketch';
@@ -21,9 +23,11 @@ const WEAPON_SCALE = 1.7;
 export class ItemRenderer {
   /** One mesh of each kind, also used for icons. */
   readonly templates: Readonly<Record<ItemKind, Mesh>>;
+  /** Whether the items have their models, once that is known. */
+  readonly modelled: Promise<boolean>;
   private readonly meshes = new Map<string, InstancedMesh>();
 
-  constructor(scene: Scene) {
+  constructor(scene: Scene, models?: ModelLibrary) {
     // The slight glow makes supplies findable at night without a marker.
     const material = createPaintedMaterial(scene, 'items', '#1f1c14');
     this.templates = Object.fromEntries(
@@ -35,6 +39,8 @@ export class ItemRenderer {
         return [kind, mesh];
       }),
     ) as Record<ItemKind, Mesh>;
+    models?.cover(material);
+    this.modelled = models ? this.dress(models) : Promise.resolve(false);
   }
 
   update(state: SurvivalState, time: number, camera: Point, distance: number): void {
@@ -59,5 +65,21 @@ export class ItemRenderer {
       mesh.dispose();
       this.meshes.delete(id);
     }
+  }
+
+  private async dress(models: ModelLibrary): Promise<boolean> {
+    const kits = await Promise.all(
+      (['supplies', 'tools', 'weapons'] as const).map((id) => models.kit(id)),
+    );
+    if (kits.includes(null)) return false;
+    for (const kind of ITEM_KINDS) {
+      const parts = kits.map((kit) => kit?.get(kind)).find((found) => found);
+      const data = parts && wholeOf(parts);
+      if (data) reshape(this.templates[kind], data);
+    }
+    // Those on the ground are made again, with the size of their new shape.
+    for (const mesh of this.meshes.values()) mesh.dispose();
+    this.meshes.clear();
+    return true;
   }
 }

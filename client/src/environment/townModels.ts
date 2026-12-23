@@ -1,88 +1,62 @@
-import '@babylonjs/core/Meshes/instancedMesh';
-import type { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
-import { Color4 } from '@babylonjs/core/Maths/math.color';
-import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
-import type { Mesh } from '@babylonjs/core/Meshes/mesh';
-import { STRUCTURES, type Structure, type StructureKind } from '@brownout/shared';
-import type { ModelId } from '../models/catalog';
+import type { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
+import type { KitId } from '../models/catalog';
+import { assemble, type Kit, type KitPart, type Placing } from '../models/kits';
 import type { ModelLibrary } from '../models/ModelLibrary';
+import { townPieces, type PlacedPiece } from './townPieces';
 
-interface TownModel {
-  readonly model: ModelId;
-  /** Width and depth of the model's walls. It is stretched a little to fit its box. */
-  readonly size: readonly [number, number];
-  /** Paint per material, in turn, so that not every house looks the same. */
-  readonly paint: Readonly<Record<string, readonly string[]>>;
-}
+const TOWN_KITS: readonly KitId[] = [
+  'homes',
+  'landmarks',
+  'places',
+  'safehouse',
+  'nature',
+  'street',
+  'furniture',
+  'wrecks',
+  'base',
+];
 
-/** Structures with a model. The server collides with the box, so the model has to fill it. */
-export const TOWN_MODELS: Partial<Record<StructureKind, TownModel>> = {
-  house: {
-    model: 'house',
-    size: [8, 8],
-    paint: {
-      walls: ['#e6dcc2', '#b9cfc8', '#dcc09a', '#bcc79f', '#d9b3a4'],
-      roof: ['#ffffff', '#d8c3b4', '#c9d3d6'],
-    },
-  },
-};
-
-/** Windows with this material shine while there is power. */
+/** Parts with this material shine while there is power. */
 const POWERED = 'power-light';
 
-/** How to turn a building so its front faces the middle of town, as its door always did. */
-export function facing({ x, z }: { readonly x: number; readonly z: number }): number {
-  if (Math.abs(x) > Math.abs(z)) return x > 0 ? -Math.PI / 2 : Math.PI / 2;
-  return z > 0 ? Math.PI : 0;
+/** What one district has, and what of it shines while there is power. */
+export interface Built {
+  readonly solid: VertexData | null;
+  readonly powered: VertexData | null;
 }
 
-/** Puts a model of this size on the box of a structure. */
-export function standOn(
-  mesh: AbstractMesh,
-  box: Structure,
-  [width, depth]: readonly [number, number],
-): void {
-  const turn = facing(box);
-  const sideways = Math.abs(Math.sin(turn)) > 0.5;
-  mesh.position.set(box.x, box.base ?? 0, box.z);
-  mesh.rotation.y = turn;
-  mesh.scaling.set(
-    (sideways ? box.depth : box.width) / width,
-    1,
-    (sideways ? box.width : box.depth) / depth,
-  );
-  mesh.computeWorldMatrix(true);
+/** All models of the town in one kit, or null when any of them cannot be had: half a town looks broken. */
+export async function loadTownKit(models: ModelLibrary): Promise<Kit | null> {
+  const kits = await Promise.all(TOWN_KITS.map((id) => models.kit(id)));
+  const whole = new Map<string, readonly KitPart[]>();
+  for (const kit of kits) {
+    if (!kit) return null;
+    for (const [name, parts] of kit) whole.set(name, parts);
+  }
+  return whole;
 }
 
-/** Every structure with a model, or null when one of the models is missing. */
-export async function standModels(
-  models: ModelLibrary,
-  glow: StandardMaterial,
-  onModel: (source: Mesh, places: readonly AbstractMesh[]) => void,
-): Promise<AbstractMesh[] | null> {
-  const standing: AbstractMesh[] = [];
-  for (const [kind, { model, size, paint }] of Object.entries(TOWN_MODELS)) {
-    const found = await models.load(model);
-    if (!found) return null;
-    const boxes = STRUCTURES.filter((structure) => structure.kind === kind);
-    for (const { mesh, material } of found.parts) {
-      const powered = material === POWERED;
-      if (powered) mesh.material = glow;
-      mesh.receiveShadows = !powered;
-      mesh.registerInstancedBuffer('color', 4);
-      mesh.instancedBuffers['color'] = new Color4(1, 1, 1, 1);
-      const places = boxes.map((box, index) => {
-        const copy = mesh.createInstance(`${powered ? 'glow' : 'district'}-${kind}-${index}`);
-        const colors = paint[material] ?? ['#ffffff'];
-        copy.instancedBuffers['color'] = Color4.FromHexString(
-          `${colors[index % colors.length] ?? '#ffffff'}ff`,
-        );
-        standOn(copy, box, size);
-        return copy;
-      });
-      if (!powered) onModel(mesh, places);
-      standing.push(...places);
+/** Everything that stands in each district and layer. */
+export function sortPieces(
+  districtOf: (piece: PlacedPiece) => string,
+): ReadonlyMap<string, readonly PlacedPiece[]> {
+  const sorted = new Map<string, PlacedPiece[]>();
+  for (const piece of townPieces()) {
+    const key = `${piece.layer} ${districtOf(piece)}`;
+    const pieces = sorted.get(key) ?? [];
+    pieces.push(piece);
+    sorted.set(key, pieces);
+  }
+  return sorted;
+}
+
+export function build(kit: Kit, pieces: readonly PlacedPiece[]): Built {
+  const [solid, powered]: { part: KitPart; at: Placing }[][] = [[], []];
+  for (const { piece, x, y, z, turn, stretch } of pieces) {
+    for (const part of kit.get(piece.name) ?? []) {
+      const at = { x, y, z, turn, stretch };
+      (part.material === POWERED ? powered : solid)?.push({ part, at });
     }
   }
-  return standing;
+  return { solid: assemble(solid ?? []), powered: assemble(powered ?? []) };
 }

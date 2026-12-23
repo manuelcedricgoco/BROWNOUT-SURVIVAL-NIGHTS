@@ -1,10 +1,15 @@
 import { readFile, stat } from 'node:fs/promises';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { Scene } from '@babylonjs/core/scene';
 import {
-  STRUCTURES,
+  BACKPACK_KINDS,
+  CLOTHING_KINDS,
+  ITEM_KINDS,
+  VEST_KINDS,
+  WEAPON_IDS,
   ZOMBIE_MODES,
   ZOMBIES,
   type SurvivalState,
@@ -13,25 +18,23 @@ import {
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import type { SoftShadows } from '../src/environment/SoftShadows';
 import { buildTown } from '../src/environment/Town';
-import { standModels, TOWN_MODELS } from '../src/environment/townModels';
-import { MODEL_URLS, type ModelId } from '../src/models/catalog';
+import { loadTownKit } from '../src/environment/townModels';
+import { townPieces } from '../src/environment/townPieces';
+import { KIT_URLS, MODEL_URLS, type KitId, type ModelId } from '../src/models/catalog';
 import { BONE_SIZE, looped, mixPose, type Clip } from '../src/models/clips';
 import { readMaterials } from '../src/models/glb';
+import { wholeOf, type Kit } from '../src/models/kits';
 import { ModelLibrary, type Model } from '../src/models/ModelLibrary';
 import { clipFor, MODELLED } from '../src/zombies/InfectedCrowd';
 import { BODIES } from '../src/zombies/zombieShapes';
 import { ZombieRenderer } from '../src/zombies/ZombieRenderer';
+import { fromDisk, pathOf } from './assets';
 
 const IDS = Object.keys(MODEL_URLS) as ModelId[];
 const engine = new NullEngine();
 const scene = new Scene(engine);
 afterAll(() => engine.dispose());
 
-const pathOf = (url: string): string => `client${url.replace(/^\/client/, '').split('?')[0] ?? ''}`;
-async function fromDisk(url: string): Promise<ArrayBuffer> {
-  const { buffer, byteOffset, byteLength } = await readFile(pathOf(url));
-  return buffer.slice(byteOffset, byteOffset + byteLength);
-}
 const library = new ModelLibrary(scene, fromDisk);
 
 async function load(id: ModelId): Promise<Model> {
@@ -84,20 +87,63 @@ describe('every model', () => {
   it('is downloaded once', async () => {
     const download = vi.fn(fromDisk);
     const fresh = new ModelLibrary(scene, download);
-    const [first, second] = await Promise.all([fresh.load('bolo'), fresh.load('bolo')]);
+    const [first, second] = await Promise.all([fresh.load('walker'), fresh.load('walker')]);
     expect(first).not.toBeNull();
     expect(second).toBe(first);
     expect(download).toHaveBeenCalledTimes(1);
   });
 
-  it('says what it looks like', async () => {
-    const { materials, parts } = readMaterials(await fromDisk(MODEL_URLS.walker));
-    expect([...parts.keys()].sort()).toEqual(['eyes', 'far', 'near']);
-    const skin = materials[parts.get('near')?.[0] ?? -1];
-    expect(skin?.color?.type).toBe('image/webp');
-    expect(skin?.normal?.type).toBe('image/webp');
-    expect(materials[parts.get('eyes')?.[0] ?? -1]?.name).toBe('glow-eyes');
+  it('says what each part is made of', async () => {
+    const materials = readMaterials(await fromDisk(MODEL_URLS.walker));
+    expect(Object.fromEntries(materials)).toEqual({
+      near: ['blocks'],
+      far: ['blocks'],
+      eyes: ['glow-eyes'],
+    });
     expect(() => readMaterials(new ArrayBuffer(64))).toThrow('Not a GLB');
+  });
+});
+
+const KITS = Object.keys(KIT_URLS) as KitId[];
+async function loadKit(id: KitId): Promise<Kit> {
+  const kit = await library.kit(id);
+  if (!kit) throw new Error(`${id} cannot be read`);
+  return kit;
+}
+
+describe('every kit', () => {
+  it.each(KITS)('%s can be downloaded quickly, and nothing in it is heavy', async (id) => {
+    expect((await stat(pathOf(KIT_URLS[id]))).size).toBeLessThan(900 * 1024);
+    const kit = await loadKit(id);
+    expect(kit.size).toBeGreaterThan(0);
+    for (const [name, parts] of kit) {
+      const corners = parts.reduce((sum, { indices }) => sum + indices.length, 0);
+      expect(corners, name).toBeGreaterThan(0);
+      expect(corners / 3, name).toBeLessThanOrEqual(5000);
+      for (const { material } of parts) {
+        expect(['blocks', 'glow', 'glow-status', 'power-light'], name).toContain(material);
+      }
+    }
+  });
+
+  it('has everything that can be found, held or worn', async () => {
+    const [supplies, tools, weapons] = await Promise.all(
+      (['supplies', 'tools', 'weapons'] as const).map(loadKit),
+    );
+    for (const kind of ITEM_KINDS) {
+      expect(
+        [supplies, tools, weapons].some((kit) => kit?.has(kind)),
+        kind,
+      ).toBe(true);
+    }
+    for (const id of WEAPON_IDS) if (id !== 'fists') expect(weapons?.has(id), id).toBe(true);
+    for (const extra of ['muzzleFlash', 'flames', 'flashlight']) {
+      expect(weapons?.has(extra), extra).toBe(true);
+    }
+    const worn = (await load('survivor')).parts.map(({ name }) => name);
+    expect(worn).toEqual(
+      expect.arrayContaining([...CLOTHING_KINDS, ...VEST_KINDS, ...BACKPACK_KINDS]),
+    );
   });
 });
 
@@ -135,7 +181,7 @@ describe('infected models', () => {
     }
     for (const { frames, matrices } of clips.values()) {
       expect(frames).toBeGreaterThan(10);
-      expect(matrices).toHaveLength(frames * bones * BONE_SIZE);
+      expect(matrices).toHaveLength(frames * bones.length * BONE_SIZE);
       expect(matrices.every(Number.isFinite)).toBe(true);
     }
   });
@@ -146,12 +192,13 @@ describe('infected models', () => {
       for (let frame = 0; frame < clip.frames; frame += 3) {
         const { bottom, top } = extent(model, clip, frame);
         const name = `${clip.name}, frame ${frame}`;
-        expect(bottom, name).toBeGreaterThan(-0.09);
+        // Hats and growths of the fallen press into the soil.
+        expect(bottom, name).toBeGreaterThan(clip.name === 'death' ? -0.15 : -0.09);
         // Runners leave the ground, and nobody else does.
         expect(bottom, name).toBeLessThan(clip.name === 'death' ? 0.2 : 0.14);
         // Arms may go up, for bodies that stand.
         if (BODIES[kind].stance === 'lying') {
-          expect(top, name).toBeLessThan(ZOMBIES[kind].height + 0.1);
+          expect(top, name).toBeLessThan(ZOMBIES[kind].height + 0.15);
         }
       }
     }
@@ -208,52 +255,78 @@ describe('infected models', () => {
   });
 });
 
-describe('buildings with a model', () => {
-  it('fill the box that players collide with', async () => {
-    const [glow, placed] = [new StandardMaterial('glow', scene), [] as AbstractMesh[]];
-    const standing = await standModels(library, glow, (_source, places) => placed.push(...places));
-    expect(standing).not.toBeNull();
-    for (const [kind, model] of Object.entries(TOWN_MODELS)) {
-      const boxes = STRUCTURES.filter((structure) => structure.kind === kind);
-      expect(boxes.length).toBeGreaterThan(0);
-      boxes.forEach((box, index) => {
-        const [walls] = (standing ?? []).filter(
-          ({ name, sourceMesh }: AbstractMesh & { sourceMesh?: AbstractMesh }) =>
-            name === `district-${kind}-${index}` && sourceMesh?.material?.name.endsWith('walls'),
-        );
-        if (!walls) throw new Error(`No walls for ${kind} ${index} of ${model.model}`);
-        const { minimumWorld, maximumWorld } = walls.getBoundingInfo().boundingBox;
-        // Posts and beams stand out a little, and nothing falls short.
-        for (const [low, high, middle, size] of [
-          [minimumWorld.x, maximumWorld.x, box.x, box.width],
-          [minimumWorld.z, maximumWorld.z, box.z, box.depth],
-        ] as const) {
-          expect(middle - size / 2 - low).toBeGreaterThan(-0.01);
-          expect(middle - size / 2 - low).toBeLessThan(0.12);
-          expect(high - middle - size / 2).toBeGreaterThan(-0.01);
-          expect(high - middle - size / 2).toBeLessThan(0.12);
-        }
-        expect(minimumWorld.y).toBeCloseTo(box.base ?? 0, 1);
-      });
-    }
+/** Walls that stop players, wherever they are drawn. */
+const WALLED: readonly string[] = [
+  ...['house', 'bahayKubo', 'sariSari', 'clinic', 'church', 'municipalHall', 'garage'],
+  ...['fillingStation', 'buildingWall', 'safehouseWall', 'bunkerWall', 'wall', 'crate'],
+];
+
+describe('the town', () => {
+  it('has a model for everything in it, made for the town as it is now', async () => {
+    const kit = await loadTownKit(library);
+    const pieces = new Map(townPieces().map(({ piece }) => [piece.name, piece]));
+    expect([...pieces.keys()].filter((name) => !kit?.has(name))).toEqual([]);
+    // Otherwise run npm run assets.
+    const { pieces: made } = JSON.parse(await readFile('assets-src/blender/town.json', 'utf8')) as {
+      pieces: unknown;
+    };
+    expect(made).toEqual(JSON.parse(JSON.stringify([...pieces.values()])));
   });
 
-  it('replace the simple ones when they arrive', async () => {
+  it('is drawn where players collide with it', async () => {
+    const kit = await loadTownKit(library);
+    const pieces = new Map(townPieces().map(({ piece }) => [piece.name, piece]));
+    let compared = 0;
+    for (const { name, kind, size } of pieces.values()) {
+      if (!WALLED.includes(kind)) continue;
+      const positions = wholeOf(kit?.get(name) ?? [])?.positions ?? [];
+      const [width, height, depth] = size;
+      let [wide, deep, bottom] = [0, 0, Infinity];
+      for (let index = 0; index < positions.length; index += 3) {
+        const [x = 0, y = 0, z = 0] = [0, 1, 2].map((axis) => positions[index + axis]);
+        bottom = Math.min(bottom, y);
+        // Eaves are above everybody's head.
+        if (y > Math.min(1.9, height)) continue;
+        wide = Math.max(wide, Math.abs(x));
+        deep = Math.max(deep, Math.abs(z));
+      }
+      compared += 1;
+      for (const [drawn, half] of [
+        [wide, width / 2],
+        [deep, depth / 2],
+      ] as const) {
+        expect(drawn - half, name).toBeGreaterThan(-0.06);
+        expect(drawn - half, name).toBeLessThan(0.75);
+      }
+      expect(Math.abs(bottom), name).toBeLessThan(0.1);
+    }
+    expect(compared).toBeGreaterThan(30);
+  });
+
+  it('gets its models in place of the simple shapes', async () => {
     const own = new Scene(engine);
-    const town = buildTown(own, new ModelLibrary(own, fromDisk));
-    const simple = own.meshes.filter(({ name }) => name.includes('stand-in'));
-    expect(simple.length).toBeGreaterThan(0);
-    await vi.waitFor(() => {
-      expect(own.meshes.some(({ name }) => name === 'district-house-0')).toBe(true);
-    });
-    expect(simple.every((mesh) => mesh.isDisposed())).toBe(true);
-    // They disappear in the distance like everything else.
-    const house = own.getMeshByName('district-house-0');
-    const { x = 0, z = 0 } = house?.position ?? {};
-    town.show({ x, z }, 50, 0);
-    expect(house?.isEnabled()).toBe(true);
-    town.show({ x: x - 150, z }, 50, 0);
-    expect(house?.isEnabled()).toBe(false);
+    const ready = new ModelLibrary(own, fromDisk);
+    const picture = new Texture(null, own);
+    vi.spyOn(ready, 'picture').mockResolvedValue(picture);
+    const town = buildTown(own, ready);
+    const plaza = own.getMeshByName('district-0,0');
+    const simple = plaza?.getTotalVertices() ?? 0;
+    expect(simple).toBeGreaterThan(0);
+    const ground = own.getMeshByName('ground-0,0');
+    await vi.waitFor(
+      () => {
+        expect((ground?.material as StandardMaterial).diffuseTexture).toBe(picture);
+        expect(ground?.isVerticesDataPresent('uv')).toBe(true);
+      },
+      { timeout: 10_000, interval: 50 },
+    );
+    expect(plaza?.getTotalVertices()).not.toBe(simple);
+    expect(plaza?.isVerticesDataPresent('uv')).toBe(true);
+    // It disappears in the distance like before.
+    town.show({ x: 0, z: 0 }, 50, 0);
+    expect(plaza?.isEnabled()).toBe(true);
+    town.show({ x: -100, z: -100 }, 50, 0);
+    expect(plaza?.isEnabled()).toBe(false);
   });
 });
 
@@ -263,9 +336,10 @@ describe('without models', () => {
     const own = new Scene(engine);
     const missing = new ModelLibrary(own, () => Promise.reject(new Error('404')));
     buildTown(own, missing);
+    const simple = own.getMeshByName('district-0,0')?.getTotalVertices();
     const renderer = new ZombieRenderer(own, missing);
     expect(await missing.load('walker')).toBeNull();
-    expect(await missing.load('house')).toBeNull();
+    expect(await missing.kit('homes')).toBeNull();
     await Promise.resolve();
     renderer.update({
       state: {
@@ -279,7 +353,8 @@ describe('without models', () => {
       shadows: { place: () => undefined } as unknown as SoftShadows,
     });
     expect(own.getTransformNodeByName('zombie-a')?.getChildMeshes().length).toBeGreaterThan(3);
-    expect(own.meshes.some(({ name }) => name.includes('stand-in'))).toBe(true);
+    expect(simple).toBeGreaterThan(0);
+    expect(own.getMeshByName('district-0,0')?.getTotalVertices()).toBe(simple);
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
   });

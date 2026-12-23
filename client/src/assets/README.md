@@ -1,19 +1,21 @@
 # Assets
 
 Models (GLB) and textures (WebP) that the game downloads. All of them are made by the scripts in
-[assets-src/blender](../../../assets-src/blender); do not edit them by hand. How that works, and what is still missing, is in
-[docs/ASSETS.md](../../../docs/ASSETS.md).
+[assets-src/blender](../../../assets-src/blender); do not edit them by hand. How that works is in
+[docs/ASSETS.md](../../../docs/ASSETS.md), and every single asset is in
+[docs/ASSET_INVENTORY.md](../../../docs/ASSET_INVENTORY.md).
 
-| Folder         | Now                                                     | Waiting for                                            |
-| -------------- | ------------------------------------------------------- | ------------------------------------------------------ |
-| `characters/`  | First-person arms in five grips                         | Survivors                                              |
-| `zombies/`     | Walker, Runner, Brute, Crawler, each with its own clips | Dog, mushroom, root, carabao, mutation                 |
-| `weapons/`     | Pistol, bolo, shotgun                                   | All other weapons                                      |
-| `buildings/`   | Rural house                                             | Sari-sari store, clinic, safehouse, church, and others |
-| `textures/`    | Soil, grime, sky                                        |                                                        |
-| `tools/`       | Empty                                                   | Hammer, wrench, flashlight, fuel can                   |
-| `vehicles/`    | Empty                                                   | Jeepney, tricycle, car, motorcycle, helicopter         |
-| `environment/` | Empty                                                   | Trees, plants, street lamps, fences                    |
-| `props/`       | Empty                                                   | Generator, barrels, crates, signs                      |
-| `animations/`  | Empty: every model carries its own clips                | Clips shared by several models                         |
-| `audio/`       | Empty: sounds are generated in the browser              | Recorded sounds                                        |
+| Folder         | What is in it                                                                             |
+| -------------- | ----------------------------------------------------------------------------------------- |
+| `characters/`  | Survivors with their clothes, vests and backpacks; first-person arms in five grips        |
+| `zombies/`     | All nine kinds, each with its own skeleton and clips                                      |
+| `weapons/`     | Eleven weapons, the flashlight, the muzzle flash and flames                               |
+| `tools/`       | Medicine, materials, fuel can and keys                                                    |
+| `gameplay/`    | Food, drinks, ammunition and things to wear; generator, stash, crafting table, barricades |
+| `vehicles/`    | Four vehicles to drive, and wrecks                                                        |
+| `buildings/`   | Homes, landmarks, places to enter, and the safehouse                                      |
+| `environment/` | Trees, plants, paddies, water, lamps, power lines, fences, tents                          |
+| `props/`       | Furniture, crates, fountain, hand pump                                                    |
+| `textures/`    | `blocks`, the one picture on every model; the ground and its grain; the sky               |
+| `animations/`  | Empty: every model carries its own clips                                                  |
+| `audio/`       | Empty: sounds are generated in the browser                                                |

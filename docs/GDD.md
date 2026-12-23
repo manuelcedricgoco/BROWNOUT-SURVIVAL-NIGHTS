@@ -341,8 +341,8 @@ achievements and recent matches are kept with the account.
    in the safehouse, so watch this with real groups.
    A day of crafting (two steel plates, two molotov cocktails and a spiked bat) raised the nights won in the safehouse from 12 to 17 of 36
    on night 4, and from 2 to 3 on night 7.
-2. The remaining Blender models. Walker, Runner, Brute, Crawler, three weapons, the hands and the rural house are done;
-   [ASSETS.md](ASSETS.md#what-is-still-made-of-simple-shapes) lists what is still made of simple shapes.
+2. A try on real Android phones, now that everything is a model. [ASSETS.md](ASSETS.md) describes them, and
+   [ASSET_TRANSFORMATION_REPORT.md](ASSET_TRANSFORMATION_REPORT.md) what was measured on a laptop.
 3. Recorded sound. All current sounds are generated in the browser.
 4. Doors that open and close, upper floors, and boards on other buildings.
 5. More objectives, such as escorts and a radio call.

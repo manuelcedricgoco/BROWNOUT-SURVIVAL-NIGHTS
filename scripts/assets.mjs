@@ -1,4 +1,4 @@
-// Builds models and textures with Blender: npm run assets -- walker arms:pistol, or without names for all.
+// Builds models and textures with Blender: npm run assets -- zombies:walker buildings, or without names for all.
 // Set BLENDER when it is not in its usual folder.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
@@ -6,8 +6,8 @@ import { join } from 'node:path';
 
 const SCRIPTS = join('assets-src', 'blender');
 const EVERYTHING = [
-  ...['walker', 'runner', 'brute', 'crawler', 'house', 'town', 'pistol', 'bolo', 'shotgun'],
-  ...['handle', 'pistol', 'long', 'fists', 'bottle'].map((part) => `arms:${part}`),
+  ...['textures', 'weapons', 'items', 'characters', 'zombies'],
+  ...['buildings', 'environment', 'props', 'vehicles'],
 ];
 
 function findBlender() {
@@ -30,6 +30,11 @@ for (const name of names) {
   console.error(`There is no ${name}. Known: ${EVERYTHING.join(', ')}`);
   process.exit(1);
 }
+// Blender makes the town out of what stands in it now.
+const list = spawnSync(process.execPath, ['--import', 'tsx', join('scripts', 'town-pieces.mjs')], {
+  stdio: 'inherit',
+});
+if (list.status !== 0) process.exit(list.status ?? 1);
 const { status, error } = spawnSync(
   findBlender(),
   [

@@ -13,8 +13,6 @@ export interface GraphicsPreset {
   readonly animationDistance: number;
   /** Models further away than this use fewer triangles. */
   readonly detailDistance: number;
-  /** Fine relief on models: folds, scratches and pores. */
-  readonly relief: boolean;
   /** Lamps that light their surroundings, instead of only glowing. */
   readonly lamps: boolean;
   /** Width of the sun's shadow map in pixels. Zero leaves only the soft spots under characters. */
@@ -31,7 +29,6 @@ const PRESETS: Readonly<Record<GraphicsLevel, GraphicsPreset>> = {
     undergrowthDistance: 0,
     animationDistance: 22,
     detailDistance: 5,
-    relief: false,
     lamps: false,
     shadowMap: 0,
     particles: 12,
@@ -43,7 +40,6 @@ const PRESETS: Readonly<Record<GraphicsLevel, GraphicsPreset>> = {
     undergrowthDistance: 55,
     animationDistance: 40,
     detailDistance: 10,
-    relief: true,
     lamps: true,
     shadowMap: 0,
     particles: 40,
@@ -55,7 +51,6 @@ const PRESETS: Readonly<Record<GraphicsLevel, GraphicsPreset>> = {
     undergrowthDistance: 180,
     animationDistance: 70,
     detailDistance: 16,
-    relief: true,
     lamps: true,
     shadowMap: 1024,
     particles: 90,

@@ -33,19 +33,29 @@ uniform float stars;
 void main() {
   vec3 look = normalize(way);
   float up = max(look.y, 0.0);
-  vec2 at = vec2(atan(look.z, look.x) * 0.1591549, asin(min(up, 1.0)) * 0.6366198);
-  // The lower half of the picture has the clouds and the upper half the stars.
-  vec2 place = vec2(at.x, clamp(at.y, 0.004, 0.996) * 0.5);
-  vec2 seen = vec2(texture2D(picture, place, -16.0).r, texture2D(picture, place + vec2(0.0, 0.5), -16.0).r);
+  // The lower half of the picture has the clouds, which are flat and end in squares. The upper half has the
+  // stars around the zenith.
+  vec2 level = fract(look.xz / max(up, 0.05) * 0.16 + 0.37);
+  vec2 dome = look.xz / (1.0 + up) * 0.49 + 0.5;
+  float cloud = texture2D(picture, vec2(level.x, 0.5 + level.y * 0.5), -16.0).r;
+  float star = texture2D(picture, vec2(dome.x, dome.y * 0.5), -16.0).r;
   float clear = smoothstep(0.05, 0.5, up);
-  float clouds = seen.r * smoothstep(0.04, 0.3, up);
+  float clouds = cloud * smoothstep(0.08, 0.34, up);
+  // The sun and the moon are square as well.
+  vec3 right = normalize(vec3(source.z, 0.0, -source.x));
+  vec3 above = cross(source, right);
+  vec2 across = vec2(dot(look, right), dot(look, above));
   float near = max(dot(look, source), 0.0);
+  float ahead = step(0.0, dot(look, source));
+  float edge = max(abs(across.x), abs(across.y));
+  float disc = ahead * step(edge, 0.05);
+  vec2 cell = floor(across * 160.0);
+  float spots = 1.0 - 0.22 * step(0.72, fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453));
   vec3 color = mix(horizon, zenith, clear * 0.9);
   color = mix(color, horizon * 1.15 + glow * 0.12, clouds * 0.75);
-  color += glow * (pow(near, 24.0) * 0.18 + pow(near, 500.0) * 0.35) * (1.0 - clouds * 0.5) * clear;
-  // At night the light comes from the moon, which has an edge.
-  float moon = smoothstep(0.99955, 0.9997, near) * stars;
-  color += (seen.g * stars * clear + moon * vec3(0.75, 0.78, 0.8)) * (1.0 - clouds * 0.85);
+  color += glow * (pow(near, 24.0) * 0.18 + ahead * step(edge, 0.075) * 0.1) * (1.0 - clouds * 0.5) * clear;
+  color = mix(color, vec3(1.0, 0.97, 0.86), disc * (1.0 - stars) * (1.0 - clouds * 0.6) * clear);
+  color += (star * stars * clear * (1.0 - disc) + disc * stars * spots * vec3(0.75, 0.78, 0.8)) * (1.0 - clouds * 0.85);
   gl_FragColor = vec4(color, 1.0);
 }`;
 
@@ -77,9 +87,11 @@ export class Sky {
     // Until the picture is here, the plain colour behind everything has to do.
     this.dome.setEnabled(false);
     const picture = new Texture(skyUrl, scene, {
-      invertY: true,
+      invertY: false,
+      noMipmap: true,
+      samplingMode: Texture.NEAREST_SAMPLINGMODE,
       onLoad: () => {
-        picture.wrapV = Texture.CLAMP_ADDRESSMODE;
+        picture.wrapU = picture.wrapV = Texture.CLAMP_ADDRESSMODE;
         this.material.setTexture('picture', picture);
         this.dome.setEnabled(true);
       },

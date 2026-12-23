@@ -126,7 +126,7 @@ export const VEHICLE_LOOKS: Readonly<Record<VehicleKind, VehicleLook>> = {
       }
       for (const end of [-1, 1]) sketch.box('#3b3f42', 1.88, 0.16, 0.1, { y: 0.38, z: end * 2.2 });
     },
-    wheels: fourWheels(0.8, 1.4, 0.64),
+    wheels: fourWheels(0.85, 1.4, 0.64),
     lamps: [-0.68, 0.68].map((x) => ({ x, y: 0.6, z: 2.22 })),
     engine: { y: 0.8, z: 1.6 },
   },
@@ -153,7 +153,7 @@ export const VEHICLE_LOOKS: Readonly<Record<VehicleKind, VehicleLook>> = {
           .glow('#8a1c16', 0.5, 0.08, 0.04, { x: side * 0.6, y: 0.48, z: -2.11 });
       }
     },
-    wheels: fourWheels(0.8, 1.35, 0.66),
+    wheels: fourWheels(0.85, 1.35, 0.66),
     lamps: [-0.68, 0.68].map((x) => ({ x, y: 0.46, z: 2.12 })),
     engine: { y: 0.65, z: 1.4 },
   },

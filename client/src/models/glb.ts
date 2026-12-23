@@ -1,95 +1,74 @@
-/** What a GLB says about its looks. Shapes, bones and clips are read by Babylon.js. */
-export interface GlbMaterial {
-  readonly name: string;
-  /** Pictures as they are in the file, or null. */
-  readonly color: Blob | null;
-  readonly normal: Blob | null;
-  /** Red, green and blue, 0 to 1. */
-  readonly tint: readonly [number, number, number];
-  /** 0 is a mirror, 1 is chalk. */
-  readonly roughness: number;
-  readonly metallic: number;
-  readonly doubleSided: boolean;
-}
-
-interface TextureInfo {
-  readonly index: number;
-}
-
-interface GltfJson {
-  readonly materials?: readonly {
-    readonly name?: string;
-    readonly doubleSided?: boolean;
-    readonly normalTexture?: TextureInfo;
-    readonly pbrMetallicRoughness?: {
-      readonly baseColorFactor?: readonly number[];
-      readonly baseColorTexture?: TextureInfo;
-      readonly roughnessFactor?: number;
-      readonly metallicFactor?: number;
-    };
+/** The parts of a GLB that the game reads by itself. */
+export interface GltfJson {
+  readonly accessors?: readonly {
+    readonly bufferView: number;
+    readonly byteOffset?: number;
+    readonly componentType: number;
+    readonly count: number;
+    readonly type: string;
+    readonly normalized?: boolean;
   }[];
-  readonly textures?: readonly {
-    readonly source?: number;
-    readonly extensions?: { readonly EXT_texture_webp?: { readonly source: number } };
-  }[];
-  readonly images?: readonly { readonly bufferView: number; readonly mimeType: string }[];
   readonly bufferViews?: readonly { readonly byteOffset?: number; readonly byteLength: number }[];
-  readonly meshes?: readonly { readonly primitives: readonly { readonly material?: number }[] }[];
+  readonly materials?: readonly { readonly name?: string }[];
+  readonly meshes?: readonly {
+    readonly primitives: readonly {
+      readonly attributes: Readonly<Record<string, number>>;
+      readonly indices: number;
+      readonly material?: number;
+    }[];
+  }[];
   readonly nodes?: readonly { readonly name?: string; readonly mesh?: number }[];
 }
 
 const MAGIC = 0x46546c67;
 const HEADER = 20;
 
-/**
- * Reads the materials of a GLB. The loader of Babylon.js would make PBR materials of them, which cost
- * more on every pixel than the rest of the town, and a large download.
- */
-export function readMaterials(file: ArrayBuffer): {
-  readonly materials: readonly GlbMaterial[];
-  /** Per node with a mesh, which material each of its parts has. */
-  readonly parts: ReadonlyMap<string, readonly number[]>;
-} {
+export function openGlb(file: ArrayBuffer): { readonly json: GltfJson; readonly binary: number } {
   const view = new DataView(file);
   if (file.byteLength < HEADER || view.getUint32(0, true) !== MAGIC) throw new Error('Not a GLB');
   const length = view.getUint32(12, true);
   const json = JSON.parse(
     new TextDecoder().decode(new Uint8Array(file, HEADER, length)),
   ) as GltfJson;
-  const binary = HEADER + length + 8;
+  return { json, binary: HEADER + length + 8 };
+}
 
-  const picture = (info: TextureInfo | undefined): Blob | null => {
-    const texture = info && json.textures?.[info.index];
-    const image =
-      json.images?.[texture?.extensions?.EXT_texture_webp?.source ?? texture?.source ?? -1];
-    const place = image && json.bufferViews?.[image.bufferView];
-    if (!place) return null;
-    const bytes = new Uint8Array(file, binary + (place.byteOffset ?? 0), place.byteLength);
-    return new Blob([bytes], { type: image.mimeType });
-  };
-
-  const materials = (json.materials ?? []).map((material, index): GlbMaterial => {
-    const { baseColorFactor, baseColorTexture, roughnessFactor, metallicFactor } =
-      material.pbrMetallicRoughness ?? {};
-    const [red = 1, green = 1, blue = 1] = baseColorFactor ?? [];
-    return {
-      name: material.name ?? `material-${index}`,
-      color: picture(baseColorTexture),
-      normal: picture(material.normalTexture),
-      tint: [red, green, blue],
-      roughness: roughnessFactor ?? 1,
-      metallic: metallicFactor ?? 1,
-      doubleSided: material.doubleSided ?? false,
-    };
-  });
-  const parts = new Map<string, readonly number[]>();
+/** Per node with a mesh, the names of the materials of its parts. The loader is told to skip materials. */
+export function readMaterials(file: ArrayBuffer): ReadonlyMap<string, readonly string[]> {
+  const { json } = openGlb(file);
+  const parts = new Map<string, readonly string[]>();
   for (const { name, mesh } of json.nodes ?? []) {
     const primitives = mesh === undefined ? undefined : json.meshes?.[mesh]?.primitives;
-    if (name && primitives)
-      parts.set(
-        name,
-        primitives.map(({ material }) => material ?? 0),
-      );
+    if (!name || !primitives) continue;
+    parts.set(
+      name,
+      primitives.map(({ material }) => json.materials?.[material ?? 0]?.name ?? ''),
+    );
   }
-  return { materials, parts };
+  return parts;
+}
+
+const ARRAYS = { 5121: Uint8Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array };
+const SIZES: Readonly<Record<string, number>> = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
+
+/** The numbers of one accessor. Shades and places in a picture come back between 0 and 1. */
+export function readNumbers(
+  file: ArrayBuffer,
+  { json, binary }: ReturnType<typeof openGlb>,
+  index: number,
+): Float32Array {
+  const accessor = json.accessors?.[index];
+  const place = accessor && json.bufferViews?.[accessor.bufferView];
+  const Numbers = ARRAYS[accessor?.componentType as keyof typeof ARRAYS] as
+    (typeof ARRAYS)[keyof typeof ARRAYS] | undefined;
+  if (!accessor || !place || !Numbers) throw new Error('Unknown numbers in a GLB');
+  const start = binary + (place.byteOffset ?? 0) + (accessor.byteOffset ?? 0);
+  const values = new Float32Array(
+    new Numbers(file, start, accessor.count * (SIZES[accessor.type] ?? 1)),
+  );
+  if (accessor.normalized) {
+    const most = 2 ** (Numbers.BYTES_PER_ELEMENT * 8) - 1;
+    for (let at = 0; at < values.length; at += 1) values[at] = (values[at] ?? 0) / most;
+  }
+  return values;
 }

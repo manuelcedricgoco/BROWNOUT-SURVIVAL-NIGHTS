@@ -10,6 +10,7 @@ import {
 } from '@brownout/shared';
 import type { MeshSketch } from './MeshSketch';
 import type { Painter } from './structures';
+import { lintels } from './townPieces';
 
 /** The places that can be entered: their walls, what stands inside, floors, roofs and the bunker. */
 
@@ -20,9 +21,6 @@ const WOOD = '#7a5c36';
 const CONCRETE = '#6b6d66';
 const LAKE = '#27424a';
 const GOODS = ['#b9432f', '#4f8a3f', '#e2c33b', '#4a90b8', '#d9d4c2', '#8a7850'];
-/** Doorways are this high; above them the wall goes on. */
-const DOORWAY = 2.4;
-const WIDE_DOORWAY = 3.2;
 
 interface Look {
   readonly wall: string;
@@ -414,33 +412,6 @@ export function paintBuildings(
     sketchAt(at).box(wall, width, height - bottom, depth, { ...at, y: (height + bottom) / 2 });
   }
   paintSigns(sketchAt);
-}
-
-/** The gaps between two pieces of the same wall. */
-function lintels(structures: readonly Structure[]) {
-  const walls = structures.filter(({ kind }) => kind === 'buildingWall');
-  return walls.flatMap((from) => {
-    const alongX = from.width > from.depth;
-    const end = (box: Structure, side: number): number =>
-      alongX ? box.x + (side * box.width) / 2 : box.z + (side * box.depth) / 2;
-    const next = walls.filter((to) => {
-      const inLine = alongX
-        ? to.z === from.z && to.width > to.depth
-        : to.x === from.x && to.depth > to.width;
-      return inLine && end(to, -1) - end(from, 1) > 2 && end(to, -1) - end(from, 1) < 5;
-    });
-    return next.map((to) => {
-      const [start, stop] = [end(from, 1), end(to, -1)];
-      const middle = (start + stop) / 2;
-      return {
-        at: alongX ? { x: middle, z: from.z } : { x: from.x, z: middle },
-        width: alongX ? stop - start : from.width,
-        depth: alongX ? from.depth : stop - start,
-        height: from.height,
-        bottom: stop - start > 3.5 ? WIDE_DOORWAY : DOORWAY,
-      };
-    });
-  });
 }
 
 function paintSigns(sketchAt: (point: Point) => MeshSketch): void {

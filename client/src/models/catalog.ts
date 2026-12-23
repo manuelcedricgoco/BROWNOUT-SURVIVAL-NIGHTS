@@ -1,35 +1,59 @@
-import armsBottle from '../assets/characters/arms-bottle.glb?url';
-import armsFists from '../assets/characters/arms-fists.glb?url';
-import armsHandle from '../assets/characters/arms-handle.glb?url';
-import armsLong from '../assets/characters/arms-long.glb?url';
-import armsPistol from '../assets/characters/arms-pistol.glb?url';
-import house from '../assets/buildings/house.glb?url';
-import bolo from '../assets/weapons/bolo.glb?url';
-import pistol from '../assets/weapons/pistol.glb?url';
-import shotgun from '../assets/weapons/shotgun.glb?url';
+import armsKit from '../assets/characters/arms.glb?url';
+import survivor from '../assets/characters/survivor.glb?url';
+import homes from '../assets/buildings/homes.glb?url';
+import landmarks from '../assets/buildings/landmarks.glb?url';
+import places from '../assets/buildings/places.glb?url';
+import safehouse from '../assets/buildings/safehouse.glb?url';
+import nature from '../assets/environment/nature.glb?url';
+import street from '../assets/environment/street.glb?url';
+import base from '../assets/gameplay/base.glb?url';
+import supplies from '../assets/gameplay/supplies.glb?url';
+import furniture from '../assets/props/furniture.glb?url';
+import tools from '../assets/tools/tools.glb?url';
+import drivable from '../assets/vehicles/drivable.glb?url';
+import wrecks from '../assets/vehicles/wrecks.glb?url';
+import weapons from '../assets/weapons/weapons.glb?url';
 import brute from '../assets/zombies/brute.glb?url';
+import carabao from '../assets/zombies/carabao.glb?url';
 import crawler from '../assets/zombies/crawler.glb?url';
+import dog from '../assets/zombies/dog.glb?url';
+import mushroom from '../assets/zombies/mushroom.glb?url';
+import mutation from '../assets/zombies/mutation.glb?url';
+import root from '../assets/zombies/root.glb?url';
 import runner from '../assets/zombies/runner.glb?url';
 import walker from '../assets/zombies/walker.glb?url';
 
-/**
- * Every finished model. Whatever is not listed here is drawn with simple shapes, and so is a listed
- * model until it is downloaded or when that fails. `docs/ASSETS.md` says which are still missing.
- */
+/** Bodies with a skeleton. Until one is downloaded, or when that fails, simple shapes take its place. */
 export const MODEL_URLS = {
   walker,
   runner,
   brute,
   crawler,
-  house,
-  pistol,
-  bolo,
-  shotgun,
-  armsHandle,
-  armsPistol,
-  armsLong,
-  armsBottle,
-  armsFists,
+  dog,
+  mushroom,
+  root,
+  carabao,
+  mutation,
+  survivor,
+} as const;
+
+/** Files with many things that do not move by themselves. */
+export const KIT_URLS = {
+  homes,
+  landmarks,
+  places,
+  safehouse,
+  nature,
+  street,
+  furniture,
+  wrecks,
+  base,
+  supplies,
+  tools,
+  drivable,
+  weapons,
+  arms: armsKit,
 } as const;
 
 export type ModelId = keyof typeof MODEL_URLS;
+export type KitId = keyof typeof KIT_URLS;

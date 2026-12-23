@@ -21,6 +21,8 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { engineTone, loudestEngine } from '../src/audio/engines';
 import { Lighting } from '../src/environment/Lighting';
 import { MeshSketch } from '../src/environment/MeshSketch';
+import { reshape, wholeOf } from '../src/models/kits';
+import { ModelLibrary } from '../src/models/ModelLibrary';
 import type { SoftShadows } from '../src/environment/SoftShadows';
 import { RemotePlayers } from '../src/player/RemotePlayers';
 import { Spectator } from '../src/player/Spectator';
@@ -28,6 +30,7 @@ import { headlightsFor } from '../src/vehicles/headlights';
 import { VehiclePoses } from '../src/vehicles/VehiclePoses';
 import { VehicleRenderer } from '../src/vehicles/VehicleRenderer';
 import { VEHICLE_LOOKS } from '../src/vehicles/vehicleShapes';
+import { fromDisk } from './assets';
 
 const engine = new NullEngine();
 const scene = new Scene(engine);
@@ -62,31 +65,51 @@ function rider(id: string, kind: VehicleKind | '', seat = 0): PlayerState {
   return player;
 }
 
-function build(kind: VehicleKind) {
+const drivable = await new ModelLibrary(scene, fromDisk).kit('drivable');
+
+function build(kind: VehicleKind, look: 'simple' | 'model') {
   const sketch = new MeshSketch();
   VEHICLE_LOOKS[kind].draw(sketch);
-  return sketch.build(kind, scene, material);
+  const mesh = sketch.build(kind, scene, material);
+  const model = wholeOf(drivable?.get(kind) ?? []);
+  if (look === 'model' && model) reshape(mesh, model);
+  return mesh;
 }
 
+const LOOKS = VEHICLE_KINDS.flatMap((kind) => [
+  { kind, look: 'simple' as const },
+  { kind, look: 'model' as const },
+]);
+
 describe('drawn vehicles', () => {
-  it.each(VEHICLE_KINDS)('%s fills its length and width, and stands on its wheels', (kind) => {
-    const { length, width } = VEHICLES[kind];
-    const { minimum, maximum } = build(kind).getBoundingInfo().boundingBox;
-    expect(maximum.z).toBeLessThanOrEqual(length / 2 + 0.01);
-    expect(minimum.z).toBeGreaterThanOrEqual(-length / 2 - 0.01);
-    expect(maximum.x).toBeLessThanOrEqual(width / 2 + 0.01);
-    expect(minimum.x).toBeGreaterThanOrEqual(-width / 2 - 0.01);
-    expect(maximum.z - minimum.z).toBeGreaterThan(length * 0.85);
-    expect(maximum.x - minimum.x).toBeGreaterThan(width * 0.8);
-    expect(minimum.y).toBeGreaterThan(0.1);
-    for (const { x, z, diameter } of VEHICLE_LOOKS[kind].wheels) {
-      expect(Math.abs(z) + diameter / 2).toBeLessThanOrEqual(length / 2 + 0.01);
-      expect(Math.abs(x)).toBeLessThan(width / 2);
+  it('have a model each, and wheels', () => {
+    for (const kind of VEHICLE_KINDS) {
+      expect(drivable?.has(kind), kind).toBe(true);
+      expect(drivable?.has(`${kind}Wheel`), kind).toBe(true);
     }
   });
 
-  it.each(VEHICLE_KINDS)('%s leaves every seat a clear view ahead', (kind) => {
-    const mesh = build(kind);
+  it.each(LOOKS)(
+    '$kind, $look, fills its length and width, and stands on its wheels',
+    ({ kind, look }) => {
+      const { length, width } = VEHICLES[kind];
+      const { minimum, maximum } = build(kind, look).getBoundingInfo().boundingBox;
+      expect(maximum.z).toBeLessThanOrEqual(length / 2 + 0.01);
+      expect(minimum.z).toBeGreaterThanOrEqual(-length / 2 - 0.01);
+      expect(maximum.x).toBeLessThanOrEqual(width / 2 + 0.01);
+      expect(minimum.x).toBeGreaterThanOrEqual(-width / 2 - 0.01);
+      expect(maximum.z - minimum.z).toBeGreaterThan(length * 0.85);
+      expect(maximum.x - minimum.x).toBeGreaterThan(width * 0.8);
+      expect(minimum.y).toBeGreaterThan(0.1);
+      for (const { x, z, diameter } of VEHICLE_LOOKS[kind].wheels) {
+        expect(Math.abs(z) + diameter / 2).toBeLessThanOrEqual(length / 2 + 0.01);
+        expect(Math.abs(x)).toBeLessThan(width / 2);
+      }
+    },
+  );
+
+  it.each(LOOKS)('$kind, $look, leaves every seat a clear view ahead', ({ kind, look }) => {
+    const mesh = build(kind, look);
     const positions = mesh.getVerticesData('position') ?? [];
     const indices = mesh.getIndices() ?? [];
     const corner = (at: number): Vector3 => Vector3.FromArray(positions, (indices[at] ?? 0) * 3);
