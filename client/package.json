@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@babylonjs/core": "^9.40.0",
+    "@babylonjs/loaders": "^9.40.0",
     "@brownout/shared": "0.1.0",
     "@colyseus/sdk": "^0.18.10",
     "firebase": "^13.5.1"

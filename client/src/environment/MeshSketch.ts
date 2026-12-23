@@ -117,11 +117,14 @@ export class MeshSketch {
     return this;
   }
 
-  build(name: string, scene: Scene, material: Material): Mesh {
+  /** `tile` is how many metres one repeat of the material's picture covers, for materials with one. */
+  build(name: string, scene: Scene, material: Material, tile?: number): Mesh {
     const [first, ...rest] = this.parts;
     if (!first) throw new Error(`${name} has no parts`);
     const mesh = new Mesh(name, scene);
-    first.merge(rest, true).applyToMesh(mesh);
+    const data = first.merge(rest, true);
+    if (tile) data.uvs = unfold(data, tile);
+    data.applyToMesh(mesh);
     mesh.material = material;
     mesh.isPickable = false;
     this.parts.length = 0;
@@ -145,6 +148,21 @@ export class MeshSketch {
     this.parts.push(data);
     return this;
   }
+}
+
+/** Lays a picture flat on every face, from the side it looks to most. */
+function unfold({ positions, normals }: VertexData, tile: number): Float32Array {
+  const count = (positions?.length ?? 0) / 3;
+  const uvs = new Float32Array(count * 2);
+  for (let index = 0; index < count; index += 1) {
+    const [x = 0, y = 0, z = 0] = positions?.slice(index * 3, index * 3 + 3) ?? [];
+    const [nx = 0, ny = 0, nz = 0] = normals?.slice(index * 3, index * 3 + 3) ?? [];
+    const flat = Math.abs(ny) > Math.abs(nx) && Math.abs(ny) > Math.abs(nz);
+    const [u, v] = flat ? [x, z] : Math.abs(nx) > Math.abs(nz) ? [z, y] : [x, y];
+    uvs[index * 2] = u / tile;
+    uvs[index * 2 + 1] = v / tile;
+  }
+  return uvs;
 }
 
 /** Flat-shaded faces that all look away from `centre`. */

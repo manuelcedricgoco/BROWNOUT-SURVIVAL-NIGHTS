@@ -23,6 +23,7 @@ import { Safehouse } from '../environment/Safehouse';
 import { SoftShadows } from '../environment/SoftShadows';
 import { buildTown, type Town } from '../environment/Town';
 import type { Quality } from '../game/settings';
+import { ModelLibrary } from '../models/ModelLibrary';
 import { RemotePlayers } from '../player/RemotePlayers';
 import type { Headlights } from '../vehicles/headlights';
 import type { VehiclePoses } from '../vehicles/VehiclePoses';
@@ -60,6 +61,7 @@ export class TownScene {
   private readonly engine: Engine;
   private readonly scene: Scene;
   private readonly camera: FreeCamera;
+  private readonly models: ModelLibrary;
   private readonly lighting: Lighting;
   private readonly safehouse: Safehouse;
   private readonly items: ItemRenderer;
@@ -110,7 +112,10 @@ export class TownScene {
     this.camera.minZ = 0.05;
     this.camera.fov = 1.15;
 
-    const town = buildTown(this.scene);
+    this.models = new ModelLibrary(this.scene);
+    const town = buildTown(this.scene, this.models, (source, places) =>
+      this.lighting.limitLampsOn(source, places),
+    );
     this.town = town;
     this.lighting = new Lighting(this.scene, town.glow);
     this.lighting.limitLamps([...town.districts, ...town.undergrowth], town.bunker);
@@ -122,11 +127,12 @@ export class TownScene {
     this.items = new ItemRenderer(this.scene);
     const { templates } = this.items;
     this.icons = new ItemIcons((kind) => paintIcon(templates[kind], kind));
-    this.zombies = new ZombieRenderer(this.scene);
+    this.zombies = new ZombieRenderer(this.scene, this.models);
     this.vehicles = new VehicleRenderer(this.scene);
     this.teammates = new RemotePlayers(this.scene, localSessionId);
-    this.weapon = new WeaponView(this.scene, this.camera);
-    this.lighting.excludeFromFlashlight(this.weapon.parts);
+    this.weapon = new WeaponView(this.scene, this.camera, this.models, (mesh) =>
+      this.lighting.excludeFromFlashlight([mesh]),
+    );
     window.addEventListener('resize', this.onResize);
     document.addEventListener('visibilitychange', this.onVisibility);
     this.applyQuality();
@@ -204,7 +210,8 @@ export class TownScene {
       deltaSeconds,
     });
     this.safehouse.update(state, this.time, deltaSeconds);
-    const { itemDistance, undergrowthDistance, animationDistance, viewDistance } = this.preset;
+    const { itemDistance, undergrowthDistance, animationDistance, detailDistance, viewDistance } =
+      this.preset;
     const visibility = Math.min(viewDistance, this.lighting.visibility);
     this.town.show(view, visibility, undergrowthDistance);
     this.items.update(state, this.time, view, Math.min(itemDistance, visibility));
@@ -216,6 +223,7 @@ export class TownScene {
       camera: view,
       visibility,
       animationDistance,
+      detailDistance,
       shadows: this.shadows,
     });
     const { shadows } = this;
@@ -266,6 +274,7 @@ export class TownScene {
     // The view distance differs between all levels, so this only runs when the level changes.
     this.preset = preset;
     this.camera.maxZ = preset.viewDistance;
+    this.models.setRelief(preset.relief);
     this.lighting.configure({ ...preset, phone: this.phone });
     this.particles.setLimit(preset.particles);
     this.spores.setLimit(Math.ceil(preset.particles / 2));

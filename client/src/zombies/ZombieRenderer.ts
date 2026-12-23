@@ -1,79 +1,29 @@
-import '@babylonjs/core/Meshes/instancedMesh';
-import type { InstancedMesh } from '@babylonjs/core/Meshes/instancedMesh';
-import type { Material } from '@babylonjs/core/Materials/material';
-import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 import {
   floorHeight,
   isUnderground,
-  ZOMBIE_KINDS,
   ZOMBIES,
   type Point,
   type SurvivalState,
   type ZombieKind,
-  type ZombieMode,
 } from '@brownout/shared';
 import { isWithin, smoothing, turnTowards } from '../environment/interpolation';
-import { MeshSketch } from '../environment/MeshSketch';
 import { createPaintedMaterial } from '../environment/materials';
 import type { SoftShadows } from '../environment/SoftShadows';
-import { BODIES, type Body } from './zombieShapes';
-
-/** How far the arms are raised in each state: hanging, reaching or striking. */
-const ARMS: Readonly<Record<ZombieMode, number>> = {
-  idle: 0.1,
-  patrol: 0.15,
-  investigate: 0.35,
-  detect: 0.8,
-  chase: 1.35,
-  attack: 1.7,
-  search: 0.4,
-  return: 0.15,
-  aim: 0.2,
-  charge: 1,
-  recover: 0.05,
-  dead: 0.3,
-};
-
-/** How far a four-legged body lowers its head in each state. */
-const HEAD: Readonly<Record<ZombieMode, number>> = {
-  idle: 0.2,
-  patrol: 0.3,
-  investigate: 0.1,
-  detect: -0.25,
-  chase: 0,
-  attack: 0.1,
-  search: 0.55,
-  return: 0.3,
-  aim: 0.6,
-  charge: 0.45,
-  recover: 0.5,
-  dead: 0.2,
-};
-
-/** How far an upright body leans forward. The rest stand straight. */
-const LEAN: Partial<Record<ZombieMode, number>> = {
-  chase: 0.12,
-  aim: 0.42,
-  charge: 0.25,
-  recover: 0.15,
-};
+import type { ModelLibrary } from '../models/ModelLibrary';
+import type { InfectedBody } from './body';
+import { InfectedCrowd, MODELLED } from './InfectedCrowd';
+import { buildTemplates, SimpleBody, type Templates } from './SimpleBody';
+import { BODIES } from './zombieShapes';
 
 /** Longest and shortest time to spread one movement update over, in seconds. */
 const GLIDE = { min: 0.05, max: 0.25 } as const;
 
-interface Templates {
-  readonly torso: Mesh;
-  readonly leg: Mesh;
-  readonly reach: Mesh;
-}
-
 interface ZombieView {
   readonly root: TransformNode;
-  readonly torso: InstancedMesh;
-  readonly reach: InstancedMesh;
-  readonly legs: readonly InstancedMesh[];
+  readonly kind: ZombieKind;
+  body: InfectedBody;
   /** Offsets the animation so a horde does not walk in step. */
   readonly offset: number;
   /** The last position from the server and how long to take to get there. */
@@ -81,25 +31,38 @@ interface ZombieView {
   goalZ: number;
   glide: number;
   sinceGoal: number;
-  stride: number;
-  lean: number;
-  /** 0 standing, 1 on the ground. */
-  fallen: number;
   /** Height of the body's origin above the floor. */
   lift: number;
 }
 
 /**
- * Draws zombies as instanced parts: a torso, arms or a head, and two or four legs. A full horde costs a few
+ * Draws zombies where the server says they are, as models or as simple shapes. A full horde costs a few
  * draw calls per kind. What they do comes from the replicated mode; nothing is decided here.
  */
 export class ZombieRenderer {
   private readonly templates: Readonly<Record<ZombieKind, Templates>>;
   private readonly views = new Map<string, ZombieView>();
 
-  constructor(private readonly scene: Scene) {
+  private readonly crowds = new Map<ZombieKind, InfectedCrowd>();
+
+  constructor(
+    private readonly scene: Scene,
+    models?: ModelLibrary,
+  ) {
     const material = createPaintedMaterial(scene, 'zombies', '#080a07');
     this.templates = buildTemplates(scene, material);
+    for (const kind of models ? MODELLED : []) {
+      void models?.load(kind).then((model) => {
+        if (!model) return;
+        this.crowds.set(kind, new InfectedCrowd(scene, kind, model));
+        // Those already here change their looks where they stand.
+        for (const view of this.views.values()) {
+          if (view.kind !== kind) continue;
+          view.body.dispose();
+          view.body = this.createBody(kind, view.root, view.offset);
+        }
+      });
+    }
   }
 
   /** Where a zombie is drawn right now. */
@@ -134,6 +97,8 @@ export class ZombieRenderer {
     visibility: number;
     /** Further away than this limbs do not move. */
     animationDistance: number;
+    /** Models closer than this have all their detail. */
+    detailDistance?: number;
     shadows: SoftShadows;
   }): void {
     const { state, time, deltaSeconds, camera } = options;
@@ -149,9 +114,9 @@ export class ZombieRenderer {
         view.goalZ = zombie.z;
         this.views.set(id, view);
       }
-      const { root, torso, reach, legs, offset } = view;
+      const { root, body } = view;
       const { mode, kind } = zombie;
-      const { stance, legsAt } = BODIES[kind];
+      const { stance } = BODIES[kind];
       const { radius, hitRadius = radius } = ZOMBIES[kind];
       const { dx, dz } = glide(view, zombie, deltaSeconds);
       root.rotation.y = turnTowards(root.rotation.y, zombie.yaw, blend);
@@ -169,87 +134,47 @@ export class ZombieRenderer {
       );
       if (mode !== 'dead' && !isWithin(zombie, camera, options.animationDistance)) return;
 
-      // Legs move with the distance really covered, so feet do not slide.
-      const speed = Math.min(6, Math.hypot(dx, dz) / Math.max(deltaSeconds, 1e-3));
-      view.stride += (Math.hypot(dx, dz) * 2.1) / (legsAt[0]?.y ?? 1);
-      const swing = Math.min(1, speed / 1.2) * 0.6;
-      legs.forEach((leg, index) => {
-        // Diagonal pairs: the left front leg goes with the right hind leg.
-        leg.rotation.x = Math.sin(view.stride) * (index % 3 === 0 ? swing : -swing);
+      const moved = Math.hypot(dx, dz);
+      view.lift = body.animate({
+        mode,
+        moved,
+        speed: Math.min(6, moved / Math.max(deltaSeconds, 1e-3)),
+        time,
+        deltaSeconds,
+        distance: Math.hypot(root.position.x - camera.x, root.position.z - camera.z),
       });
-
-      const fourLegged = stance === 'fourLegged';
-      const [scraping] = legs;
-      if (fourLegged && mode === 'aim' && scraping) {
-        scraping.rotation.x = Math.max(0, Math.sin(time * 9)) * 0.6;
-      }
-      const strike = mode === 'attack' ? Math.sin(time * 11 + offset) * 0.5 : 0;
-      const pose = fourLegged ? HEAD[mode] : -ARMS[mode];
-      const turn = pose + strike + Math.sin(time * 1.7 + offset) * 0.06;
-      reach.rotation.x += (turn - reach.rotation.x) * smoothing(8, deltaSeconds);
-      torso.rotation.z = Math.sin(view.stride * 0.5 + offset) * 0.07;
-      // On four legs only the head turns: the body would come off its legs and neck.
-      const looking = mode === 'search' || mode === 'idle' ? Math.sin(time + offset) * 0.35 : 0;
-      if (fourLegged) reach.rotation.y = looking;
-      else torso.rotation.y = looking;
-
-      const dead = mode === 'dead';
-      view.fallen = dead ? Math.min(1, view.fallen + deltaSeconds * 2.6) : 0;
-      if (stance === 'lying') {
-        view.lift = dead ? 0.12 : 0.3 + Math.abs(Math.sin(view.stride)) * 0.05;
-      } else if (fourLegged) {
-        // Onto its side.
-        root.rotation.z = (Math.PI / 2) * view.fallen ** 2;
-        view.lift = radius * 0.45 * view.fallen;
-      } else {
-        view.lean += ((LEAN[mode] ?? 0) - view.lean) * smoothing(8, deltaSeconds);
-        root.rotation.x = -(Math.PI / 2) * view.fallen ** 2 + view.lean;
-        view.lift = 0.2 * view.fallen;
-      }
       root.position.y = floor + view.lift;
     });
 
     for (const [id, view] of this.views) {
       if (state.zombies.has(id)) continue;
+      view.body.dispose();
       view.root.dispose();
       this.views.delete(id);
     }
+    for (const crowd of this.crowds.values()) crowd.update(options.detailDistance);
   }
 
   private createView(id: string, kind: ZombieKind, offset: number): ZombieView {
-    const template = this.templates[kind];
-    const { stance, limbScale, torsoAt, reachAt, legsAt } = BODIES[kind];
-    const lying = stance === 'lying';
     const root = new TransformNode(`zombie-${id}`, this.scene);
-    if (lying) root.rotation.x = Math.PI / 2 - 0.12;
-    // Lying bodies are laid flat, so their middle has to sit over the position on the ground.
-    const middle = lying ? torsoAt : 0;
-    const attach = (mesh: Mesh, x: number, y: number, z: number): InstancedMesh => {
-      const part = mesh.createInstance(`${mesh.name}-${id}`);
-      part.parent = root;
-      part.position.set(x, y - middle, z);
-      return part;
-    };
-    const limb = (mesh: Mesh, x: number, y: number, z: number): InstancedMesh => {
-      const part = attach(mesh, x, y, z);
-      part.scaling.set(limbScale.x, limbScale.y, limbScale.z);
-      return part;
-    };
     return {
       root,
-      torso: attach(template.torso, 0, torsoAt, 0),
-      reach: limb(template.reach, 0, reachAt.y, reachAt.z),
-      legs: legsAt.map(({ x, y, z }) => limb(template.leg, x, y, z)),
+      kind,
+      body: this.createBody(kind, root, offset),
       offset,
       goalX: 0,
       goalZ: 0,
       glide: GLIDE.min,
       sinceGoal: 0,
-      stride: offset,
-      lean: 0,
-      fallen: 0,
-      lift: lying ? 0.3 : 0,
+      lift: BODIES[kind].stance === 'lying' ? 0.3 : 0,
     };
+  }
+
+  private createBody(kind: ZombieKind, root: TransformNode, offset: number): InfectedBody {
+    return (
+      this.crowds.get(kind)?.join(root, offset) ??
+      new SimpleBody(this.templates[kind], kind, root, offset)
+    );
   }
 }
 
@@ -274,33 +199,4 @@ function glide(view: ZombieView, to: Point, deltaSeconds: number): { dx: number;
   position.x += dx;
   position.z += dz;
   return { dx, dz };
-}
-
-/** One hidden mesh for every different shape, to make instances of. */
-function buildTemplates(scene: Scene, material: Material): Readonly<Record<ZombieKind, Templates>> {
-  const meshes = new Map<Body['torso'], Mesh>();
-  const meshOf = (name: string, draw: Body['torso']): Mesh => {
-    let mesh = meshes.get(draw);
-    if (!mesh) {
-      const sketch = new MeshSketch();
-      draw(sketch);
-      mesh = sketch.build(`zombie-${name}`, scene, material);
-      mesh.isVisible = false;
-      meshes.set(draw, mesh);
-    }
-    return mesh;
-  };
-  return Object.fromEntries(
-    ZOMBIE_KINDS.map((kind) => {
-      const { torso, reach, leg } = BODIES[kind];
-      return [
-        kind,
-        {
-          torso: meshOf(`${kind}-torso`, torso),
-          reach: meshOf(`${kind}-reach`, reach),
-          leg: meshOf(`${kind}-leg`, leg),
-        },
-      ];
-    }),
-  ) as Record<ZombieKind, Templates>;
 }

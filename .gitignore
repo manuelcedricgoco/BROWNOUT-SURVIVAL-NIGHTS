@@ -28,3 +28,7 @@ secrets/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Blender scripts and backups
+__pycache__/
+*.blend1

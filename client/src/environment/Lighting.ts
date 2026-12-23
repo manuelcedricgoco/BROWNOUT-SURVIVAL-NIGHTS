@@ -18,25 +18,46 @@ import {
 } from '@brownout/shared';
 import type { Headlights } from '../vehicles/headlights';
 import { smoothing } from './interpolation';
+import { Sky } from './Sky';
 import { SunShadows } from './SunShadows';
 
 interface Mood {
+  /** Of the fog and the horizon. */
   readonly sky: Color3;
+  /** Straight above. */
+  readonly zenith: Color3;
+  /** 0 to 1. */
+  readonly stars: number;
   readonly ambient: number;
   readonly sun: number;
   readonly sunColor: Color3;
   readonly fog: number;
 }
 
-function mood(sky: string, ambient: number, sun: number, sunColor: string, fog: number): Mood {
+function mood(
+  [sky, zenith]: readonly [string, string],
+  ambient: number,
+  sun: number,
+  sunColor: string,
+  fog: number,
+  stars = 0,
+): Mood {
   const color = (hex: string): Color3 => Color3.FromHexString(hex);
-  return { sky: color(sky), ambient, sun, sunColor: color(sunColor), fog };
+  return {
+    sky: color(sky),
+    zenith: color(zenith),
+    stars,
+    ambient,
+    sun,
+    sunColor: color(sunColor),
+    fog,
+  };
 }
 
-const DAY = mood('#93a09c', 0.72, 0.75, '#ffe9c4', 0.011);
-const DUSK = mood('#6b3f2c', 0.42, 0.45, '#ff9a5a', 0.017);
-const NIGHT = mood('#05070b', 0.075, 0.1, '#8ba6d6', 0.036);
-const DAWN = mood('#8d7468', 0.55, 0.5, '#ffc9a0', 0.022);
+const DAY = mood(['#93a09c', '#5d7a86'], 0.72, 0.75, '#ffe9c4', 0.011);
+const DUSK = mood(['#6b3f2c', '#2b2a3a'], 0.42, 0.45, '#ff9a5a', 0.017);
+const NIGHT = mood(['#05070b', '#0a0f1a'], 0.075, 0.1, '#8ba6d6', 0.036, 1);
+const DAWN = mood(['#8d7468', '#4d5d70'], 0.55, 0.5, '#ffc9a0', 0.022);
 
 const MOODS: Readonly<Record<GamePhase, Mood>> = {
   lobby: DUSK,
@@ -87,12 +108,15 @@ export class Lighting {
   /** The light outside, also while the player cannot see it. */
   private readonly outside = {
     sky: DUSK.sky.clone(),
+    zenith: DUSK.zenith.clone(),
+    stars: DUSK.stars,
     ambient: DUSK.ambient,
     sun: DUSK.sun,
     sunColor: DUSK.sunColor.clone(),
     fog: DUSK.fog,
   };
   private readonly sky = DUSK.sky.clone();
+  private readonly dome: Sky;
   /** 0 outside, 1 underground. */
   private depth = 0;
   private readonly shadows: SunShadows;
@@ -109,6 +133,7 @@ export class Lighting {
     this.ambient.groundColor = Color3.FromHexString('#20242c');
     this.sun = new DirectionalLight('sun', new Vector3(-0.4, -1, 0.3), scene);
     this.shadows = new SunShadows(this.sun);
+    this.dome = new Sky(scene);
 
     this.flashlight = new SpotLight(
       'flashlight',
@@ -145,12 +170,18 @@ export class Lighting {
   /** Every light costs time on every pixel, so lamps skip the districts they cannot reach. */
   limitLamps(districts: readonly AbstractMesh[], bunker: readonly AbstractMesh[]): void {
     this.emergency.includedOnlyMeshes = [...bunker];
+    for (const mesh of districts) this.limitLampsOn(mesh, [mesh]);
+  }
+
+  /** The same for a mesh that stands in several places. Its copies share their lights. */
+  limitLampsOn(source: AbstractMesh, places: readonly AbstractMesh[]): void {
     for (const lamp of [...this.lamps, this.interior]) {
-      for (const mesh of districts) {
+      const inReach = places.some((mesh) => {
         const { minimumWorld, maximumWorld } = mesh.getBoundingInfo().boundingBox;
         const nearest = Vector3.Clamp(lamp.position, minimumWorld, maximumWorld);
-        if (Vector3.Distance(nearest, lamp.position) > lamp.range) lamp.excludedMeshes.push(mesh);
-      }
+        return Vector3.Distance(nearest, lamp.position) <= lamp.range;
+      });
+      if (!inReach) lamp.excludedMeshes.push(source);
     }
   }
 
@@ -192,6 +223,8 @@ export class Lighting {
 
     const { outside } = this;
     Color3.LerpToRef(outside.sky, target.sky, blend, outside.sky);
+    Color3.LerpToRef(outside.zenith, target.zenith, blend, outside.zenith);
+    outside.stars += (target.stars - outside.stars) * blend;
     outside.fog += (target.fog - outside.fog) * blend;
     const shaded = this.shadows.isDrawnAt(outside.sun) ? AMBIENT_WITH_SHADOWS : 1;
     outside.ambient += (target.ambient * shaded - outside.ambient) * blend;
@@ -210,6 +243,13 @@ export class Lighting {
     Color3.LerpToRef(outside.sunColor, NIGHT.sunColor, this.depth, this.sun.diffuse);
 
     this.shadows.update(camera.globalPosition);
+    this.dome.update({
+      horizon: this.sky,
+      zenith: outside.zenith,
+      glow: outside.sunColor,
+      direction: this.sun.direction,
+      stars: outside.stars,
+    });
 
     const powered = phase === 'night' ? options.generatorOn : phase !== 'ended';
     this.power += ((powered ? 1 : 0) - this.power) * smoothing(powered ? 3 : 1.6, deltaSeconds);

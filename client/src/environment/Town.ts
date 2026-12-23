@@ -1,4 +1,5 @@
 import type { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import type { Scene } from '@babylonjs/core/scene';
@@ -28,7 +29,11 @@ import {
   paintFloors,
   withoutHoles,
 } from './interiors';
-import { createPaintedMaterial } from './materials';
+import grimeUrl from '../assets/textures/grime.webp?url';
+import soilUrl from '../assets/textures/soil.webp?url';
+import type { ModelLibrary } from '../models/ModelLibrary';
+import { addDetail, createPaintedMaterial } from './materials';
+import { standModels, TOWN_MODELS } from './townModels';
 import { PAINTERS, paintPalm } from './structures';
 
 /** The town is cut into square districts, so the camera can skip the ones behind it. */
@@ -38,6 +43,9 @@ const GROUND_SIZE = 80;
 /** Grass goes on this far beyond the edge, where fog and palms hide the end of it. */
 const GROUND_REACH = WORLD_HALF_SIZE + 40;
 const POLE_HEIGHT = 5;
+/** Metres that one repeat of the pictures covers. */
+const GRIME_TILE = 5;
+const SOIL_TILE = 4;
 
 export interface Town {
   /** Everything that never moves. */
@@ -56,6 +64,9 @@ export interface Town {
 const BUNKER_KEY = 'bunker';
 
 interface District {
+  /** Buildings that have a model, drawn simply until it is here. */
+  readonly standIns: MeshSketch;
+  readonly standInGlow: MeshSketch;
   readonly sketch: MeshSketch;
   readonly glow: MeshSketch;
   readonly plants: MeshSketch;
@@ -90,14 +101,30 @@ const PADDIES: readonly Rectangle[] = [
 ];
 
 /** Builds the static town from the same structure list the server collides against. */
-export function buildTown(scene: Scene): Town {
+export function buildTown(
+  scene: Scene,
+  models?: ModelLibrary,
+  /** Told about every mesh that joins the town later, and the places where it stands. */
+  onModel: (source: Mesh, places: readonly AbstractMesh[]) => void = () => undefined,
+): Town {
   const painted = createPaintedMaterial(scene, 'town');
+  const ground = createPaintedMaterial(scene, 'ground');
+  if (models) {
+    addDetail(painted, grimeUrl, 1.3);
+    addDetail(ground, soilUrl, 1.6);
+  }
   const glow = createPaintedMaterial(scene, 'town-glow');
   const districts = new Map<string, District>();
   const district = (key: string): District => {
     let found = districts.get(key);
     if (!found) {
-      found = { sketch: new MeshSketch(), glow: new MeshSketch(), plants: new MeshSketch() };
+      found = {
+        sketch: new MeshSketch(),
+        glow: new MeshSketch(),
+        plants: new MeshSketch(),
+        standIns: new MeshSketch(),
+        standInGlow: new MeshSketch(),
+      };
       districts.set(key, found);
     }
     return found;
@@ -109,8 +136,14 @@ export function buildTown(scene: Scene): Town {
     const index = counts.get(structure.kind) ?? 0;
     counts.set(structure.kind, index + 1);
     const below = structure.base === BUNKER.floor;
-    const { sketch, glow: lit } = below ? district(BUNKER_KEY) : districtAt(structure);
-    PAINTERS[structure.kind](sketch, lit, structure, index);
+    const place = below ? district(BUNKER_KEY) : districtAt(structure);
+    const modelled = structure.kind in TOWN_MODELS;
+    PAINTERS[structure.kind](
+      modelled ? place.standIns : place.sketch,
+      modelled ? place.standInGlow : place.glow,
+      structure,
+      index,
+    );
   }
   paintSafehouse(districtAt(SAFEHOUSE).sketch);
   paintBuildings((point) => districtAt(point).sketch, STRUCTURES);
@@ -121,13 +154,25 @@ export function buildTown(scene: Scene): Town {
   const meshes: Mesh[] = [];
   const undergrowth: Mesh[] = [];
   const lights: Mesh[] = [];
-  for (const [key, { sketch, glow: lit, plants }] of districts) {
-    if (!sketch.isEmpty) meshes.push(sketch.build(`district-${key}`, scene, painted));
+  const standIns: Mesh[] = [];
+  for (const [key, { sketch, glow: lit, plants, ...simple }] of districts) {
+    if (!sketch.isEmpty) meshes.push(sketch.build(`district-${key}`, scene, painted, GRIME_TILE));
+    if (!simple.standIns.isEmpty) {
+      const mesh = simple.standIns.build(`district-stand-in-${key}`, scene, painted, GRIME_TILE);
+      standIns.push(mesh);
+      meshes.push(mesh);
+    }
+    if (!simple.standInGlow.isEmpty) {
+      const mesh = simple.standInGlow.build(`glow-stand-in-${key}`, scene, glow);
+      standIns.push(mesh);
+      lights.push(mesh);
+    }
     if (!lit.isEmpty) lights.push(lit.build(`glow-${key}`, scene, glow));
-    if (!plants.isEmpty) undergrowth.push(plants.build(`plants-${key}`, scene, painted));
+    if (!plants.isEmpty)
+      undergrowth.push(plants.build(`plants-${key}`, scene, painted, GRIME_TILE));
   }
   for (const [key, sketch] of paintGround()) {
-    meshes.push(sketch.build(`ground-${key}`, scene, painted));
+    meshes.push(sketch.build(`ground-${key}`, scene, ground, SOIL_TILE));
   }
   const bunker = meshes.filter(({ name }) => name.endsWith(BUNKER_KEY));
   // These never lose power, and glow in any light.
@@ -138,11 +183,22 @@ export function buildTown(scene: Scene): Town {
   lights.push(lamps.build('emergency', scene, emergency));
 
   for (const mesh of [...meshes, ...undergrowth]) mesh.receiveShadows = true;
-  const everything = [...meshes, ...lights, ...undergrowth].map((mesh) => {
+  const kept = (mesh: AbstractMesh) => {
     freeze(mesh);
     const { minimumWorld, maximumWorld } = mesh.getBoundingInfo().boundingBox;
-    return { mesh, from: minimumWorld, to: maximumWorld, isPlant: undergrowth.includes(mesh) };
-  });
+    const isPlant = undergrowth.some((plants) => plants === mesh);
+    return { mesh, from: minimumWorld, to: maximumWorld, isPlant };
+  };
+  let everything = [...meshes, ...lights, ...undergrowth].map(kept);
+  if (models) {
+    void standModels(models, glow, onModel).then((standing) => {
+      // Without the models the simple shapes stay.
+      if (!standing) return;
+      everything = everything.filter(({ mesh }) => !standIns.some((simple) => simple === mesh));
+      for (const mesh of standIns) mesh.dispose();
+      everything.push(...standing.map(kept));
+    });
+  }
   return {
     districts: meshes,
     undergrowth,
@@ -310,7 +366,7 @@ function fraction(value: number): number {
   return value - Math.floor(value);
 }
 
-function freeze(mesh: Mesh): void {
+function freeze(mesh: AbstractMesh): void {
   mesh.freezeWorldMatrix();
   mesh.doNotSyncBoundingInfo = true;
 }
