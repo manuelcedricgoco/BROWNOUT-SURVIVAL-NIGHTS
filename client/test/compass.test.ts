@@ -52,11 +52,11 @@ describe('compass', () => {
     const near = at('near', 0, 40);
     const shown = bearings(facing(0), [far, near, at('aside', 30, 100)]);
     expect(shown.map(({ name }) => name)).toEqual(['', 'near', 'aside']);
-    // Not when they are 0.18 of the way to the edge apart.
-    expect(bearings(facing(0), [at('far', 11, 90), near]).map(({ name }) => name)).toEqual([
-      'far',
-      'near',
-    ]);
+    // "Safehouse" and "Hospital" need a third of the way to the edge on a phone.
+    const names = (degrees: number) =>
+      bearings(facing(0), [at('far', degrees, 90), near]).map(({ name }) => name);
+    expect(names(19)).toEqual(['', 'near']);
+    expect(names(21)).toEqual(['far', 'near']);
   });
 });
 

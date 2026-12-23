@@ -30,7 +30,7 @@
 
 | Folder        | Contents                                                         |
 | ------------- | ---------------------------------------------------------------- |
-| `constants/`  | Balance, nights, weapons, zombies, items, safehouse, town layout |
+| `constants/`  | Balance, nights, weapons, zombies, items, town layout and places |
 | `types/`      | Game enums and Firestore document shapes                         |
 | `schemas/`    | Zod schemas for client messages, Colyseus schemas for room state |
 | `protocols/`  | Message names and payloads, join error codes, collection names   |
@@ -106,8 +106,18 @@ kind special (slowing hits, spores, a charge) are optional numbers in `ZOMBIES`;
 behaviour never depends on a kind's name, only spawning does. On the client, `zombieShapes.ts` describes each body in three parts, and
 bodies that use the same part share its mesh.
 
+**Heights.** `floorHeight(point)` gives every position its one height: 0, or less on the
+ramp and in the bunker. Heights of zombies and items are therefore never sent, and paths stay a flat grid. A
+structure has a `base` as well as a height, and rays, sight and reach are tested in three dimensions, so nothing
+passes between the levels.
+
+**Places.** `PLACES` in `constants/places.ts` says where each place is, what it holds and how many zombies wait
+there. `InventorySystem`, `SpawnDirector`, the compass and the drawing all read it. `StructureSet` keeps structures in
+8 m squares, so nothing is compared with the whole town.
+
 **Zombie paths.** Each destination has a flow field: a search over a 1 m grid, shared by every zombie
-going there, so a horde costs about the same as one zombie. Standing barricades cost extra steps, so
+going there, so a horde costs about the same as one zombie. An exact field reaches 60 steps from its goal;
+zombies further away share fields towards 8 m squares. Standing barricades cost extra steps, so
 zombies prefer an open way in and break through when there is none.
 
 **Cost.** Eight players and about 100 zombies take 2 to 3 ms of the 50 ms available per tick on a
@@ -167,7 +177,8 @@ download. `MeshSketch` merges coloured shapes into few meshes, and zombies, item
 weapons are drawn as instances. `ItemIcons` paints the pictures in the bag from the same shapes. WebGL is enough;
 WebGPU is not used. Only the flashlight and a
 few lamps are real lights; street lamps just glow. Every character has a soft spot of shadow, all in one
-draw call.
+draw call. The town is drawn in districts, and those beyond the view distance are switched off. Under the ground
+the sky's light fades within half a second, and only the bunker's own red lamps and flashlights are left.
 
 | Level  | View distance | Sun shadows            | Plants      | Lamps light up | Particles |
 | ------ | ------------- | ---------------------- | ----------- | -------------- | --------- |

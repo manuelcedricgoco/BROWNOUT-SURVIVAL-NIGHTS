@@ -9,7 +9,8 @@
 ## Premise
 
 San Dalisay is a fictional farming town inspired by Occidental Mindoro: a plaza and church, a
-market, sari-sari stores, bahay kubo, and rice fields on every side. Brownouts are ordinary here.
+market, sari-sari stores, bahay kubo, and rice fields on every side, with a hospital, an army camp, a lake and
+a forgotten bunker at its edges. Brownouts are ordinary here.
 Then, one night, the power fails and the dead walk in from the fields. The team has to last seven
 nights.
 
@@ -19,21 +20,52 @@ nights.
    slows the dead inside it. Flashlights run on batteries, and give their owner away.
 2. **Bayanihan.** Players survive by helping each other. They share one stash, anyone downed can be
    revived, and the match is lost only when nobody is standing.
-3. **Going out is a choice.** Supplies are spread around town, away from the safehouse.
+3. **Going out is a choice.** What the next night takes lies in town, near the safehouse. Better gear waits
+   further out.
 
 ## A day and a night
 
 | Phase | Length       | What happens                                                                                           |
 | ----- | ------------ | ------------------------------------------------------------------------------------------------------ |
-| Day   | 75 s         | Fresh supplies appear. Search the town, repair the generator, board up the safehouse.                  |
+| Day   | 240 s        | Fresh supplies appear. Search the town, repair the generator, board up the safehouse.                  |
 | Dusk  | 25 s         | It gets dark. Time to go back.                                                                         |
 | Night | 150 to 240 s | The grid fails and the dead arrive, faster and faster until sunrise.                                   |
 | Dawn  | 20 s         | The remaining zombies are gone, dead and downed players return, and everyone recovers up to 50 health. |
 
-Surviving night seven wins. The match ends in defeat when no player is on their feet.
+Surviving night seven wins. The match ends in defeat when no player is on their feet. All seven nights take
+about 56 minutes. At 45 seconds before dusk the church bell tells everyone to head back.
 
 A few zombies wander the town by day: two, plus one per night, plus one for every two players. They are
-walkers, and from day 2 one in four is a dog.
+walkers, and from day 2 one in four is a dog. More wait inside the special places; see below.
+
+At night zombies appear at least 35 m from every living player and at most 90 m from one. Those left further
+than 90 m from everyone at nightfall are removed, so they do not take up room in the horde.
+
+## The town and its places
+
+The town is 240 x 240 m, with the plaza in the middle and roads to every place. On foot, and sprinting where
+stamina allows, the furthest place is about 30 seconds from the safehouse, so two fit into any day.
+
+| Place                         | Where     | Finds each day                                      | Residents |
+| ----------------------------- | --------- | --------------------------------------------------- | --------- |
+| San Dalisay Hospital          | Northwest | 3 medicines, 1 food or drink                        | 2         |
+| San Dalisay Elementary School | In town   | 1 backpack, 2 of clothing or batteries              | 2         |
+| Public Market                 | In town   | 2 of any food, drink or clothing                    | 1         |
+| Highway Stores, three shops   | East      | 4 of anything but guns                              | 2         |
+| Camp Dalisay, an army base    | Northeast | 2 guns or vests, 2 piles of ammunition              | 3         |
+| The Bunker                    | Southwest | 4 of anything, 2 MRE rations, 1 cure, 1 gun or vest | 4         |
+
+- Every place holds one find more for each three players. Guns and gear still wait for their first night.
+- **Residents** are zombies waiting inside by day: one more from night 3, two more from night 6, and one more
+  for each three players. They are of the kinds of the coming night, without those that charge. They
+  do not appear within 10 m of a living player.
+- **The bunker** lies 3 m underground, down a single ramp. It is always dark, so a flashlight gives its owner
+  away there by day too, and red lamps mark the way out. Walls and earth stop everything between the levels. It
+  is no shelter: at night the dead come down the ramp.
+- **Water:** drinking leaves an empty bottle. Holding the interact button for 1.5 seconds at a kitchen faucet
+  (hospital, school), the fountain on the plaza, the hand pump at the western farms or the shore of the lake fills all of them.
+- **A compass** at the top of the screen shows north, the safehouse and the places with their distances. The
+  name of a place appears on entering it.
 
 ## The seven nights
 
@@ -146,7 +178,8 @@ slots, and 24 pistol rounds and a set of batteries in the backpack.
 | -------------------------------------------- | ------------------------------------------- | ----- |
 | Canned sardines, corned beef, fruit cocktail | 40, 50 hunger; 25 hunger and 15 thirst      | 5     |
 | MRE ration                                   | 90 hunger                                   | 3     |
-| Water bottle                                 | 50 thirst                                   | 5     |
+| Water bottle                                 | 50 thirst; leaves an empty bottle           | 5     |
+| Empty bottle                                 | Can be refilled                             | 5     |
 | Energy drink                                 | Walks and sprints 25% faster for 45 seconds | 5     |
 | Cure injection                               | Ends an infection                           | 3     |
 | Bandage                                      | 15 health; slows an infection for 2 minutes | 5     |
@@ -174,9 +207,10 @@ and returning at dawn does.
 
 ## Finding things
 
-Each day places the fuel, scrap, food, water and wood the team needs, and at least one cure injection. On top
-come 6 random finds, plus one for every two players, with better gear on later nights. A gun lies
-there with ammunition, and guns the team owns get ammunition every day.
+Each day places the fuel, scrap, food, water and wood the team needs, and at least one cure injection, all in
+town. On top come 3 random finds in town, 6 at the farms and houses around it, and what the special places hold,
+with better gear on later nights. A gun lies there with ammunition, and guns the team owns get ammunition every
+day. The table is for what lies in town.
 
 | Item                           | Mostly found at               |
 | ------------------------------ | ----------------------------- |
@@ -225,8 +259,8 @@ achievements and recent matches are kept with the account.
    players, which clear the first nights and are usually overrun between nights three and five.
 2. Blender models with animation in place of the simple shapes.
 3. Recorded sound. All current sounds are generated in the browser.
-4. More building interiors; only the safehouse can be entered.
+4. Doors that open and close, upper floors, and boards on other buildings.
 5. More objectives, such as escorts and a radio call.
-6. A bigger town with special locations, vehicles and crafting.
+6. Vehicles and crafting.
 7. Settings for field of view and key bindings.
 8. Filipino language option.

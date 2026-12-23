@@ -13,7 +13,7 @@ import { el, setText } from './dom';
 /** Half of what the compass shows, in radians. */
 const HALF_ANGLE = Math.PI / 3;
 /** Names closer together than this share of half the width would run into each other. */
-const NAME_SPACE = 0.18;
+const NAME_SPACE = 0.34;
 /** Someone who walks in and out of a place does not need its name every time. */
 const REPEAT_SECONDS = 30;
 

@@ -42,6 +42,10 @@ Cooperative first-person zombie survival for PC and Android browsers. npm worksp
 - Balance numbers live in `shared/src/constants/`. Bump `PROTOCOL_VERSION` for incompatible changes
   to messages, room state or shared simulation.
 - The display name rule exists in both `shared/src/schemas/messages.ts` and `firebase/firestore.rules`.
+- Every position has one height, from `floorHeight` in `shared`. Never send heights of zombies or items, and never
+  place something to walk on above something else.
+- The special places, their finds and their residents are in `shared/src/constants/places.ts`; `shared/test/places.test.ts` and
+  `server/test/paths.test.ts` check that everything placed there can be reached.
 - Graphics levels live in `client/src/scenes/graphics.ts`. Never set `renderListPredicate` on a shadow map:
   it makes Babylon rebuild every shader on every frame.
 - Both `vercel.json` and `firebase.json` carry the Content Security Policy. A new outside service needs an

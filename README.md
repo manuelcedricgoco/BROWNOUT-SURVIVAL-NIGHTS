@@ -9,7 +9,8 @@ A cooperative first-person zombie survival horror game that runs in PC and Andro
 eight players hold San Dalisay, a fictional rural town inspired by Occidental Mindoro, through
 seven increasingly difficult nights.
 
-**Status:** playable. Lobbies with room codes, the town and its safehouse, scavenging, a shared stash,
+**Status:** playable. Lobbies with room codes, the town with its safehouse, hospital, army base and bunker,
+scavenging, a shared stash,
 barricades, the generator, nine kinds of zombies, the seven-night campaign and saved progress all
 work. Models are simple shapes and sounds are generated; balance still needs playtesting, and it has not
 been played on a physical Android phone yet, only with emulated touch. See the
