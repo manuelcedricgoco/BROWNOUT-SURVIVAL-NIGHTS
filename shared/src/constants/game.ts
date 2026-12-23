@@ -13,7 +13,7 @@ export const TICK_MS = 1000 / TICK_RATE;
 export const TICK_SECONDS = 1 / TICK_RATE;
 
 /** Phase lengths in seconds. Night length varies per night; see constants/nights.ts. */
-export const DAY_SECONDS = 75;
+export const DAY_SECONDS = 240;
 export const DUSK_SECONDS = 25;
 export const DAWN_SECONDS = 20;
 

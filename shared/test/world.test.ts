@@ -14,9 +14,11 @@ import {
   MAX_SLOTS,
   NIGHTS,
   nightSpeedFactor,
+  PLACES,
   PLAYER_RADIUS,
   PLAYER_SPAWNS,
   PLAZA_LAMPS,
+  residentCount,
   resolveCircle,
   SPRINT_SPEED,
   stepMovement,
@@ -143,6 +145,12 @@ describe('zombie kinds', () => {
       const steps = ((charge?.from ?? 0) / (charge?.speed ?? 1)) * WALK_SPEED;
       expect(steps, kind).toBeGreaterThan(radius + PLAYER_RADIUS);
     }
+  });
+
+  it('wait inside places in larger numbers later on and for larger teams', () => {
+    const counts = [1, 3, 6].map((night) => residentCount(PLACES.hospital, night, 1));
+    expect(counts).toEqual([2, 3, 4]);
+    expect(residentCount(PLACES.bunker, 7, 8)).toBe(8);
   });
 
   it('include a dog among every four strays from day 2', () => {

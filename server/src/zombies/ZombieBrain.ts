@@ -2,6 +2,7 @@ import {
   distanceSquared,
   hasLineOfSight,
   ITEM_SPAWNS,
+  placeAt,
   PLAYER_RADIUS,
   ZOMBIES,
   type BarricadeId,
@@ -272,7 +273,9 @@ export class ZombieBrain {
 
   private startPatrol(zombie: ZombieEntity): void {
     const nearby = ITEM_SPAWNS.filter(
-      (point) => distanceSquared(point, zombie.home) < PATROL_RADIUS ** 2,
+      (point) =>
+        distanceSquared(point, zombie.home) < PATROL_RADIUS ** 2 &&
+        placeAt(point) === placeAt(zombie.home),
     );
     zombie.goal = nearby.length > 0 ? this.world.pick(nearby) : zombie.home;
     this.enter(zombie, 'patrol', WALK_TIMEOUT_MS);

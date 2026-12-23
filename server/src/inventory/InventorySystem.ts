@@ -9,6 +9,7 @@ import {
   isClothing,
   isConsumable,
   isVest,
+  isTownArea,
   isWeaponItem,
   ITEM_KINDS,
   ITEM_SPAWNS,
@@ -32,7 +33,7 @@ import { stopReload, type PlayerSession } from '../players/PlayerSession.js';
 import type { World } from '../rooms/World.js';
 import type { SurvivalSystem } from '../survival/SurvivalSystem.js';
 import { addItem, clearSlot, moveSlot, takeFromSlot, usableSlot } from './bag.js';
-import { ammoFor, planSupplies } from './supplies.js';
+import { ammoFor, planSupplies, type Supply } from './supplies.js';
 
 const DROP_DISTANCE = 0.9;
 /** Time to let go of the button, or the player would pocket the backpack they just took off. */
@@ -54,12 +55,20 @@ export class InventorySystem {
     for (const id of this.placed) state.items.delete(id);
     this.placed.clear();
 
-    const free = shuffle(ITEM_SPAWNS, random);
-    for (const { kind, quantity } of planSupplies(night, sessions.size, this.gunsOwned(), random)) {
-      const index = this.choosePoint(free, kind);
-      const [point] = free.splice(index, 1);
-      if (!point) return;
-      this.placed.add(this.putDown(point, kind, quantity));
+    this.layOut(planSupplies(night, sessions.size, this.gunsOwned(), random));
+  }
+
+  /** Puts each of these somewhere in its place. What finds no free spot there is left out. */
+  layOut(supplies: readonly Supply[]): void {
+    const free = new Map<Supply['place'], ItemSpawn[]>();
+    for (const spot of shuffle(ITEM_SPAWNS, this.world.random)) {
+      const place = isTownArea(spot.area) ? 'town' : spot.area;
+      free.set(place, [...(free.get(place) ?? []), spot]);
+    }
+    for (const { kind, quantity, place } of supplies) {
+      const spots = free.get(place) ?? [];
+      const [spot] = spots.splice(this.choosePoint(spots, kind), 1);
+      if (spot) this.placed.add(this.putDown(spot, kind, quantity));
     }
   }
 

@@ -441,9 +441,14 @@ export const ZOMBIE_SPAWNS: readonly Point[] = [
 ];
 
 /** Parts of the present town. Supplies are found where they make sense; see `areas` in items.ts. */
-export type TownArea = 'clinic' | 'garage' | 'home' | 'farm' | 'church' | 'plaza';
+export const TOWN_AREAS = ['clinic', 'garage', 'home', 'farm', 'church', 'plaza'] as const;
+export type TownArea = (typeof TOWN_AREAS)[number];
 /** The places hold their own finds, and so do the farms and houses around them. */
 export type LootArea = TownArea | PlaceId | 'outskirts';
+
+export function isTownArea(area: LootArea): area is TownArea {
+  return (TOWN_AREAS as readonly string[]).includes(area);
+}
 
 export interface ItemSpawn extends Point {
   readonly area: LootArea;

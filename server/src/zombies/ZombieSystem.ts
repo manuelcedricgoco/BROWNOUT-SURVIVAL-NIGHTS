@@ -102,6 +102,19 @@ export class ZombieSystem {
     return true;
   }
 
+  /** Removes zombies further than this from every living player, in metres. */
+  removeBeyond(distance: number): void {
+    const { world } = this;
+    const living = world.livingPlayers();
+    if (living.length === 0) return;
+    for (const [id, { state }] of world.zombies) {
+      if (living.some((player) => distanceSquared(player, state) <= distance ** 2)) continue;
+      this.brain.forget(id);
+      world.zombies.delete(id);
+      world.state.zombies.delete(id);
+    }
+  }
+
   clear(): void {
     for (const id of this.world.zombies.keys()) this.brain.forget(id);
     this.world.zombies.clear();

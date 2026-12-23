@@ -1,12 +1,22 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
+  BUNKER,
+  distanceSquared,
+  floorHeight,
+  NIGHTS,
+  PLACE_IDS,
+  placeAt,
+  PLACES,
   PLAYER_EYE_HEIGHT,
+  residentCount,
   resolveCircle,
   ServerMessage,
   TICK_RATE,
   VESTS,
   WEAPONS,
+  ZOMBIE_SPAWNS,
   ZOMBIES,
+  type Point,
   type ZombieKind,
   type ZombieMode,
 } from '@brownout/shared';
@@ -287,7 +297,12 @@ describe('spawning', () => {
       simulation.addPlayer({ sessionId: 'a', uid: 'uid-ana', displayName: 'Ana' });
       simulation.addPlayer({ sessionId: 'b', uid: 'uid-ben', displayName: 'Ben' });
       simulation.director.start(day);
-      return [count('walker'), count('dog')];
+      const outside = [...simulation.world.zombies.values()].filter(({ home }) => !placeAt(home));
+      const kinds = outside.map(({ state }) => state.kind);
+      return [
+        kinds.filter((kind) => kind === 'walker').length,
+        kinds.filter((kind) => kind === 'dog').length,
+      ];
     };
     expect(strays(1)).toEqual([4, 0]);
     expect(strays(2)).toEqual([4, 1]);
@@ -329,6 +344,129 @@ describe('spawning', () => {
       ({ state }) => state.kind === 'mutation',
     );
     expect(mutation?.health).toBeCloseTo(health);
+  });
+});
+
+/** Always the same numbers, from 0 to 1. */
+function seeded(seed: number): () => number {
+  return () => {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  };
+}
+
+/** A new match with players in these places. They stay on their feet. */
+function matchAt(places: readonly Point[], night: number, timeScale: number): Simulation {
+  const match = new Simulation({ random: seeded(night + places.length), timeScale });
+  places.forEach((_, index) => {
+    match.addPlayer({ sessionId: `${index}`, uid: `uid-${index}`, displayName: 'Player' });
+  });
+  match.director.start(night);
+  [...match.world.sessions.values()].forEach(({ state }, index) => {
+    const at = places[index]!;
+    Object.assign(state, { ...at, y: floorHeight(at) });
+  });
+  return match;
+}
+
+const PLAZA = { x: 0, z: -15 };
+
+describe('residents', () => {
+  it.each(NIGHTS.map(({ night }) => night))(
+    'wait inside before night %i with its kinds, and none that charge',
+    (night) => {
+      const { world } = matchAt([PLAZA, PLAZA, PLAZA], night, 0);
+      const zombies = [...world.zombies.values()];
+      for (const id of PLACE_IDS) {
+        const residents = zombies.filter(({ home }) => placeAt(home) === id);
+        expect(residents.length, id).toBe(residentCount(PLACES[id], night, 3));
+        for (const { state } of residents) {
+          expect(NIGHTS[night - 1]!.weights[state.kind], state.kind).toBeGreaterThan(0);
+          expect(ZOMBIES[state.kind].charge, state.kind).toBeUndefined();
+        }
+      }
+    },
+  );
+
+  it('do not appear next to someone who spent the night there', () => {
+    const match = matchAt([PLACES.bunker], 1, 0);
+    match.zombies.clear();
+    for (let phase = 0; phase < 4; phase += 1) match.director.update(1000);
+    expect(match.world.state.phase).toBe('day');
+    const [player] = [...match.world.sessions.values()];
+    const near = [...match.world.zombies.values()].filter(
+      ({ home }) => distanceSquared(home, player!.state) < 8 ** 2,
+    );
+    expect(near).toEqual([]);
+  });
+
+  it('stay in their place while nobody bothers them', () => {
+    const match = matchAt([PLAZA], 1, 0);
+    for (let tick = 0; tick < 60 * TICK_RATE; tick += 1) match.step();
+    const strayed = [...match.world.zombies.values()].filter(
+      ({ home, goal }) => placeAt(home) !== placeAt(goal),
+    );
+    expect(strayed).toEqual([]);
+  });
+});
+
+describe('the horde', () => {
+  /** Where zombies come from in a whole night with players in these places. */
+  function origins(places: readonly Point[]): Point[] {
+    const match = matchAt(places, 7, 10);
+    match.director.update(1000);
+    match.director.update(1000);
+    const found: Point[] = [];
+    while (match.world.state.phase === 'night') {
+      match.world.zombies.clear();
+      for (const { state } of match.world.sessions.values()) state.health = 100;
+      match.step();
+      for (const { home } of match.world.zombies.values()) found.push(home);
+    }
+    expect(found.length).toBeGreaterThan(80);
+    return found;
+  }
+
+  const far = { x: 115, z: 115 };
+  it.each<[string, readonly Point[]]>([
+    ['at the safehouse', [PLAZA]],
+    ['spread out', [PLAZA, far, { x: -100, z: 20 }, { x: -60, z: -60 }]],
+    ['in the bunker', [{ x: BUNKER.x, z: BUNKER.z + 2 }]],
+    ['in the corner of the map', [far]],
+  ])('comes from at least 35 and at most 90 metres away from players %s', (_name, places) => {
+    for (const origin of origins(places)) {
+      const nearest = Math.min(...places.map((at) => Math.sqrt(distanceSquared(origin, at))));
+      expect(nearest).toBeGreaterThanOrEqual(35);
+      expect(nearest).toBeLessThanOrEqual(90);
+    }
+  });
+
+  it('still comes from all around the safehouse', () => {
+    const used = new Set(origins([PLAZA]).map(({ x, z }) => `${x}, ${z}`));
+    for (const { x, z } of ZOMBIE_SPAWNS.slice(0, 11)) expect([...used]).toContain(`${x}, ${z}`);
+  });
+
+  it('leaves behind who is too far away when the night begins', () => {
+    const match = matchAt([PLAZA], 1, 0);
+    match.zombies.clear();
+    const near = match.zombies.spawn('walker', { x: 0, z: -65 }, 1);
+    const tooFar = match.zombies.spawn('walker', { x: 0, z: -110 }, 1);
+    match.director.update(1000);
+    expect(match.world.zombies.has(tooFar.id)).toBe(true);
+    match.director.update(1000);
+    expect(match.world.state.phase).toBe('night');
+    expect([...match.world.zombies.keys()]).toEqual([near.id]);
+    expect([...match.world.state.zombies.keys()]).toEqual([near.id]);
+  });
+
+  it('attacks someone who hides in the bunker', () => {
+    const match = matchAt([{ x: BUNKER.x - 6, z: BUNKER.z + 6 }], 1, 1);
+    match.zombies.clear();
+    match.director.update(1000);
+    match.director.update(1000);
+    const [player] = [...match.world.sessions.values()];
+    while (match.world.state.phase === 'night' && player!.state.health === 100) match.step();
+    expect(player!.state.health).toBeLessThan(100);
   });
 });
 

@@ -1,26 +1,39 @@
 import {
+  AMMO_KINDS,
   isWeaponItem,
   ITEM_KINDS,
   ITEMS,
+  OUTSKIRTS_LOOT,
+  PLACE_IDS,
+  PLACES,
+  WEAPON_ITEMS,
   WEAPONS,
   type AmmoKind,
   type ItemKind,
+  type Loot,
   type NightDefinition,
+  type PlaceId,
 } from '@brownout/shared';
 
-/** Something to put in one place in town. */
+/** Something to put in one spot. */
 export interface Supply {
   readonly kind: ItemKind;
   readonly quantity: number;
+  /** The part of the map it belongs in. `town` is around the plaza, near the safehouse. */
+  readonly place: PlaceId | 'town' | 'outskirts';
 }
 
 const CANS = ['sardines', 'cornedBeef', 'fruitCocktail'] as const;
-/** Gear found by chance every day, for one player. */
-const FINDS = 6;
+/** Gear found by chance every day around the plaza. The rest is a walk away. */
+const TOWN_FINDS = 3;
+const GEAR = ITEM_KINDS.filter((kind) => ITEMS[kind].find);
+/** How often things that are no gear turn up among a place's finds, compared to gear. */
+const PLAIN_WEIGHT = 3;
 
 /**
- * What to place for one day, most important first, because there are only so many places. `owned` are
- * the guns the team already has, which keep getting ammunition.
+ * What to place for one day, most important first, because there are only so many spots. All that a
+ * team needs for the night lies in town. `owned` are the guns the team already has, which keep getting
+ * ammunition.
  */
 export function planSupplies(
   night: NightDefinition,
@@ -34,10 +47,11 @@ export function planSupplies(
     Array.from({ length: Math.ceil(count / size) }, () => ({
       kind,
       quantity: size * ITEMS[kind].bundle,
+      place: 'town',
     }));
-  const cans = piles('sardines', players + 1).map(({ quantity }) => ({
+  const cans = piles('sardines', 1.5 * players + 1).map((supply) => ({
+    ...supply,
     kind: CANS[Math.floor(random() * CANS.length)] ?? 'sardines',
-    quantity,
   }));
 
   const supplies = [
@@ -64,12 +78,23 @@ export function planSupplies(
     if (ammo && !supplied.has(ammo)) supplies.push(...piles(ammo, 2 * pile));
   }
 
-  for (let find = 0; find < FINDS + Math.floor(players / 2); find += 1) {
-    const kind = chooseFind(night.night, random);
+  /** One find, with ammunition if it is a gun. */
+  const find = (kinds: readonly ItemKind[], place: Supply['place']): void => {
+    const kind = chooseFind(kinds, night.night, random);
+    if (!kind) return;
     const ammo = ammoFor(kind);
-    supplies.push({ kind, quantity: 1 });
-    if (ammo) supplies.push(...piles(ammo, pile));
-  }
+    const isAmmo = (AMMO_KINDS as readonly string[]).includes(kind);
+    supplies.push({ kind, quantity: (isAmmo ? pile : 1) * ITEMS[kind].bundle, place });
+    if (ammo) supplies.push({ kind: ammo, quantity: pile * ITEMS[ammo].bundle, place });
+  };
+  const search = (loot: readonly Loot[], place: Supply['place'], extra = 0): void => {
+    loot.forEach(({ kinds, count }, index) => {
+      for (let left = count + (index === 0 ? extra : 0); left > 0; left -= 1) find(kinds, place);
+    });
+  };
+  search([{ kinds: GEAR, count: TOWN_FINDS }], 'town');
+  for (const id of PLACE_IDS) search(PLACES[id].loot, id, Math.floor(players / 3));
+  search(OUTSKIRTS_LOOT, 'outskirts');
   return supplies;
 }
 
@@ -77,15 +102,25 @@ export function ammoFor(kind: ItemKind): AmmoKind | null {
   return isWeaponItem(kind) ? WEAPONS[kind].ammo : null;
 }
 
-function chooseFind(night: number, random: () => number): ItemKind {
-  const choices = ITEM_KINDS.flatMap((kind) => {
-    const { find } = ITEMS[kind];
-    return find && find.fromNight <= night ? [{ kind, weight: find.weight }] : [];
-  });
+function chooseFind(
+  kinds: readonly ItemKind[],
+  night: number,
+  random: () => number,
+): ItemKind | undefined {
+  const choices = kinds
+    .filter((kind) => firstNight(kind) <= night)
+    .map((kind) => ({ kind, weight: ITEMS[kind].find?.weight ?? PLAIN_WEIGHT }));
   let roll = random() * choices.reduce((sum, { weight }) => sum + weight, 0);
   for (const { kind, weight } of choices) {
     roll -= weight;
     if (roll < 0) return kind;
   }
-  return 'energyDrink';
+  return choices[0]?.kind;
+}
+
+/** The night from which something can be found. Ammunition comes with the first gun that takes it. */
+function firstNight(kind: ItemKind): number {
+  const guns = WEAPON_ITEMS.filter((gun) => WEAPONS[gun].ammo === kind);
+  if (guns.length > 0) return Math.min(...guns.map(firstNight));
+  return ITEMS[kind].find?.fromNight ?? 1;
 }

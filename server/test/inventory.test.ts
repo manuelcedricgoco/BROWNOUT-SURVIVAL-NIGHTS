@@ -414,16 +414,11 @@ describe('supplies', () => {
     expect([...items.values()].filter(({ kind }) => kind === 'bolo')).toHaveLength(1);
   });
 
-  it('adds six finds, and one more for every two players', () => {
-    for (const [players, finds] of [
-      [1, 6],
-      [2, 7],
-      [8, 10],
-    ] as const) {
-      const supplies = planSupplies(NIGHTS[0]!, players, NO_GUNS, seeded(3));
-      // Nothing that can be a find is placed for another reason on the first night.
-      expect(supplies.filter(({ kind }) => ITEMS[kind].find)).toHaveLength(finds);
-    }
+  it.each([1, 2, 8])('adds three finds in town for %i players', (players) => {
+    const supplies = planSupplies(NIGHTS[0]!, players, NO_GUNS, seeded(3));
+    // Nothing that can be a find is placed for another reason on the first night.
+    const finds = supplies.filter(({ kind, place }) => place === 'town' && ITEMS[kind].find);
+    expect(finds).toHaveLength(3);
   });
 
   it('keeps rare gear for later nights, and offers all of it by the last', () => {

@@ -1,4 +1,5 @@
 import { TOTAL_NIGHTS } from './game.js';
+import type { Place } from './places.js';
 import type { ZombieKind } from './zombies.js';
 
 export interface NightDefinition {
@@ -169,6 +170,12 @@ export const NIGHTS: readonly NightDefinition[] = [
 /** Zombies already wandering around town by day. */
 export function strayCount(night: number, playerCount: number): number {
   return 2 + night + Math.floor(playerCount / 2);
+}
+
+/** Zombies waiting inside a place by day. */
+export function residentCount(place: Place, night: number, playerCount: number): number {
+  const later = night >= 6 ? 2 : night >= 3 ? 1 : 0;
+  return place.residents + later + Math.floor(playerCount / 3);
 }
 
 /** How many of the strays are dogs. The rest are walkers. */

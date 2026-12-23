@@ -69,6 +69,7 @@ export class NightDirector {
     this.systems.inventory.stock(night);
     this.systems.generator.prepare(night);
     this.systems.spawner.placeStrays(night);
+    this.systems.spawner.placeResidents(night);
     this.setPhase('day', DAY_SECONDS);
   }
 

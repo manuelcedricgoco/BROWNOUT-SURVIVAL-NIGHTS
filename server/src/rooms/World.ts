@@ -1,5 +1,6 @@
 import {
   SurvivalState,
+  type PlayerState,
   type Point,
   type ServerMessagePayloads,
   type ZombieKind,
@@ -99,6 +100,13 @@ export class World {
     return [...this.sessions.values()].filter(
       ({ state }) => state.connected && state.status === 'alive',
     );
+  }
+
+  /** Everyone who is not dead, also those who are down or lost their connection. */
+  livingPlayers(): PlayerState[] {
+    return [...this.sessions.values()]
+      .map(({ state }) => state)
+      .filter(({ status }) => status !== 'dead');
   }
 
   pick<T>(values: readonly T[]): T {

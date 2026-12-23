@@ -1,14 +1,20 @@
 import {
   distanceSquared,
   ITEM_SPAWNS,
+  PLACE_IDS,
+  placeAt,
+  PLACES,
   playerScale,
+  residentCount,
   SAFEHOUSE,
   spawnIntervalFactor,
   strayCount,
   strayDogCount,
+  ZOMBIES,
   ZOMBIE_KINDS,
   ZOMBIE_SPAWNS,
   type NightDefinition,
+  type Point,
   type ZombieKind,
 } from '@brownout/shared';
 import type { World, ZombieEntity } from '../rooms/World.js';
@@ -21,10 +27,17 @@ const MUTATION_PROGRESS = 0.4;
 /** Strays keep at least this far from the safehouse, in metres. */
 const STRAY_DISTANCE = 26;
 const STRAY_SPAWNS = ITEM_SPAWNS.filter(
-  (point) => distanceSquared(point, SAFEHOUSE) > STRAY_DISTANCE ** 2,
+  (point) => distanceSquared(point, SAFEHOUSE) > STRAY_DISTANCE ** 2 && placeAt(point) === null,
 );
+/** Residents keep at least this far from someone who is already in their place, in metres. */
+const RESIDENT_DISTANCE = 10;
+/**
+ * The horde comes from at least `from` metres away from every living player, so nobody sees it appear,
+ * and at most `to` from one, so it arrives before sunrise.
+ */
+const SPAWN_DISTANCE = { from: 35, to: 90 } as const;
 
-/** Leaves a few strays in town by day and feeds in each night's zombies, faster towards sunrise. */
+/** Leaves a few zombies around by day and feeds in each night's zombies, faster towards sunrise. */
 export class SpawnDirector {
   private night: NightDefinition | null = null;
   private remaining = 0;
@@ -48,6 +61,25 @@ export class SpawnDirector {
     }
   }
 
+  /** Zombies of the coming night that wait where the best supplies are. */
+  placeResidents(night: NightDefinition): void {
+    for (const id of PLACE_IDS) {
+      const spots = ITEM_SPAWNS.filter(
+        (spot) => spot.area === id && nearest(spot, this.world.livingPlayers()) > RESIDENT_DISTANCE,
+      );
+      for (
+        let left = residentCount(PLACES[id], night.night, this.world.sessions.size);
+        left > 0 && spots.length > 0;
+        left -= 1
+      ) {
+        const spot = this.world.pick(spots);
+        spots.splice(spots.indexOf(spot), 1);
+        const kind = this.chooseKind(night, (other) => !ZOMBIES[other].charge);
+        this.zombies.spawn(kind, spot, night.healthMultiplier);
+      }
+    }
+  }
+
   begin(night: NightDefinition): void {
     const scale = playerScale(this.world.sessions.size);
     this.night = night;
@@ -56,6 +88,8 @@ export class SpawnDirector {
     this.untilNext = 0;
     this.untilDraw = 0;
     this.mutationDue = night.mutation;
+    // They would never get here, and only take up room in the horde.
+    this.zombies.removeBeyond(SPAWN_DISTANCE.to);
   }
 
   stop(): void {
@@ -76,7 +110,7 @@ export class SpawnDirector {
 
     const zombie = this.zombies.spawn(
       this.chooseKind(this.night),
-      this.world.pick(ZOMBIE_SPAWNS),
+      this.chooseSpawn(),
       this.night.healthMultiplier,
     );
     this.lureToPlayer(zombie);
@@ -90,7 +124,7 @@ export class SpawnDirector {
   private sendMutation(night: NightDefinition): void {
     this.mutationDue = false;
     const health = night.healthMultiplier * playerScale(this.world.sessions.size);
-    this.lureToPlayer(this.zombies.spawn('mutation', this.world.pick(ZOMBIE_SPAWNS), health));
+    this.lureToPlayer(this.zombies.spawn('mutation', this.chooseSpawn(), health));
   }
 
   private draw(dt: number): void {
@@ -107,12 +141,31 @@ export class SpawnDirector {
     if (players.length > 0) this.zombies.lure(zombie, this.world.pick(players).state);
   }
 
-  private chooseKind(night: NightDefinition): ZombieKind {
-    let roll = this.world.random();
-    for (const kind of ZOMBIE_KINDS) {
+  private chooseSpawn(): Point {
+    const players = this.world.livingPlayers();
+    const spawns = ZOMBIE_SPAWNS.map((point) => ({ point, distance: nearest(point, players) }));
+    const fitting = spawns.filter(
+      ({ distance }) => distance >= SPAWN_DISTANCE.from && distance <= SPAWN_DISTANCE.to,
+    );
+    if (fitting.length > 0) return this.world.pick(fitting).point;
+    return spawns.reduce((best, spawn) => (spawn.distance > best.distance ? spawn : best)).point;
+  }
+
+  private chooseKind(
+    night: NightDefinition,
+    allowed: (kind: ZombieKind) => boolean = () => true,
+  ): ZombieKind {
+    const kinds = ZOMBIE_KINDS.filter(allowed);
+    let roll = this.world.random() * kinds.reduce((sum, kind) => sum + night.weights[kind], 0);
+    for (const kind of kinds) {
       roll -= night.weights[kind];
       if (roll < 0) return kind;
     }
     return 'walker';
   }
+}
+
+/** Distance from a point to the player nearest to it. */
+function nearest(point: Point, players: readonly Point[]): number {
+  return Math.sqrt(Math.min(...players.map((player) => distanceSquared(point, player))));
 }
