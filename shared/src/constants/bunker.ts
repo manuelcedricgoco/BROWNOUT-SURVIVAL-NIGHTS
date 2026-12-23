@@ -55,6 +55,17 @@ export const BUNKER_STRUCTURES: readonly Structure[] = [
       EARTH,
     ),
   ),
+  // The ground in front of the ramp, or one could shoot down into the bunker through it.
+  {
+    kind: 'earth',
+    x: RAMP.fromX + 1,
+    z: RAMP.z,
+    width: 2,
+    depth: RAMP.width + WALL * 2,
+    height: 0,
+    base: BUNKER.floor,
+    walkOver: true,
+  },
   // A hall in front, and two rooms behind it with an opening each.
   wall(x, north - 1.65, WALL, 3.3, ceiling),
   wall(x, z, WALL, 6.6, ceiling),

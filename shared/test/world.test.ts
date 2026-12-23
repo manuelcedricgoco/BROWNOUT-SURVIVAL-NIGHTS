@@ -277,6 +277,30 @@ describe('findInteraction', () => {
     });
   });
 
+  it('does not reach through walls, but over a counter', () => {
+    // On both sides of the safehouse's east wall.
+    const [inside, outside] = [
+      { x: 5.2, z: -17 },
+      { x: 6.8, z: -17 },
+    ];
+    const items = new Map([['i', { ...outside, kind: 'sardines' as const }]]);
+    const players = new Map([['b', { ...outside, status: 'downed' as const }]]);
+    expect(findInteraction({ ...state, items, players }, carrying(inside), 'a')).toBeNull();
+    const beside = carrying({ x: 6.8, z: -15.5 });
+    expect(findInteraction({ ...state, items }, beside, 'a')).toEqual({ type: 'pickUp', id: 'i' });
+    expect(findInteraction({ ...state, players }, beside, 'a')).toEqual({
+      type: 'revive',
+      id: 'b',
+    });
+    // The crate on the plaza is only 0.8 metres high.
+    const behind = new Map([['i', { x: -4, z: 10.4, kind: 'sardines' as const }]]);
+    const front = carrying({ x: -4, z: 8.6 });
+    expect(findInteraction({ ...state, items: behind }, front, 'a')).toEqual({
+      type: 'pickUp',
+      id: 'i',
+    });
+  });
+
   it('explains what is missing', () => {
     expect(findInteraction(state, carrying(generator), 'a')).toEqual({
       type: 'unavailable',

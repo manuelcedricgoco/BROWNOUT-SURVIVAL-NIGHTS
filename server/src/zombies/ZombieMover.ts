@@ -1,7 +1,9 @@
 import {
   distanceSquared,
+  floorHeight,
   hasLineOfSight,
   isGeneratorRunning,
+  isUnderground,
   LIT_AREA,
   LIT_AREA_SPEED_FACTOR,
   resolveCircle,
@@ -15,8 +17,12 @@ import { cellIndex, FlowField } from './FlowField.js';
 
 /** Closer than this, zombies walk straight at their goal when nothing is in between. */
 const DIRECT_DISTANCE = 4;
-/** Fields kept per room, about 29 KB each. */
-const MAX_FIELDS = 64;
+/** Fields kept per room of each sort, about 115 KB each. */
+const MAX_FIELDS = 32;
+/** Zombies within this many steps walk to the exact place. */
+const NEAR_STEPS = 60;
+/** The others head for a place in the same square of this many metres, so they can share a field. */
+const FAR_SQUARE = 8;
 
 /** What ended a charge, other than a player. */
 export type Obstacle = { readonly barricade: BarricadeId | null };
@@ -24,7 +30,8 @@ export type Obstacle = { readonly barricade: BarricadeId | null };
 /** Walks zombies around the town. */
 export class ZombieMover {
   /** Least recently used first. */
-  private readonly fields = new Map<number, FlowField>();
+  private readonly near = new Map<number, FlowField>();
+  private readonly far = new Map<string, FlowField>();
   private fieldsVersion = 0;
 
   constructor(
@@ -39,7 +46,7 @@ export class ZombieMover {
     const direct =
       distanceSquared(state, goal) < DIRECT_DISTANCE ** 2 &&
       hasLineOfSight(state, goal, 0.3, this.barricades.colliders);
-    const next = direct ? goal : (this.fieldTo(goal).nextWaypoint(state) ?? goal);
+    const next = direct ? goal : (this.fieldTo(goal, state).nextWaypoint(state) ?? goal);
 
     const blocking = this.barricades.findBlocking(state, next, radius + 0.35);
     if (blocking !== null) {
@@ -57,6 +64,7 @@ export class ZombieMover {
       { x: state.x + dx * scale + push.x * dt, z: state.z + dz * scale + push.z * dt },
       radius,
       this.barricades.colliders,
+      floorHeight(state),
     );
     state.x = position.x;
     state.z = position.z;
@@ -79,6 +87,7 @@ export class ZombieMover {
       { x: state.x + forwardX * step, z: state.z + forwardZ * step },
       radius,
       this.barricades.colliders,
+      floorHeight(state),
     );
     const progress = (position.x - state.x) * forwardX + (position.z - state.z) * forwardZ;
     state.x = position.x;
@@ -97,23 +106,26 @@ export class ZombieMover {
     return distanceSquared(at, LIT_AREA) < LIT_AREA.radius ** 2 ? LIT_AREA_SPEED_FACTOR : 1;
   }
 
-  private fieldTo(goal: Point): FlowField {
+  private fieldTo(goal: Point, from: Point): FlowField {
     if (this.fieldsVersion !== this.barricades.version) {
-      this.fields.clear();
+      this.near.clear();
+      this.far.clear();
       this.fieldsVersion = this.barricades.version;
     }
-    const key = cellIndex(goal);
-    const field =
-      this.fields.get(key) ?? new FlowField(goal, (id) => this.barricades.isStanding(id));
-    this.fields.delete(key);
-    this.fields.set(key, field);
-    if (this.fields.size > MAX_FIELDS) {
-      for (const oldest of this.fields.keys()) {
-        this.fields.delete(oldest);
-        break;
-      }
+    const isStanding = (id: BarricadeId): boolean => this.barricades.isStanding(id);
+    // Searching the whole map on every step of every player would take most of a tick.
+    if (distanceSquared(goal, from) < NEAR_STEPS ** 2) {
+      const near = recall(this.near, cellIndex(goal), () => {
+        return new FlowField(goal, isStanding, NEAR_STEPS);
+      });
+      if (near.reaches(from)) return near;
     }
-    return field;
+    // Towards wherever in the square the first zombie was heading. By the time that matters, the exact
+    // field takes over. Above and below the ground can be far apart, so they never share.
+    const square = [goal.x, goal.z].map((value) => Math.floor(value / FAR_SQUARE)).join();
+    return recall(this.far, isUnderground(goal) ? `${square} below` : square, () => {
+      return new FlowField(goal, isStanding);
+    });
   }
 
   /** Keeps a horde from collapsing into a single point. */
@@ -134,4 +146,18 @@ export class ZombieMover {
     }
     return { x, z };
   }
+}
+
+/** Returns what is stored, or creates it and forgets what was not used for longest. */
+function recall<Key>(fields: Map<Key, FlowField>, key: Key, create: () => FlowField): FlowField {
+  const field = fields.get(key) ?? create();
+  fields.delete(key);
+  fields.set(key, field);
+  if (fields.size > MAX_FIELDS) {
+    for (const oldest of fields.keys()) {
+      fields.delete(oldest);
+      break;
+    }
+  }
+  return field;
 }

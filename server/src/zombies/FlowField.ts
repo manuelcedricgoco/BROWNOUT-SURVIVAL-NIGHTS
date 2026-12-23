@@ -3,6 +3,7 @@ import {
   BARRICADES,
   distanceSquared,
   distanceToStructure,
+  floorHeight,
   hasLineOfSight,
   StructureSet,
   TOWN,
@@ -51,8 +52,12 @@ function cellCentre(index: number): Point {
 /** Cells too close to a structure to walk through. The town is static, so this is built once. */
 const BLOCKED: readonly boolean[] = Array.from({ length: CELL_COUNT }, (_, index) => {
   const point = cellCentre(index);
+  const floor = floorHeight(point);
   return TOWN.at(point.x, point.z).some(
-    (structure) => distanceToStructure(point, structure) < CLEARANCE,
+    (structure) =>
+      !structure.walkOver &&
+      (structure.base ?? 0) <= floor &&
+      distanceToStructure(point, structure) < CLEARANCE,
   );
 });
 
@@ -94,7 +99,8 @@ function cellsAround(target: Point): number[] {
 export class FlowField {
   private readonly distances = new Uint16Array(CELL_COUNT);
 
-  constructor(target: Point, isStanding: (id: BarricadeId) => boolean) {
+  /** The search ends after `maxSteps`. Without a limit it covers the whole map. */
+  constructor(target: Point, isStanding: (id: BarricadeId) => boolean, maxSteps = Infinity) {
     const { distances } = this;
     distances.fill(UNREACHED);
     const start = cellIndex(target);
@@ -121,6 +127,7 @@ export class FlowField {
         break;
       }
       const distance = (distances[cell] ?? 0) + 1;
+      if (distance > maxSteps) break;
       const column = cell % GRID_SIZE;
       const row = Math.floor(cell / GRID_SIZE);
       // The first four neighbours are the straight ones.
@@ -143,6 +150,14 @@ export class FlowField {
         }
       }
     }
+  }
+
+  /** Whether the search got to this point, or right next to it. */
+  reaches(from: Point): boolean {
+    const column = toCell(from.x);
+    const row = toCell(from.z);
+    if (this.distanceAt(column, row) !== UNREACHED) return true;
+    return NEIGHBOURS.some(([dx, dz]) => this.distanceAt(column + dx, row + dz) !== UNREACHED);
   }
 
   /** The point to walk towards next, or null when already there or when there is no way. */

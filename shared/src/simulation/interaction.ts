@@ -10,8 +10,11 @@ import {
   type Point,
 } from '../constants/world.js';
 import type { PlayerStatus } from '../types/game.js';
-import { distanceSquared, distanceToStructure } from './collision.js';
+import { distanceSquared, distanceToStructure, hasLineOfSight } from './collision.js';
 import { canPickUp, countOf, type Outfit } from './slots.js';
+
+/** Hands reach over anything lower than this, but not through walls. In metres above the floor. */
+const REACH_HEIGHT = 1.2;
 
 /** What the interact button does for a player right now. */
 export type Interaction =
@@ -51,8 +54,10 @@ export function findInteraction(
   const range = INTERACT_RANGE ** 2;
   let unavailable: Interaction | null = null;
 
+  const reachable = (at: Point): boolean => hasLineOfSight(player, at, REACH_HEIGHT);
+
   const downed = nearest(state.players, player, range, (other, id) => {
-    return id !== sessionId && other.status === 'downed';
+    return id !== sessionId && other.status === 'downed' && reachable(other);
   });
   if (downed !== null) return { type: 'revive', id: downed };
 
@@ -63,7 +68,9 @@ export function findInteraction(
     unavailable = { type: 'unavailable', reason: broken ? 'needsScrap' : 'needsFuel' };
   }
 
-  const item = nearest(state.items, player, range, ({ kind }) => canPickUp(player, kind));
+  const item = nearest(state.items, player, range, (on) => {
+    return canPickUp(player, on.kind) && reachable(on);
+  });
   if (item !== null) return { type: 'pickUp', id: item };
 
   if (distanceToStructure(player, STASH) <= INTERACT_RANGE) return { type: 'stash' };
@@ -75,7 +82,7 @@ export function findInteraction(
     unavailable ??= { type: 'unavailable', reason: 'needsWood' };
   }
 
-  if (nearest(state.items, player, range, () => true) !== null) {
+  if (nearest(state.items, player, range, reachable) !== null) {
     unavailable ??= { type: 'unavailable', reason: 'noRoom' };
   }
   return unavailable;

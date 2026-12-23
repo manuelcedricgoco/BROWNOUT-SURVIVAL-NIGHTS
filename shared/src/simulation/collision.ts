@@ -50,7 +50,7 @@ export function resolveCircle(
   // Two passes settle the corner case of being pushed from one box into its neighbour.
   for (let pass = 0; pass < 2; pass += 1) {
     for (const box of structures.at(x, z)) {
-      if (box.height <= feet + STEP_TOLERANCE || (box.base ?? 0) > feet) continue;
+      if (box.walkOver || box.height <= feet + STEP_TOLERANCE || (box.base ?? 0) > feet) continue;
       const halfWidth = box.width / 2;
       const halfDepth = box.depth / 2;
       const nearestX = clamp(x, box.x - halfWidth, box.x + halfWidth);
@@ -89,7 +89,7 @@ export function groundHeight(
   // By far the most common case: standing on the ground, where nothing can be underneath.
   if (feet <= ground) return ground;
   for (const box of structures.at(position.x, position.z)) {
-    if (box.height > feet + STEP_TOLERANCE || box.height <= ground) continue;
+    if (box.walkOver || box.height > feet + STEP_TOLERANCE || box.height <= ground) continue;
     if (distanceToStructure(position, box) < radius) ground = box.height;
   }
   return ground;
@@ -162,18 +162,20 @@ function rayBox(origin: Vec3, direction: Vec3, box: Structure): number | null {
 
 export interface CylinderHit {
   distance: number;
-  /** Height of the hit above the ground. */
+  /** Height of the hit above the floor. */
   height: number;
 }
 
-/** Intersects a ray with an upright cylinder standing on the ground. */
+/** Intersects a ray with an upright cylinder standing on a floor at the height `base`. */
 export function rayCylinder(
   origin: Vec3,
   direction: Vec3,
   centre: Point,
   radius: number,
   height: number,
+  base = 0,
 ): CylinderHit | null {
+  const above = origin.y - base;
   const ox = origin.x - centre.x;
   const oz = origin.z - centre.z;
   const a = direction.x * direction.x + direction.z * direction.z;
@@ -184,7 +186,7 @@ export function rayCylinder(
   // Already touching: a swing or shot at point-blank range connects unless it faces away.
   if (c <= 0) {
     if (b > 0) return null;
-    const middle = a < 1e-9 ? origin.y : origin.y - (direction.y * b) / a;
+    const middle = a < 1e-9 ? above : above - (direction.y * b) / a;
     return { distance: 0, height: clamp(middle, 0, height) };
   }
   if (a < 1e-9) return null;
@@ -193,19 +195,19 @@ export function rayCylinder(
   if (discriminant < 0) return null;
   const distance = (-b - Math.sqrt(discriminant)) / a;
   if (distance < 0) return null;
-  const hitHeight = origin.y + direction.y * distance;
+  const hitHeight = above + direction.y * distance;
   if (hitHeight < 0) return null;
   if (hitHeight <= height) return { distance, height: hitHeight };
 
   // It passes over the near side, but may still come down on the top, as on a dog at one's feet.
   if (direction.y >= 0) return null;
-  const down = (height - origin.y) / direction.y;
+  const down = (height - above) / direction.y;
   if (down > (-b + Math.sqrt(discriminant)) / a) return null;
   // Everything there enters at the top, so the middle tells better what it hits.
-  return { distance: down, height: clamp(origin.y - (direction.y * b) / a, 0, height) };
+  return { distance: down, height: clamp(above - (direction.y * b) / a, 0, height) };
 }
 
-/** Whether nothing stands between two points at the given height. */
+/** Whether nothing stands between two points, both at the given height above the floor there. */
 export function hasLineOfSight(
   from: Point,
   to: Point,
@@ -214,11 +216,13 @@ export function hasLineOfSight(
 ): boolean {
   const dx = to.x - from.x;
   const dz = to.z - from.z;
-  const distance = Math.hypot(dx, dz);
+  const floor = floorHeight(from);
+  const dy = floorHeight(to) - floor;
+  const distance = Math.hypot(dx, dy, dz);
   if (distance < 1e-6) return true;
-  const direction = { x: dx / distance, y: 0, z: dz / distance };
+  const direction = { x: dx / distance, y: dy / distance, z: dz / distance };
   // Not a spread: room state objects keep their fields on the prototype.
-  const origin = { x: from.x, y: height, z: from.z };
+  const origin = { x: from.x, y: floor + height, z: from.z };
   return raycastStructures(origin, direction, distance, structures) >= distance;
 }
 

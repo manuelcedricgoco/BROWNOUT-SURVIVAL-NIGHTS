@@ -3,6 +3,7 @@ import {
   distanceSquared,
   FLASHLIGHT_SIGHT_FACTOR,
   hasLineOfSight,
+  isUnderground,
   ZOMBIE_SENSE_DISTANCE,
   ZOMBIE_VIEW_HALF_ANGLE,
   ZOMBIES,
@@ -42,7 +43,8 @@ function canSee(
   hunting: boolean,
 ): boolean {
   const { phase } = world.state;
-  const dark = phase === 'night' || phase === 'dusk';
+  // Two levels apart there is always something in between, so one of the two tells enough.
+  const dark = phase === 'night' || phase === 'dusk' || isUnderground(player);
   const sight =
     ZOMBIES[state.kind].sight *
     (dark ? 1 : DAY_SIGHT_FACTOR) *

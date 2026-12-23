@@ -11,6 +11,7 @@ import {
   WEAPONS,
   distanceSquared,
   distanceToStructure,
+  floorHeight,
   PLAYER_RADIUS,
   resolveCircle,
   STRUCTURES,
@@ -595,9 +596,13 @@ describe('leaving and rejoining', () => {
 });
 
 describe('a full room', () => {
-  it(
-    'simulates eight players and the largest horde well within a tick',
-    () => {
+  const corners = [-1, 1].flatMap((x) => [-1, 1].map((z) => ({ x: x * 112, z: z * 112 })));
+  it.each([
+    ['together', []],
+    ['spread over the map', [...corners, { x: -93, z: -81 }, { x: 0, z: 100 }]],
+  ] as const)(
+    'simulates eight players and the largest horde well within a tick, %s',
+    (name, places) => {
       const full = new Simulation();
       const sessions = Array.from({ length: 8 }, (_, index) =>
         full.addPlayer({ sessionId: `${index}`, uid: `u${index}`, displayName: 'Player' }),
@@ -606,6 +611,9 @@ describe('a full room', () => {
       full.director.update(1000);
       full.director.update(1000);
       expect(full.world.state.phase).toBe('night');
+      places.forEach((at, index) => {
+        Object.assign(sessions[index]?.state ?? {}, at, { y: floorHeight(at) });
+      });
       const night = getNight(7);
       for (let index = 0; index < 90; index += 1) {
         full.zombies.spawn(
@@ -629,7 +637,9 @@ describe('a full room', () => {
       }
       const { user, system } = process.cpuUsage(before);
       const average = (user + system) / 1000 / ticks;
-      console.log(`tick: ${average.toFixed(2)} ms on average, ${full.world.zombies.size} zombies`);
+      console.log(
+        `tick: ${average.toFixed(2)} ms on average, ${full.world.zombies.size} zombies, ${name}`,
+      );
       // A tick lasts 50 ms. The margin leaves room for a slower server and several rooms.
       expect(average).toBeLessThan(15);
     },

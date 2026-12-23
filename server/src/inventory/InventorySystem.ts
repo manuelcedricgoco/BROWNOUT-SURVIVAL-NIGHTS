@@ -2,6 +2,7 @@ import {
   directionFromAngles,
   distanceToStructure,
   fitsBackpack,
+  floorHeight,
   heldWeapon,
   INTERACT_RANGE,
   isBackpack,
@@ -14,6 +15,7 @@ import {
   ITEMS,
   ItemState,
   QUICK_SLOTS,
+  raycastStructures,
   resolveCircle,
   roomFor,
   ServerMessage,
@@ -130,9 +132,15 @@ export class InventorySystem {
     const { kind, loaded } = slot;
     const quantity = takeFromSlot(slot, ITEMS[kind].bundle);
     const forward = directionFromAngles(state.yaw, 0);
+    // Not through a wall, where nobody could pick it up again.
+    const floor = floorHeight(state);
+    const eye = { x: state.x, y: floor + 1, z: state.z };
+    const distance = Math.max(0, raycastStructures(eye, forward, DROP_DISTANCE + 0.3) - 0.3);
     const point = resolveCircle(
-      { x: state.x + forward.x * DROP_DISTANCE, z: state.z + forward.z * DROP_DISTANCE },
+      { x: state.x + forward.x * distance, z: state.z + forward.z * distance },
       0.3,
+      undefined,
+      floor,
     );
     this.putDown(point, kind, quantity, loaded);
     if (index === state.activeSlot) stopReload(session);

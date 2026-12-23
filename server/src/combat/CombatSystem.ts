@@ -1,5 +1,6 @@
 import {
   directionFromAngles,
+  floorHeight,
   HEADSHOT_MULTIPLIER,
   heldWeapon,
   PLAYER_EYE_HEIGHT,
@@ -123,6 +124,7 @@ export class CombatSystem {
         zombie.state,
         hitRadius + weapon.hitPadding,
         weapon.ammo ? height : MELEE_SWEEP_HEIGHT,
+        floorHeight(zombie.state),
       );
       if (!hit || hit.distance > nearest) continue;
       nearest = hit.distance;

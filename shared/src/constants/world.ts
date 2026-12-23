@@ -44,6 +44,8 @@ export interface Structure {
   readonly base?: number;
   /** Stops whoever walks, but neither sight nor bullets. */
   readonly seeThrough?: boolean;
+  /** The other way round: earth to walk on, which only has to stop what flies into it. */
+  readonly walkOver?: boolean;
 }
 
 export interface Point {
