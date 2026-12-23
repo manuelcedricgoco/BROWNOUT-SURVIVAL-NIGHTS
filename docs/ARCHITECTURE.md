@@ -121,7 +121,8 @@ of the wall it hit. Roofs over the rooms one can enter exist only for bottles, i
 `ZombieMover` walks it there, and `ZombieSystem` applies attacks. Each zombie thinks four times a
 second, not every tick. The kinds differ only in the numbers in `constants/zombies.ts`. What makes a
 kind special (slowing hits, spores, a charge) are optional numbers in `ZOMBIES`; their
-behaviour never depends on a kind's name, only spawning does. On the client, `zombieShapes.ts` describes each body in three parts, and
+behaviour never depends on a kind's name, only spawning does. `TravelTracker` knows who is walking somewhere, from their
+last 5 seconds; `SpawnDirector` lets the horde come from ahead of them and `ZombieBrain` runs for where they will be. On the client, `zombieShapes.ts` describes each body in three parts, and
 bodies that use the same part share its mesh.
 
 **Heights.** `floorHeight(point)` gives every position its one height: 0, or less on the

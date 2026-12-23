@@ -8,6 +8,7 @@ import {
   type ZombieState,
 } from '@brownout/shared';
 import type { PlayerSession } from '../players/PlayerSession.js';
+import { TravelTracker } from '../players/TravelTracker.js';
 
 export type WorldEvent = {
   [Type in keyof ServerMessagePayloads]: {
@@ -68,6 +69,8 @@ export class World {
   readonly events: WorldEvent[] = [];
   /** Noises made since zombies last listened. */
   readonly noises: Noise[] = [];
+  /** Where players are going. */
+  readonly travel = new TravelTracker();
 
   /** Simulation time in milliseconds. */
   now = 0;

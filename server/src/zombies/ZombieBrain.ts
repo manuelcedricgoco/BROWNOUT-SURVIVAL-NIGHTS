@@ -1,6 +1,7 @@
 import {
   distanceSquared,
   hasLineOfSight,
+  isWayClear,
   ITEM_SPAWNS,
   placeAt,
   PLAYER_RADIUS,
@@ -41,6 +42,13 @@ interface BrainSystems {
 
 /** Fraction of full speed in each state that walks. */
 const PACE = { patrol: 0.4, investigate: 0.75, chase: 1, search: 0.55, return: 0.5 } as const;
+
+/** While it winds up a hit it throws itself at its target, at this multiple of its speed. */
+const LUNGE_PACE = 1.5;
+/** A hunter runs for where someone who travels is going to be, this far ahead in seconds... */
+const LEAD_SECONDS = 1;
+/** ...and less than that once it is this close, in metres. */
+const LEAD_DISTANCE = 4;
 
 /** Nothing distracts a zombie from these. */
 const COMMITTED: ReadonlySet<ZombieMode> = new Set(['aim', 'charge', 'recover']);
@@ -92,7 +100,7 @@ export class ZombieBrain {
         this.chase(zombie, dt);
         break;
       case 'attack':
-        this.attack(zombie);
+        this.attack(zombie, dt);
         break;
       case 'search':
         this.search(zombie, dt);
@@ -166,7 +174,7 @@ export class ZombieBrain {
       return;
     }
     const sinceSeen = now - zombie.lastSeenAt;
-    if (sinceSeen <= MEMORY_MS) zombie.goal = { x: target.state.x, z: target.state.z };
+    if (sinceSeen <= MEMORY_MS) zombie.goal = this.interception(zombie, target);
 
     if (this.canReach(zombie, target)) {
       this.mover.face(zombie, target.state);
@@ -193,9 +201,13 @@ export class ZombieBrain {
   /** The warning. Once it runs it no longer turns, so players can step aside. */
   private aim(zombie: ZombieEntity): void {
     const target = this.targetOf(zombie);
-    if (target) this.mover.face(zombie, target.state);
+    const { charge } = ZOMBIES[zombie.state.kind];
+    if (target && charge) {
+      const distance = Math.sqrt(distanceSquared(zombie.state, target.state));
+      this.mover.face(zombie, this.ahead(target, distance / charge.speed));
+    }
     if (this.world.now < zombie.modeUntil) return;
-    this.enter(zombie, 'charge', ZOMBIES[zombie.state.kind].charge?.maxMs ?? 0);
+    this.enter(zombie, 'charge', charge?.maxMs ?? 0);
   }
 
   private charge(zombie: ZombieEntity, players: readonly PlayerSession[], dt: number): void {
@@ -229,11 +241,11 @@ export class ZombieBrain {
     this.enter(zombie, 'chase', GIVE_UP_CHASE_MS);
   }
 
-  private attack(zombie: ZombieEntity): void {
+  private attack(zombie: ZombieEntity, dt: number): void {
     const { now } = this.world;
     const breaking = this.breaking.get(zombie.id);
     const target = this.targetOf(zombie);
-    if (!breaking && target) this.mover.face(zombie, target.state);
+    if (!breaking && target) this.lunge(zombie, target, dt);
     if (now < zombie.strikeAt) return;
 
     const { kind } = zombie.state;
@@ -248,6 +260,32 @@ export class ZombieBrain {
     // The wind-up gives the player time to step back.
     if (target && this.canReach(zombie, target)) this.systems.survival.bite(target, kind);
     this.enter(zombie, 'chase', GIVE_UP_CHASE_MS);
+  }
+
+  /** Standing still would never reach anyone who walks past. */
+  private lunge(zombie: ZombieEntity, { state: player }: PlayerSession, dt: number): void {
+    const { state } = zombie;
+    const touching = ZOMBIES[state.kind].radius + PLAYER_RADIUS;
+    if (player.vehicle === '' && distanceSquared(state, player) > touching ** 2) {
+      zombie.goal = { x: player.x, z: player.z };
+      this.mover.walk(zombie, LUNGE_PACE, dt);
+    }
+    this.mover.face(zombie, player);
+  }
+
+  /** Where to run to get in someone's way. Everyone who hunts them shares this place, and so its path. */
+  private interception(zombie: ZombieEntity, target: PlayerSession): Point {
+    const distance = Math.sqrt(distanceSquared(zombie.state, target.state));
+    return this.ahead(target, LEAD_SECONDS * Math.min(1, distance / LEAD_DISTANCE));
+  }
+
+  /** Where someone will be in so many seconds if they go on as they do. */
+  private ahead({ sessionId, state }: PlayerSession, lead: number): Point {
+    const { x, z } = state;
+    const velocity = this.world.travel.of(sessionId);
+    if (!velocity) return { x, z };
+    const ahead = { x: x + velocity.x * lead, z: z + velocity.z * lead };
+    return isWayClear(state, ahead, this.systems.barricades.colliders) ? ahead : { x, z };
   }
 
   private break(blocker: Blocker, damage: number): void {

@@ -6,6 +6,7 @@ import {
   ZOMBIES,
   type Point,
   type ZombieKind,
+  type ZombieMode,
 } from '@brownout/shared';
 import type { BarricadeSystem } from '../objectives/BarricadeSystem.js';
 import type { PlayerSession } from '../players/PlayerSession.js';
@@ -27,6 +28,15 @@ const REPLICATION = [
   { within: 30, everyTicks: 2 },
   { within: Infinity, everyTicks: 4 },
 ] as const;
+
+/** What zombies do that have nobody in sight. */
+const LEISURE: ReadonlySet<ZombieMode> = new Set([
+  'idle',
+  'patrol',
+  'investigate',
+  'search',
+  'return',
+]);
 
 /** Creates, updates and removes zombies. What they do is decided in ZombieBrain. */
 export class ZombieSystem {
@@ -116,10 +126,25 @@ export class ZombieSystem {
     if (living.length === 0) return;
     for (const [id, { state }] of world.zombies) {
       if (living.some((player) => distanceSquared(player, state) <= distance ** 2)) continue;
-      this.brain.forget(id);
-      world.zombies.delete(id);
-      world.state.zombies.delete(id);
+      this.remove(id);
     }
+  }
+
+  /** Takes a zombie that nobody sees back out of the town. It has not come yet, then. */
+  recall({ id }: ZombieEntity): void {
+    this.remove(id);
+    this.world.zombiesSpawned -= 1;
+  }
+
+  /** Busy with a player, or on the way to break something. */
+  isHunting({ state: { mode } }: ZombieEntity): boolean {
+    return !LEISURE.has(mode);
+  }
+
+  private remove(id: string): void {
+    this.brain.forget(id);
+    this.world.zombies.delete(id);
+    this.world.state.zombies.delete(id);
   }
 
   clear(): void {

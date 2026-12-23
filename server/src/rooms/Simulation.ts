@@ -151,6 +151,7 @@ export class Simulation {
       return;
     }
 
+    world.travel.update(world.now, world.sessions);
     this.ramming.update();
     this.combat.update();
     this.fire.update(TICK_SECONDS);

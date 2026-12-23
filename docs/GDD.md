@@ -41,6 +41,10 @@ walkers, and from day 2 one in four is a dog. More wait inside the special place
 At night zombies appear at least 35 m from every living player and at most 90 m from one. Those left further
 than 90 m from everyone at nightfall are removed, so they do not take up room in the horde.
 
+Whoever stays in one place is attacked from all sides. Whoever walks around at night is cut off: the horde gathers
+35 to 60 m ahead on their way and comes in packs. Zombies they left more than 38 m behind join the next pack, as hurt as
+they were. The night's total stays the same, the Mutation is never taken back, and drivers are not cut off.
+
 ## The town and its places
 
 The town is 240 x 240 m, with the plaza in the middle and roads to every place. On foot, and sprinting where
@@ -154,7 +158,7 @@ All kinds share one set of states:
 | Investigate | Walking to a noise, or at night towards the players |
 | Detect      | Has noticed a player and stares for a moment        |
 | Chase       | Following a player it can see or has just lost      |
-| Attack      | Winding up a hit; stepping back in time avoids it   |
+| Attack      | Lunging for a hit; stepping back in time avoids it  |
 | Search      | Looking around the last known position              |
 | Return      | Walking back to where it started                    |
 | Aim         | Lowering its head before a charge, still turning    |
@@ -325,9 +329,10 @@ achievements and recent matches are kept with the account.
 
 1. Playtesting and balance with real groups. The numbers above were only checked with simple computer
    players, which clear the first nights and are usually overrun between nights three and five.
-   Known weakness: whoever keeps walking around town is hardly ever caught. Four of them survived nights 1, 4 and 7 in 36
-   of 36 tries on foot, more often than in a police car with a full tank (36, 28 and 5) or holding the safehouse (27, 9
-   and 1). The dead should cut off players on the move.
+   Walking around at night used to be nearly free of danger. Since the dead cut walkers off, players with an average aim
+   survive nights 4 and 7 alone in 2 and 1 of 6 tries (all before), as a pair in 3 and 3, and as four in 5 and 5, with
+   4 to 11 times the damage. Four good shots who stay together and never stop still do better on foot than standing
+   in the safehouse, so watch this with real groups.
    A day of crafting (two steel plates, two molotov cocktails and a spiked bat) raised the nights won in the safehouse from 12 to 17 of 36
    on night 4, and from 2 to 3 on night 7.
 2. Blender models with animation in place of the simple shapes.
