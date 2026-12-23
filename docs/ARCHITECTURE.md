@@ -61,7 +61,7 @@ it runs exactly the server's code, so that code needs a shared home.
 | `zombies/`, `combat/`              | Zombie rendering, first-person weapon                |
 | `controls/`                        | Keyboard and mouse, touch stick and buttons          |
 | `audio/`                           | Sounds generated with Web Audio                      |
-| `inventory/`, `survival/`          | Weapon helpers, interaction prompts, objectives      |
+| `inventory/`, `survival/`          | Slot helpers, interaction prompts, objectives        |
 | `multiplayer/`, `firebase/`, `ui/` | Rooms, connection monitor, accounts, screens and HUD |
 
 Babylon.js loads with the first match, which keeps the sign-in page small.
@@ -93,6 +93,11 @@ The simulation advances 20 times a second in fixed 50 ms steps:
 **Prediction.** The client applies each input at once with `stepMovement`, keeps it until the server
 acknowledges its sequence number, and replays unacknowledged inputs on top of every update. Small
 corrections fade out over a few frames.
+
+**Bags.** Each player has a fixed array of 42 slots. `simulation/slots.ts` in `shared` only answers questions about
+them, so the server's decisions and the client's display agree. Only `inventory/bag.ts` on the server changes them,
+which keeps items from disappearing or existing twice. The weapon in hand is whatever lies in the active quick
+slot and is never stored separately.
 
 **Zombies.** `senses.ts` answers what a zombie can see and hear, `ZombieBrain` picks its state,
 `ZombieMover` walks it there, and `ZombieSystem` applies attacks. Each zombie thinks four times a
@@ -156,7 +161,8 @@ such as an origin with a path or `ws://` on an HTTPS page, and say which one it 
 
 Everything is procedural, with colours in the vertices, so there are no model or texture files to
 download. `MeshSketch` merges coloured shapes into few meshes, and zombies, items and
-weapons are drawn as instances. WebGL is enough; WebGPU is not used. Only the flashlight and a
+weapons are drawn as instances. `ItemIcons` paints the pictures in the bag from the same shapes. WebGL is enough;
+WebGPU is not used. Only the flashlight and a
 few lamps are real lights; street lamps just glow. Every character has a soft spot of shadow, all in one
 draw call.
 

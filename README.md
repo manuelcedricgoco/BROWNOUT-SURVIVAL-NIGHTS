@@ -66,10 +66,10 @@ phone, connect a [real Firebase project](docs/DEPLOYMENT.md#1-create-the-firebas
 | Reload                                              | R                  | Reload                                  |
 | Flashlight                                          | F                  | Light                                   |
 | Bag, and the stash when next to it                  | Tab or I           | Bag                                     |
-| Eat / drink                                         | 4 / 5              | From the bag                            |
-| Medicine / batteries                                | H / B              | From the bag                            |
+| Use a quick slot: weapon, food, medicine, clothing  | 1 to 6             | Tap the slot                            |
+| Best medicine / batteries                           | H / B              | From the bag                            |
 | Watch another teammate when dead                    | Left mouse button  | Attack                                  |
-| Weapons                                             | 1, 2, 3 or Q       | Swap                                    |
+| Next weapon                                         | Q                  | Swap                                    |
 | Release the mouse and open the menu                 | Esc                | Menu                                    |
 
 On a phone the match goes full screen and sideways when you tap Start or Ready; portrait works too. The

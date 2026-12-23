@@ -85,36 +85,94 @@ All kinds share one set of states:
 | Dead        | Falling; removed after a moment                     |
 
 They see within a 120 degree cone, less far by day and further when a flashlight is on. Walls block
-their sight. Walking can be heard from 4 m, sprinting from 11 m, a pistol from 38 m and a shotgun
-from 52 m. Headshots deal double damage.
+their sight. Walking can be heard from 4 m, sprinting from 11 m and gunshots from
+38 to 60 m. Headshots deal double damage.
 
-## Equipment
+## Bag
 
-| Weapon         | Damage | Range | Notes                                 |
-| -------------- | ------ | ----- | ------------------------------------- |
-| Bolo           | 45     | 2.4 m | Always available, needs no ammunition |
-| Service pistol | 34     | 60 m  | 12 rounds                             |
-| Farm shotgun   | 8 x 20 | 22 m  | 5 shells; has to be found             |
+Every player has 6 quick slots and always wears a backpack, which adds 12 slots (Small Backpack, worn from
+the start), 24 (Hiking) or 36 (Military).
 
-## Items
+- The same items stack. Guns do not, and keep their loaded rounds when dropped.
+- Fuel cans do not stack, and a player carries at most 3, so fetching fuel stays teamwork.
+- A quick slot holds a weapon, consumes food, drink or medicine, and puts on something to wear.
+- Only a weapon in a quick slot can be in hand. Without one, players fight with their fists.
+- Vests and clothing found on the ground go on at once when that place is empty, and bigger backpacks always do.
+  A smaller backpack is refused while the slots it lacks are in use.
+- The stash in the safehouse is shared and has no limit. A gun stored there gives its rounds back as
+  ammunition.
 
-A bag holds 20 weight. The stash in the safehouse is shared and has no limit.
+A match starts with a bolo, a loaded pistol, a first aid kit, a bandage, sardines and water in the quick
+slots, and 24 pistol rounds and a set of batteries in the backpack.
 
-| Item               | Weight | Use                     | Mostly found at        |
-| ------------------ | ------ | ----------------------- | ---------------------- |
-| Canned food        | 1      | Restores 45 hunger      | Market, homes, farms   |
-| Water              | 1      | Restores 50 thirst      | Market, church, school |
-| Medicine           | 2      | Restores 50 health      | Clinic, church, school |
-| Batteries          | 1      | Restores 60 flashlight  | School, plaza, homes   |
-| Wood               | 2      | Boards up the safehouse | Farms, homes, church   |
-| Scrap              | 1      | Repairs the generator   | Garage, school, market |
-| Fuel can           | 5      | Runs the generator      | Garage, farms, market  |
-| Pistol rounds (12) | 1      | Ammunition              | Plaza, homes, market   |
-| Shotgun shells (5) | 1      | Ammunition              | Farms, homes           |
-| Farm shotgun       | 4      | Weapon, one per player  | Farms, homes           |
+## Weapons
 
-Players start with a bolo, a loaded pistol, 24 spare rounds, and one each of food, water, medicine
-and batteries.
+| Weapon               | Damage | Range | Between attacks | Magazine | Reload | Heard from | Ammunition      |
+| -------------------- | ------ | ----- | --------------- | -------- | ------ | ---------- | --------------- |
+| Fists                | 15     | 1.7 m | 0.5 s           |          |        | 5 m        |                 |
+| Knife                | 30     | 1.9 m | 0.35 s          |          |        | 4 m        |                 |
+| Bolo                 | 45     | 2.4 m | 0.6 s           |          |        | 7 m        |                 |
+| Machete              | 55     | 2.4 m | 0.6 s           |          |        | 7 m        |                 |
+| Sword                | 70     | 2.8 m | 0.75 s          |          |        | 7 m        |                 |
+| Service pistol       | 34     | 60 m  | 0.25 s          | 12       | 1.5 s  | 38 m       | .45 ACP rounds  |
+| Farm shotgun         | 8 x 20 | 22 m  | 0.9 s           | 5        | 2.6 s  | 52 m       | 12-gauge shells |
+| Semi-automatic rifle | 48     | 80 m  | 0.3 s           | 20       | 2.2 s  | 48 m       | 5.56 mm rounds  |
+| Machine gun          | 30     | 70 m  | 0.1 s           | 60       | 4.5 s  | 56 m       | 7.62 mm rounds  |
+| Sniper rifle         | 170    | 120 m | 1.5 s           | 5        | 3 s    | 60 m       | .308 rounds     |
+
+## Food, drink and medicine
+
+| Item                                         | Effect                                      | Stack |
+| -------------------------------------------- | ------------------------------------------- | ----- |
+| Canned sardines, corned beef, fruit cocktail | 40, 50 hunger; 25 hunger and 15 thirst      | 5     |
+| MRE ration                                   | 90 hunger                                   | 3     |
+| Water bottle                                 | 50 thirst                                   | 5     |
+| Energy drink                                 | Walks and sprints 25% faster for 45 seconds | 5     |
+| Cure injection                               | Ends an infection                           | 3     |
+| Bandage                                      | 15 health; slows an infection for 2 minutes | 5     |
+| First aid kit                                | 60 health                                   | 3     |
+| Pills                                        | 25 health                                   | 5     |
+
+Batteries restore 60 of the flashlight's charge.
+
+## Armour and clothing
+
+| Item                                | Hits hurt less by | Bites infect less often by |
+| ----------------------------------- | ----------------- | -------------------------- |
+| Hoodie, denim jacket, riding jacket | 0%, 5%, 10%       | 20%, 35%, 50%              |
+| Light, police and military vest     | 15%, 30%, 45%     |                            |
+
+A vest and clothing work together: a military vest with a riding jacket lets through 0.55 x 0.9 of a hit.
+Teammates can see vests, clothing and backpacks.
+
+## Infection
+
+Every hit that lands is a bite, and can infect: 12% of the time for walkers, 10% for runners, 5% for brutes
+and 20% for crawlers. Clothing makes it less likely. An infected player loses 10 health a minute, or 5 for
+2 minutes after a bandage, until a cure injection ends it. Being revived or reaching sunrise does not; dying
+and returning at dawn does.
+
+## Finding things
+
+Each day places the fuel, scrap, food, water and wood the team needs, and at least one cure injection. On top
+come 6 random finds, plus one for every two players, with better gear on later nights. A gun lies
+there with ammunition, and guns the team owns get ammunition every day.
+
+| Item                           | Mostly found at               |
+| ------------------------------ | ----------------------------- |
+| Canned food                    | Market, homes, farms          |
+| Water                          | Market, church, school, homes |
+| Medicine                       | Clinic, school, church        |
+| Blades                         | Farms, garage, homes          |
+| Guns, their ammunition, vests  | Plaza, garage, farms          |
+| Farm shotgun and its shells    | Farms, homes                  |
+| Pistol rounds                  | Plaza, homes, market          |
+| Clothing                       | Homes, market                 |
+| Backpacks                      | School, homes                 |
+| Batteries                      | School, plaza, homes          |
+| Wood, to board up openings     | Farms, homes, church          |
+| Scrap, to repair the generator | Garage, school, market        |
+| Fuel can, for the generator    | Garage, farms, market         |
 
 ## Survival
 
@@ -147,6 +205,6 @@ achievements and recent matches are kept with the account.
 3. Recorded sound. All current sounds are generated in the browser.
 4. More building interiors; only the safehouse can be entered.
 5. More objectives, such as escorts and a radio call.
-6. Crafting.
+6. More kinds of zombies, a bigger town with special locations, vehicles and crafting.
 7. Settings for field of view and key bindings.
 8. Filipino language option.
