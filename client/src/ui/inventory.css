@@ -230,7 +230,7 @@
   border-bottom: 1px solid var(--line);
 }
 
-.recipe-icon {
+.game .recipe-icon {
   flex: none;
   width: 3rem;
   height: 3rem;
