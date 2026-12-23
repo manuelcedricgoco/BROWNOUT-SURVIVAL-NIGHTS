@@ -1,6 +1,7 @@
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Scene } from '@babylonjs/core/scene';
 import { ZOMBIE_KINDS, ZOMBIES, type ZombieKind } from '@brownout/shared';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -15,18 +16,33 @@ const material = new StandardMaterial('test', scene);
 afterAll(() => engine.dispose());
 
 /** A whole body, standing still. */
-function build(kind: ZombieKind) {
-  const { torso, reach, leg, torsoAt, reachAt, legsAt } = BODIES[kind];
-  const sketch = new MeshSketch().include(torso, { y: torsoAt }).include(reach, reachAt);
-  for (const at of legsAt) sketch.include(leg, at);
-  return sketch.build(kind, scene, material);
+function build(kind: ZombieKind): { corners: Vector3[]; colors: number[]; positions: number[] } {
+  const { torso, reach, leg, limbScale, torsoAt, reachAt, legsAt } = BODIES[kind];
+  const whole = { corners: [] as Vector3[], colors: [] as number[], positions: [] as number[] };
+  const add = (draw: (sketch: MeshSketch) => void, at: Partial<Vector3>, scale = Vector3.One()) => {
+    const sketch = new MeshSketch();
+    draw(sketch);
+    const mesh = sketch.build(kind, scene, material);
+    mesh.position.set(at.x ?? 0, at.y ?? 0, at.z ?? 0);
+    mesh.scaling.copyFrom(scale);
+    mesh.computeWorldMatrix(true);
+    const { minimumWorld, maximumWorld } = mesh.getBoundingInfo().boundingBox;
+    whole.corners.push(minimumWorld, maximumWorld);
+    whole.colors.push(...(mesh.getVerticesData('color') ?? []));
+    whole.positions.push(...(mesh.getVerticesData('position') ?? []));
+  };
+  const limb = new Vector3(limbScale.x, limbScale.y, limbScale.z);
+  add(torso, { y: torsoAt });
+  add(reach, reachAt, limb);
+  for (const at of legsAt) add(leg, at, limb);
+  return whole;
 }
 
 describe('infected bodies', () => {
   it.each(ZOMBIE_KINDS)('%s has gray skin and glowing red eyes', (kind) => {
     const { r, g, b } = Color3.FromHexString(SKINS[kind]);
     expect(Math.max(r, g, b) - Math.min(r, g, b)).toBeLessThanOrEqual(0.06);
-    const colors = build(kind).getVerticesData('color') ?? [];
+    const { colors } = build(kind);
     let skin = 0;
     let eyes = 0;
     for (let at = 0; at < colors.length; at += 4) {
@@ -42,12 +58,13 @@ describe('infected bodies', () => {
   it.each(ZOMBIE_KINDS.filter((kind) => BODIES[kind].stance !== 'lying'))(
     '%s stands on the ground, as tall as the server thinks',
     (kind) => {
-      const { minimum, maximum } = build(kind).getBoundingInfo().boundingBox;
+      const heights = build(kind).corners.map(({ y }) => y);
+      const [bottom, top] = [Math.min(...heights), Math.max(...heights)];
       const { height } = ZOMBIES[kind];
-      expect(Math.abs(minimum.y)).toBeLessThan(0.03);
-      expect(maximum.y).toBeGreaterThan(height * 0.85);
+      expect(Math.abs(bottom)).toBeLessThan(0.03);
+      expect(top).toBeGreaterThan(height * 0.85);
       // Horns, ears and caps may stick out.
-      expect(maximum.y).toBeLessThan(height * 1.15 + 0.25);
+      expect(top).toBeLessThan(height * 1.15 + 0.25);
     },
   );
 
@@ -58,13 +75,18 @@ describe('infected bodies', () => {
     }
   });
 
+  it('share limbs, because every shape is a draw call', () => {
+    const shapes = ZOMBIE_KINDS.flatMap((kind) => {
+      const { torso, reach, leg } = BODIES[kind];
+      return [torso, reach, leg];
+    });
+    expect(new Set(shapes).size).toBeLessThanOrEqual(19);
+  });
+
   it('look different from each other', () => {
     const looks = ZOMBIE_KINDS.map((kind) => {
-      const mesh = build(kind);
-      return JSON.stringify([
-        mesh.getVerticesData('position'),
-        [...(mesh.getVerticesData('color') ?? [])],
-      ]);
+      const { positions, colors } = build(kind);
+      return JSON.stringify([positions, colors]);
     });
     expect(new Set(looks).size).toBe(ZOMBIE_KINDS.length);
   });

@@ -16,7 +16,7 @@ import { isWithin, smoothing, turnTowards } from '../environment/interpolation';
 import { MeshSketch } from '../environment/MeshSketch';
 import { createPaintedMaterial } from '../environment/materials';
 import type { SoftShadows } from '../environment/SoftShadows';
-import { BODIES } from './zombieShapes';
+import { BODIES, type Body } from './zombieShapes';
 
 /** How far the arms are raised in each state: hanging, reaching or striking. */
 const ARMS: Readonly<Record<ZombieMode, number>> = {
@@ -95,9 +95,7 @@ export class ZombieRenderer {
 
   constructor(private readonly scene: Scene) {
     const material = createPaintedMaterial(scene, 'zombies', '#080a07');
-    this.templates = Object.fromEntries(
-      ZOMBIE_KINDS.map((kind) => [kind, buildTemplates(scene, kind, material)]),
-    ) as Record<ZombieKind, Templates>;
+    this.templates = buildTemplates(scene, material);
   }
 
   /** Where a zombie is drawn right now. */
@@ -208,7 +206,7 @@ export class ZombieRenderer {
 
   private createView(id: string, kind: ZombieKind, offset: number): ZombieView {
     const template = this.templates[kind];
-    const { stance, torsoAt, reachAt, legsAt } = BODIES[kind];
+    const { stance, limbScale, torsoAt, reachAt, legsAt } = BODIES[kind];
     const lying = stance === 'lying';
     const root = new TransformNode(`zombie-${id}`, this.scene);
     if (lying) {
@@ -223,11 +221,16 @@ export class ZombieRenderer {
       part.position.set(x, y - middle, z);
       return part;
     };
+    const limb = (mesh: Mesh, x: number, y: number, z: number): InstancedMesh => {
+      const part = attach(mesh, x, y, z);
+      part.scaling.set(limbScale.x, limbScale.y, limbScale.z);
+      return part;
+    };
     return {
       root,
       torso: attach(template.torso, 0, torsoAt, 0),
-      reach: attach(template.reach, 0, reachAt.y, reachAt.z),
-      legs: legsAt.map(({ x, y, z }) => attach(template.leg, x, y, z)),
+      reach: limb(template.reach, 0, reachAt.y, reachAt.z),
+      legs: legsAt.map(({ x, y, z }) => limb(template.leg, x, y, z)),
       offset,
       goalX: 0,
       goalZ: 0,
@@ -263,14 +266,31 @@ function glide(view: ZombieView, to: Point, deltaSeconds: number): { dx: number;
   return { dx, dz };
 }
 
-function buildTemplates(scene: Scene, kind: ZombieKind, material: Material): Templates {
-  const { torso, reach, leg } = BODIES[kind];
-  const build = (part: string, draw: (sketch: MeshSketch) => void): Mesh => {
-    const sketch = new MeshSketch();
-    draw(sketch);
-    const mesh = sketch.build(`zombie-${kind}-${part}`, scene, material);
-    mesh.isVisible = false;
+/** One hidden mesh for every different shape, to make instances of. */
+function buildTemplates(scene: Scene, material: Material): Readonly<Record<ZombieKind, Templates>> {
+  const meshes = new Map<Body['torso'], Mesh>();
+  const meshOf = (name: string, draw: Body['torso']): Mesh => {
+    let mesh = meshes.get(draw);
+    if (!mesh) {
+      const sketch = new MeshSketch();
+      draw(sketch);
+      mesh = sketch.build(`zombie-${name}`, scene, material);
+      mesh.isVisible = false;
+      meshes.set(draw, mesh);
+    }
     return mesh;
   };
-  return { torso: build('torso', torso), reach: build('reach', reach), leg: build('leg', leg) };
+  return Object.fromEntries(
+    ZOMBIE_KINDS.map((kind) => {
+      const { torso, reach, leg } = BODIES[kind];
+      return [
+        kind,
+        {
+          torso: meshOf(`${kind}-torso`, torso),
+          reach: meshOf(`${kind}-reach`, reach),
+          leg: meshOf(`${kind}-leg`, leg),
+        },
+      ];
+    }),
+  ) as Record<ZombieKind, Templates>;
 }

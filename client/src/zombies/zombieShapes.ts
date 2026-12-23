@@ -4,12 +4,17 @@ import type { MeshSketch, Placement } from '../environment/MeshSketch';
 type Draw = (sketch: MeshSketch) => void;
 type Spot = { readonly x: number; readonly y: number; readonly z: number };
 
-/** A body in three meshes. Each is drawn around the joint it turns on, facing +z. */
+/**
+ * A body in three meshes. Each is drawn around the joint it turns on, facing +z. Bodies that use the
+ * same function share a mesh, and so a draw call.
+ */
 export interface Body {
   readonly torso: Draw;
   /** The arms, or the head of a four-legged body. */
   readonly reach: Draw;
   readonly leg: Draw;
+  /** Stretches the arms or head, and the legs. */
+  readonly limbScale: Spot;
   /** Height of the joint. */
   readonly torsoAt: number;
   readonly reachAt: { readonly y: number; readonly z: number };
@@ -39,6 +44,8 @@ const FLESH = '#4a1613';
 const HOLLOW = '#15100f';
 const BONE = '#c9c2ae';
 const HOOF = '#1c1a18';
+const RAGS = '#3f3a35';
+const TROUSERS = '#33343a';
 const BARK = '#4a3d30';
 const BARK_LIGHT = '#6a5a47';
 const CAP = '#8c4a3c';
@@ -46,6 +53,7 @@ const CAP_PALE = '#d8cdb8';
 const STALK = '#cfc8b6';
 
 const SIDES = [-1, 1] as const;
+const UNCHANGED: Spot = { x: 1, y: 1, z: 1 };
 
 /** Eyes in dark hollows, `apart` metres from each other, on a face at `z`. */
 function eyes(sketch: MeshSketch, size: number, apart: number, y: number, z: number): void {
@@ -95,21 +103,46 @@ interface Person {
   readonly kind: ZombieKind;
   readonly height: number;
   readonly shirt: string;
-  readonly trousers: string;
   readonly wide?: number;
   readonly stance?: 'upright' | 'lying';
   /** Drawn on top, around the same joints. `unit` is 1 for a body of 1.75 m. */
   readonly growths?: (sketch: MeshSketch, unit: number) => void;
-  readonly arms?: (sketch: MeshSketch, unit: number) => void;
-  readonly leg?: (sketch: MeshSketch, length: number) => void;
+  /** In place of human ones, drawn at their real size. */
+  readonly limbs?: { readonly reach: Draw; readonly leg: Draw };
 }
+
+const HUMAN_HEIGHT = 1.75;
+/** Heights of the hips and shoulders, as a share of the whole. */
+const HIPS = 0.47;
+const SHOULDERS = 0.79;
+
+/** The arms of every human body, stretched to its size. */
+const humanArms: Draw = (sketch) => {
+  for (const side of SIDES) {
+    const x = side * 0.27;
+    // One arm is torn and shorter, which makes the silhouette less regular.
+    const length = side > 0 ? 0.64 : 0.54;
+    sketch
+      .box(RAGS, 0.12, 0.2, 0.12, { x, y: -0.08 })
+      .box(SKINS.walker, 0.075, length, 0.075, { x, y: -length / 2 })
+      .box(SHRIVELLED, 0.085, 0.05, 0.085, { x, y: -length * 0.55 });
+  }
+};
+
+const humanLeg: Draw = (sketch) => {
+  const length = HUMAN_HEIGHT * HIPS;
+  sketch
+    .box(TROUSERS, 0.14, length * 0.7, 0.16, { y: -length * 0.35 })
+    .box(SKINS.walker, 0.09, length * 0.35, 0.09, { y: -length * 0.8 })
+    .box(HOOF, 0.13, 0.08, 0.25, { y: -length + 0.04, z: 0.05 });
+};
 
 /** A dried-out human body. */
 function person(options: Person): Body {
-  const { kind, height, shirt, trousers, wide = 1, stance = 'upright' } = options;
+  const { kind, height, shirt, limbs, wide = 1, stance = 'upright' } = options;
   const skin = SKINS[kind];
-  const unit = height / 1.75;
-  const hip = height * 0.47;
+  const unit = height / HUMAN_HEIGHT;
+  const hip = height * HIPS;
   const headY = height * 0.43;
 
   const torso: Draw = (sketch) => {
@@ -140,40 +173,13 @@ function person(options: Person): Body {
     options.growths?.(sketch, unit);
   };
 
-  const arms: Draw = (sketch) => {
-    for (const side of SIDES) {
-      const x = side * 0.27 * unit * wide;
-      // One arm is torn and shorter, which makes the silhouette less regular.
-      const length = (side > 0 ? 0.64 : 0.54) * unit;
-      sketch
-        .box(shirt, 0.12 * unit * wide, 0.2 * unit, 0.12 * unit * wide, { x, y: -0.08 * unit })
-        .box(skin, 0.075 * unit * wide, length, 0.075 * unit * wide, { x, y: -length / 2 })
-        .box(SHRIVELLED, 0.085 * unit * wide, 0.05 * unit, 0.085 * unit * wide, {
-          x,
-          y: -length * 0.55,
-        });
-    }
-  };
-
-  const leg: Draw = (sketch) => {
-    sketch
-      .box(trousers, 0.14 * unit * wide, hip * 0.7, 0.16 * unit * wide, { y: -hip * 0.35 })
-      .box(skin, 0.09 * unit * wide, hip * 0.35, 0.09 * unit * wide, { y: -hip * 0.8 })
-      .box(HOOF, 0.13 * unit * wide, 0.08 * unit, 0.25 * unit, {
-        y: -hip + 0.04 * unit,
-        z: 0.05 * unit,
-      });
-  };
-
-  const ownArms = options.arms;
-  const ownLeg = options.leg;
   const step = height * 0.075 * Math.min(wide, 1.3);
   return {
     torso,
-    reach: ownArms ? (sketch) => ownArms(sketch, unit) : arms,
-    leg: ownLeg ? (sketch) => ownLeg(sketch, hip) : leg,
+    ...(limbs ?? { reach: humanArms, leg: humanLeg }),
+    limbScale: limbs ? UNCHANGED : { x: unit * wide, y: unit, z: unit * wide },
     torsoAt: hip,
-    reachAt: { y: height * 0.79, z: 0 },
+    reachAt: { y: height * SHOULDERS, z: 0 },
     legsAt: SIDES.map((side) => ({ x: side * step, y: hip, z: 0 })),
     stance,
   };
@@ -246,6 +252,7 @@ function dog(): Body {
         .box(SHRIVELLED, 0.045, 0.22, 0.05, { y: -0.29, z: 0.01 })
         .box(HOOF, 0.055, 0.03, 0.09, { y: -0.395, z: 0.03 });
     },
+    limbScale: UNCHANGED,
     torsoAt: 0.48,
     reachAt: { y: 0.52, z: 0.3 },
     legsAt: [0.24, -0.26].flatMap((z) => SIDES.map((side) => ({ x: side * 0.08, y: 0.41, z }))),
@@ -298,6 +305,7 @@ function carabao(): Body {
         .box(SHRIVELLED, 0.13, 0.42, 0.14, { y: -0.48 })
         .box(HOOF, 0.17, 0.11, 0.19, { y: -0.695, z: 0.02 });
     },
+    limbScale: UNCHANGED,
     torsoAt: 1.02,
     reachAt: { y: 1.16, z: 0.72 },
     legsAt: [0.5, -0.5].flatMap((z) => SIDES.map((side) => ({ x: side * 0.24, y: 0.75, z }))),
@@ -352,6 +360,7 @@ function mutation(): Body {
         .box(SHRIVELLED, 0.24, 0.46, 0.26, { y: -0.72 })
         .box(HOOF, 0.32, 0.14, 0.4, { y: -hip + 0.07, z: 0.05 });
     },
+    limbScale: UNCHANGED,
     torsoAt: hip,
     reachAt: { y: 1.98, z: 0.12 },
     legsAt: SIDES.map((side) => ({ x: side * 0.24, y: hip, z: 0 })),
@@ -365,20 +374,17 @@ export const BODIES: Readonly<Record<ZombieKind, Body>> = {
     kind: 'walker',
     height: ZOMBIES.walker.height,
     shirt: '#5a4a44',
-    trousers: '#2f3540',
   }),
   runner: person({
     kind: 'runner',
     height: ZOMBIES.runner.height,
     shirt: '#6a2f28',
-    trousers: '#3a352c',
     wide: 0.85,
   }),
   brute: person({
     kind: 'brute',
     height: ZOMBIES.brute.height,
     shirt: '#3d4a3a',
-    trousers: '#2a2a2a',
     wide: 1.5,
   }),
   // The size of a walker, lying down.
@@ -386,7 +392,6 @@ export const BODIES: Readonly<Record<ZombieKind, Body>> = {
     kind: 'crawler',
     height: ZOMBIES.walker.height,
     shirt: '#4a4438',
-    trousers: '#33302c',
     stance: 'lying',
   }),
   dog: dog(),
@@ -394,7 +399,6 @@ export const BODIES: Readonly<Record<ZombieKind, Body>> = {
     kind: 'mushroom',
     height: ZOMBIES.mushroom.height,
     shirt: '#5b5546',
-    trousers: '#3b3a33',
     growths: (sketch, unit) => {
       const head = 0.43 * ZOMBIES.mushroom.height;
       sketch
@@ -417,7 +421,6 @@ export const BODIES: Readonly<Record<ZombieKind, Body>> = {
     kind: 'root',
     height: ZOMBIES.root.height,
     shirt: BARK,
-    trousers: BARK,
     growths: (sketch, unit) => {
       const head = 0.43 * ZOMBIES.root.height;
       for (const [x, tilt] of [
@@ -443,26 +446,30 @@ export const BODIES: Readonly<Record<ZombieKind, Body>> = {
         );
       }
     },
-    arms: (sketch, unit) => {
-      for (const side of SIDES) {
-        for (const [aside, z] of [
-          [0.24, 0.04],
-          [0.32, -0.03],
-        ] as const) {
-          hangingRoot(sketch, 1.05 * unit, 0.12, { x: side * aside * unit, y: 0.04, z });
+    limbs: {
+      reach: (sketch) => {
+        const unit = ZOMBIES.root.height / HUMAN_HEIGHT;
+        for (const side of SIDES) {
+          for (const [aside, z] of [
+            [0.24, 0.04],
+            [0.32, -0.03],
+          ] as const) {
+            hangingRoot(sketch, 1.05 * unit, 0.12, { x: side * aside * unit, y: 0.04, z });
+          }
         }
-      }
-    },
-    leg: (sketch, length) => {
-      hangingRoot(sketch, length - 0.03, 0.2, { x: 0, y: 0, z: 0 });
-      for (const turn of [-0.7, 0, 0.7]) {
-        sketch.box(BARK, 0.06, 0.05, 0.3, {
-          y: -length + 0.025,
-          z: 0.08,
-          x: turn * 0.1,
-          rotateY: turn,
-        });
-      }
+      },
+      leg: (sketch) => {
+        const length = ZOMBIES.root.height * HIPS;
+        hangingRoot(sketch, length - 0.03, 0.2, { x: 0, y: 0, z: 0 });
+        for (const turn of [-0.7, 0, 0.7]) {
+          sketch.box(BARK, 0.06, 0.05, 0.3, {
+            y: -length + 0.025,
+            z: 0.08,
+            x: turn * 0.1,
+            rotateY: turn,
+          });
+        }
+      },
     },
   }),
   carabao: carabao(),
