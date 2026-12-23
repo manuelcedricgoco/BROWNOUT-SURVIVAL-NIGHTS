@@ -4,6 +4,7 @@ import {
   SlotState,
   STARTING_SLOTS,
   type PlayerInput,
+  type RecipeId,
   type WeaponId,
 } from '@brownout/shared';
 
@@ -51,6 +52,8 @@ export interface PlayerSession {
   pressed: boolean;
   /** What the player is holding the interact button for, and for how long. */
   work: { readonly key: string; seconds: number } | null;
+  /** What the player is making at the table, and for how long. */
+  crafting: { readonly recipe: RecipeId; seconds: number } | null;
   /** Simulation times in milliseconds. */
   nextAttackAt: number;
   nextPickUpAt: number;
@@ -92,6 +95,7 @@ export function createSession(options: {
     interacting: false,
     pressed: false,
     work: null,
+    crafting: null,
     nextAttackAt: 0,
     nextPickUpAt: 0,
     bandageSeconds: 0,

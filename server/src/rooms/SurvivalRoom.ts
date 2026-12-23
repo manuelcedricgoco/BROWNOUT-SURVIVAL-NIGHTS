@@ -12,6 +12,7 @@ import {
   attackSchema,
   authenticateSchema,
   ClientMessage,
+  craftSchema,
   dropSlotSchema,
   inputSchema,
   JoinErrorCode,
@@ -34,6 +35,7 @@ import {
   type MatchResult,
   type MoveSlotPayload,
   type PlayerInput,
+  type RecipeId,
   type RemovablePlace,
   type ServerMessagePayloads,
   type SurvivalState,
@@ -124,6 +126,12 @@ export class SurvivalRoom extends Room<{ state: SurvivalState; client: SurvivalC
       takeOffSchema,
       (client: Client, { place }: { place: RemovablePlace }) => {
         this.withSession(client, (session) => this.simulation.inventory.takeOff(session, place));
+      },
+    ),
+    [ClientMessage.Craft]: validate(
+      craftSchema,
+      (client: Client, { recipe }: { recipe: RecipeId }) => {
+        this.withSession(client, (session) => this.simulation.crafting.start(session, recipe));
       },
     ),
     [ClientMessage.Reload]: (client: Client) => {

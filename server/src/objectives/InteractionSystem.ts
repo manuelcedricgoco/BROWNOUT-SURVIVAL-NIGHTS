@@ -1,5 +1,6 @@
 import { findInteraction, NOISE, WORK_SECONDS, type Interaction } from '@brownout/shared';
 import { removeItem } from '../inventory/bag.js';
+import type { CraftingSystem } from '../inventory/CraftingSystem.js';
 import type { InventorySystem } from '../inventory/InventorySystem.js';
 import type { PlayerSession } from '../players/PlayerSession.js';
 import type { World } from '../rooms/World.js';
@@ -13,6 +14,7 @@ const PICK_UP_INTERVAL_MS = 250;
 interface InteractionSystems {
   readonly survival: SurvivalSystem;
   readonly inventory: InventorySystem;
+  readonly crafting: CraftingSystem;
   readonly generator: GeneratorSystem;
   readonly barricades: BarricadeSystem;
   readonly vehicles: VehicleSystem;
@@ -31,11 +33,16 @@ export class InteractionSystem {
         session.interacting && session.state.status === 'alive'
           ? findInteraction(this.world.state, session.state, session.sessionId)
           : null;
+      // Hands that do something else let go of what they were making.
+      if (interaction && interaction.type !== 'table') session.crafting = null;
       const progress = interaction ? this.perform(session, interaction, dt) : 0;
       if (progress === 0) session.work = null;
       // A press counts for whatever was in reach right then.
       session.pressed = false;
-      session.state.workProgress = progress || this.systems.vehicles.pourProgress(session);
+      session.state.workProgress =
+        progress ||
+        this.systems.crafting.update(session, dt) ||
+        this.systems.vehicles.pourProgress(session);
     }
   }
 

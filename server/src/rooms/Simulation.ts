@@ -8,6 +8,7 @@ import {
   type MatchResult,
 } from '@brownout/shared';
 import { CombatSystem } from '../combat/CombatSystem.js';
+import { CraftingSystem } from '../inventory/CraftingSystem.js';
 import { InventorySystem } from '../inventory/InventorySystem.js';
 import { BarricadeSystem } from '../objectives/BarricadeSystem.js';
 import { GeneratorSystem } from '../objectives/GeneratorSystem.js';
@@ -33,6 +34,7 @@ export class Simulation {
   readonly zombies: ZombieSystem;
   readonly combat: CombatSystem;
   readonly inventory: InventorySystem;
+  readonly crafting: CraftingSystem;
   readonly generator: GeneratorSystem;
   readonly barricades: BarricadeSystem;
   readonly vehicles: VehicleSystem;
@@ -55,10 +57,12 @@ export class Simulation {
     this.spawner = new SpawnDirector(this.world, this.zombies);
     this.combat = new CombatSystem(this.world, this.zombies);
     this.inventory = new InventorySystem(this.world, this.survival);
+    this.crafting = new CraftingSystem(this.world);
     this.generator = new GeneratorSystem(this.world);
     this.interactions = new InteractionSystem(this.world, {
       survival: this.survival,
       inventory: this.inventory,
+      crafting: this.crafting,
       generator: this.generator,
       barricades: this.barricades,
       vehicles: this.vehicles,

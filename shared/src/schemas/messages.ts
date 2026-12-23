@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { PROTOCOL_VERSION, TOTAL_NIGHTS } from '../constants/game.js';
 import { ITEM_KINDS } from '../constants/items.js';
 import { MAX_PITCH } from '../constants/player.js';
+import { RECIPE_IDS } from '../constants/recipes.js';
 import { MAX_SLOTS } from '../simulation/slots.js';
 
 /** z.number() already rejects NaN and Infinity. */
@@ -46,6 +47,8 @@ export const takeItemSchema = z.object({ item: z.enum(ITEM_KINDS) });
 /** A backpack can only be exchanged for another one. */
 export const takeOffSchema = z.object({ place: z.enum(['vest', 'clothing']) });
 export type RemovablePlace = z.infer<typeof takeOffSchema>['place'];
+
+export const craftSchema = z.object({ recipe: z.enum(RECIPE_IDS) });
 
 export const setReadySchema = z.object({ ready: z.boolean() });
 

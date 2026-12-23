@@ -24,6 +24,8 @@ export const ClientMessage = {
   /** Takes one bundle out of the safehouse stash. */
   TakeItem: 'takeItem',
   TakeOff: 'takeOff',
+  /** Starts making something at the crafting table. */
+  Craft: 'craft',
   SetReady: 'setReady',
   StartMatch: 'startMatch',
 } as const;
@@ -35,6 +37,7 @@ export const ServerMessage = {
   ZombieDied: 'zombieDied',
   PlayerHurt: 'playerHurt',
   ItemPickedUp: 'itemPickedUp',
+  ItemMade: 'itemMade',
   MatchEnded: 'matchEnded',
 } as const;
 
@@ -43,6 +46,8 @@ export interface ServerMessagePayloads {
   [ServerMessage.ZombieDied]: { zombieId: string; kind: ZombieKind; killerSessionId: string };
   [ServerMessage.PlayerHurt]: { damage: number };
   [ServerMessage.ItemPickedUp]: { kind: ItemKind; quantity: number };
+  /** `stored` of them went into the stash for lack of room. */
+  [ServerMessage.ItemMade]: { kind: ItemKind; quantity: number; stored: number };
   [ServerMessage.MatchEnded]: Omit<MatchResult, 'players'> & {
     players: Omit<MatchResult['players'][number], 'uid'>[];
   };
