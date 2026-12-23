@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BARRICADE_MAX_HEALTH,
+  BARRICADES,
   fromVehicle,
   MAX_SLOTS,
   PlayerState,
   SlotState,
   SurvivalState,
+  TABLE,
   VEHICLE_KINDS,
   VEHICLES,
   VehicleState,
@@ -122,5 +125,35 @@ describe('the line under the crosshair', () => {
   it('explains why there is no refuelling', () => {
     expect(REFUEL_PROBLEMS.dark).toBe('Too dark to refuel. Wait for dawn.');
     for (const text of Object.values(REFUEL_PROBLEMS)) expect(text).toMatch(/^[A-Z].*\.$/);
+  });
+});
+
+describe('the prompt in the safehouse', () => {
+  function at(point: { x: number; z: number }, carrying?: ItemKind) {
+    const state = new SurvivalState();
+    state.phase = 'day';
+    const player = new PlayerState({ displayName: 'Ana', ...point });
+    for (let slot = 0; slot < MAX_SLOTS; slot += 1) player.slots.push(new SlotState());
+    if (carrying) Object.assign(player.slots[0]!, { kind: carrying, quantity: 1 });
+    state.players.set('a', player);
+    return { state, player };
+  }
+
+  it('invites to the crafting table', () => {
+    const { state, player } = at({ x: TABLE.x - 1, z: TABLE.z });
+    expect(promptLine(state, player, 'a', false)?.text).toBe('E: Use the crafting table');
+    expect(promptLine(state, player, 'a', true)?.text).toBe('Use: Use the crafting table');
+  });
+
+  it('offers to bolt a plate over an opening with all its boards', () => {
+    const { x, z } = BARRICADES.front;
+    const { state, player } = at({ x, z: z + 1 }, 'steelPlate');
+    state.barricades.set('front', BARRICADE_MAX_HEALTH);
+    expect(promptLine(state, player, 'a', false)?.text).toBe(
+      'E: Hold to bolt a steel plate over the front door',
+    );
+    expect(promptLine(state, player, 'a', true)?.text).toBe(
+      'Use: Hold to bolt a steel plate over the front door',
+    );
   });
 });

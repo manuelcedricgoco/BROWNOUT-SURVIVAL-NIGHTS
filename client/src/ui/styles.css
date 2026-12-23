@@ -835,7 +835,8 @@ td:first-child {
 
 .lobby,
 .pause,
-.inventory {
+.inventory,
+.crafting {
   position: absolute;
   top: 50%;
   left: 50%;
@@ -1277,7 +1278,8 @@ input[type='range'] {
     padding: 1rem;
   }
 
-  .inventory {
+  .inventory,
+  .crafting {
     max-height: 97%;
   }
 }

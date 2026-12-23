@@ -1,4 +1,5 @@
 import {
+  atTable,
   ClientMessage,
   findInteraction,
   fitsBackpack,
@@ -26,6 +27,8 @@ import { Spectator } from '../player/Spectator';
 import { Viewpoint } from '../player/Viewpoint';
 import { TownScene, type CameraView } from '../scenes/TownScene';
 import { canRefuel, canTakeWheel, REFUEL_PROBLEMS } from '../survival/prompts';
+import { describeMade } from '../survival/recipes';
+import { CraftingPanel } from '../ui/CraftingPanel';
 import { el } from '../ui/dom';
 import { enterFullscreen, leaveFullscreen } from '../ui/fullscreen';
 import { Hud } from '../ui/Hud';
@@ -80,6 +83,7 @@ export class GameSession {
   private readonly quickBar: QuickBar;
   private readonly lobby: LobbyPanel;
   private readonly inventory: InventoryPanel;
+  private readonly crafting: CraftingPanel;
   private readonly menu: PauseMenu;
   private readonly listeners = new AbortController();
   private player: LocalPlayer | null = null;
@@ -129,7 +133,11 @@ export class GameSession {
       store: (slot) => room.send(ClientMessage.StoreSlot, { slot }),
       take: (item) => room.send(ClientMessage.TakeItem, { item }),
       takeOff: (place) => room.send(ClientMessage.TakeOff, { place }),
-      close: () => this.closeInventory(),
+      close: () => this.closePanel(),
+    });
+    this.crafting = new CraftingPanel(this.scene.icons, {
+      make: (recipe) => room.send(ClientMessage.Craft, { recipe }),
+      close: () => this.closePanel(),
     });
     const settings = loadSettings();
     this.menu = new PauseMenu({
@@ -146,7 +154,13 @@ export class GameSession {
       ping: (answered) => room.ping(answered),
       close: () => room.connection.close(),
     });
-    container.append(this.quickBar.root, this.lobby.root, this.inventory.root, this.menu.root);
+    container.append(
+      this.quickBar.root,
+      this.lobby.root,
+      this.inventory.root,
+      this.crafting.root,
+      this.menu.root,
+    );
     this.applySettings(settings);
     this.describeDevice(touch);
 
@@ -230,6 +244,10 @@ export class GameSession {
       this.hud.showToast(ITEMS[kind].name + (quantity > 1 ? ` x${quantity}` : ''));
       this.sounds.play('pickup');
     });
+    this.on(ServerMessage.ItemMade, (made) => {
+      this.hud.showToast(describeMade(made), made.stored > 0 ? 4000 : undefined);
+      this.sounds.play('pickup');
+    });
     this.on(ServerMessage.MatchEnded, (summary) => {
       this.leaving = true;
       void room.leave();
@@ -269,7 +287,7 @@ export class GameSession {
     this.vehicles.update(state, this.player.driving, deltaSeconds);
     this.attackCooldown = Math.max(0, this.attackCooldown - deltaSeconds);
     if (attack.active && alive && online && !driving) this.attack(server);
-    if (!alive && this.inventory.isOpen) this.closeInventory();
+    if (this.panelOpen && (!alive || (this.crafting.isOpen && !atTable(server)))) this.closePanel();
 
     this.scene.weapon.update({
       weapon: heldWeapon(server),
@@ -296,6 +314,7 @@ export class GameSession {
     if (inLobby) this.lobby.update(state);
     this.quickBar.update(server);
     this.inventory.update(state, server);
+    this.crafting.update(state, server);
     this.hud.update({
       state,
       player: server,
@@ -311,13 +330,13 @@ export class GameSession {
         this.device instanceof DesktopControls &&
         !this.device.captured &&
         !this.menu.isOpen &&
-        !this.inventory.isOpen,
+        !this.panelOpen,
       performance: this.showPerformance ? this.scene.performance : null,
     });
     // Decides which touch buttons make sense right now; see ui/styles.css.
     const role = driving ? 'driver' : server.vehicle === '' ? 'none' : 'passenger';
     this.container.dataset['mode'] =
-      inLobby || this.menu.isOpen || this.inventory.isOpen
+      inLobby || this.menu.isOpen || this.panelOpen
         ? 'panel'
         : { none: server.status, driver: 'driving', passenger: 'riding' }[role];
     if (this.device instanceof TouchControls) {
@@ -387,7 +406,7 @@ export class GameSession {
   }
 
   private onEscape(event: KeyboardEvent): void {
-    if (event.code !== 'Escape' || event.repeat || this.inventory.isOpen) return;
+    if (event.code !== 'Escape' || event.repeat || this.panelOpen) return;
     if (this.menu.isOpen) {
       if (performance.now() - this.menuOpenedAt > ESCAPE_REPEAT_MS) this.resume();
     } else if (!(this.device instanceof DesktopControls && this.device.captured)) {
@@ -397,7 +416,7 @@ export class GameSession {
 
   private onBack(): void {
     history.pushState(MATCH_ENTRY, '');
-    if (this.inventory.isOpen) this.closeInventory();
+    if (this.panelOpen) this.closePanel();
     else if (this.menu.isOpen) this.resume();
     else this.handleAction({ type: 'menu' });
   }
@@ -483,13 +502,15 @@ export class GameSession {
         this.useSlot(server, nextWeaponSlot(server));
         break;
       case 'inventory':
-        if (this.inventory.isOpen) this.closeInventory();
-        else this.openInventory(server);
+        if (this.panelOpen) this.closePanel();
+        else this.openPanel(server, this.inventory);
         break;
       case 'interact': {
         const interaction = findInteraction(state, server, sessionId);
         if (interaction?.type === 'stash' || interaction?.type === 'trunk') {
-          this.openInventory(server);
+          this.openPanel(server, this.inventory);
+        } else if (interaction?.type === 'table') {
+          this.openPanel(server, this.crafting);
         } else if (interaction?.type === 'unavailable' && interaction.reason === 'tooFast') {
           this.hud.showToast('Slow down to get out.');
         }
@@ -506,16 +527,22 @@ export class GameSession {
     else this.room.send(ClientMessage.UseSlot, { slot });
   }
 
-  private openInventory(server: PlayerState): void {
-    const { phase } = this.room.state;
+  private get panelOpen(): boolean {
+    return this.inventory.isOpen || this.crafting.isOpen;
+  }
+
+  private openPanel(server: PlayerState, panel: InventoryPanel | CraftingPanel): void {
+    const { state } = this.room;
+    const { phase } = state;
     if (phase === 'lobby' || phase === 'ended' || server.status !== 'alive') return;
-    this.inventory.setOpen(true);
+    panel.open(state, server);
     this.releaseControls();
     if (this.device instanceof DesktopControls) this.device.openPanel();
   }
 
-  private closeInventory(): void {
-    this.inventory.setOpen(false);
+  private closePanel(): void {
+    this.inventory.close();
+    this.crafting.close();
     this.capture();
   }
 

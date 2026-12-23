@@ -107,8 +107,13 @@ export class InventoryPanel {
     return !this.root.hidden;
   }
 
-  setOpen(open: boolean): void {
-    this.root.hidden = !open;
+  open(): void {
+    this.root.hidden = false;
+    this.select(null);
+  }
+
+  close(): void {
+    this.root.hidden = true;
     this.select(null);
   }
 
