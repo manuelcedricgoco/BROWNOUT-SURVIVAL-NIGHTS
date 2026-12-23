@@ -312,6 +312,12 @@ that crafting does not take what the night needs.
   stamina recovers much more slowly.
 - **Battery** drains while the flashlight is on, and lasts almost two minutes.
 
+## Talking
+
+Everyone in a room can talk with everyone, wherever they are. Zombies do not hear it. Microphone and speaker are separate switches
+that only the player changes: menus, fights, being down or dead, and new nights leave them alone. A sign next to the name
+shows who can be heard and lights up when they speak.
+
 ## Progress
 
 Surviving a night unlocks the next one as a starting point. Completed nights, lifetime statistics,

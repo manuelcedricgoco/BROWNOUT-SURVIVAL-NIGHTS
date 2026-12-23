@@ -254,6 +254,8 @@ With the phone on the same network, and `192.168.1.10` replaced by your computer
 | "The game could not start"                               | The browser has no WebGL. Update it, or turn on hardware acceleration                                                                             |
 | The game is slow                                         | Choose Low graphics in the menu, and turn on "Show frame rate" to compare                                                                         |
 | Something is blocked by "Content Security Policy"        | You added a service the page may not use yet. Extend the policy in `vercel.json` and `firebase.json`                                              |
+| "No voice connection with ..."                           | One of the two networks forbids direct connections, often mobile data or an office. Try Wi-Fi. Only a TURN relay would solve it for everyone      |
+| The microphone does not start                            | Browsers only allow it over HTTPS or on localhost, and when the site has permission                                                               |
 
 ### The game server
 

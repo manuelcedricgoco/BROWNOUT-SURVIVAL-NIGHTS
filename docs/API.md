@@ -66,6 +66,8 @@ that are full or gone. The client treats 500 to 504 without such a body as a hos
 | `setReady`         | `{ ready }`                                                 | In the lobby                                |
 | `startMatch`       | none                                                        | Host only, once the others are ready        |
 | `authenticate`     | `{ idToken }`                                               | First message after a reconnection          |
+| `voice`            | `{ microphone, speaker }`                                   | What voice chat of this player is doing now |
+| `voiceSignal`      | `{ to, signal }`                                            | Sets up a call; `to` is a session ID        |
 
 `moveX` and `moveZ` are -1 to 1, relative to where the player faces. Angles are radians: yaw 0 faces
 north (+z) and turns towards east (+x); positive pitch looks down. Slots are 0 to 41: quick slots first, then
@@ -76,15 +78,30 @@ Actions that are valid but not possible now, such as reloading a full magazine, 
 
 ## Server to client
 
-| Message           | Payload                               | Sent to     |
-| ----------------- | ------------------------------------- | ----------- |
-| `attackPerformed` | `{ sessionId, weapon, hit }`          | Everyone    |
-| `zombieDied`      | `{ zombieId, kind, killerSessionId }` | Everyone    |
-| `playerHurt`      | `{ damage }`                          | That player |
-| `itemPickedUp`    | `{ kind, quantity }`                  | That player |
-| `itemMade`        | `{ kind, quantity, stored }`          | That player |
-| `bottleThrown`    | `{ sessionId, x, y, z, yaw, pitch }`  | Everyone    |
-| `matchEnded`      | Match result without UIDs             | Everyone    |
+| Message           | Payload                               | Sent to                         |
+| ----------------- | ------------------------------------- | ------------------------------- |
+| `attackPerformed` | `{ sessionId, weapon, hit }`          | Everyone                        |
+| `zombieDied`      | `{ zombieId, kind, killerSessionId }` | Everyone                        |
+| `playerHurt`      | `{ damage }`                          | That player                     |
+| `itemPickedUp`    | `{ kind, quantity }`                  | That player                     |
+| `itemMade`        | `{ kind, quantity, stored }`          | That player                     |
+| `bottleThrown`    | `{ sessionId, x, y, z, yaw, pitch }`  | Everyone                        |
+| `matchEnded`      | Match result without UIDs             | Everyone                        |
+| `voiceSignal`     | `{ from, signal }`                    | The one player it was meant for |
+
+## Voice chat
+
+The server never carries sound. It only passes on what two browsers need to call each other, a `signal`:
+
+| Signal                          | Meaning                                                      |
+| ------------------------------- | ------------------------------------------------------------ |
+| `{ type: 'hello' }`             | "I have no call with you", from the player who waits for one |
+| `{ type: 'offer', call, sdp }`  | A new call, always from the player with the lower session ID |
+| `{ type: 'answer', call, sdp }` | The answer to the call with the same number                  |
+
+It is passed on only while `shareVoice()` in `shared` says that one of the two can hear the other, and never to someone
+who is disconnected. Otherwise it is dropped without an error. An `sdp` is at most 3,500 characters and contains all addresses, because sending them one by
+one would use up the 60 messages a second.
 
 ## Room state
 
@@ -95,6 +112,8 @@ Defined in `shared/src/schemas/state.ts` and sent as changes 20 times a second: 
 A player's bag is `slots`, always 42 entries of `{ kind, quantity, loaded }`. The weapon in hand is not in the
 state: `heldWeapon()` in `shared` reads it from `slots[activeSlot]`. `backpack`, `vest` and `clothing` say what is
 worn, and `infected`, `bandaged`, `boosted` and `slowed` what the player feels. `stash` maps an item to how many there are.
+
+`microphone` and `speaker` say whether a player can be heard and hears others. They stay as they are while a player is disconnected.
 
 A vehicle is `{ kind, x, z, yaw, speed, health, fuel, locked, trunk }`. A player's `vehicle` and `seat` say where they sit;
 `vehicle` is empty on foot and seat 0 is the driver's. There are no messages for vehicles: a driver's `input` steers with

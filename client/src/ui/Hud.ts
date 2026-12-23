@@ -23,6 +23,7 @@ import type { CameraView, PerformanceReport } from '../scenes/TownScene';
 import { conditionText, promptLine } from '../survival/prompts';
 import { Compass, PlaceNames, vehicleMarks } from './Compass';
 import { el, setText } from './dom';
+import { voiceMark } from './VoiceBar';
 
 const PHASE_LABELS: Readonly<Record<GamePhase, string>> = {
   lobby: 'Waiting to start',
@@ -52,6 +53,8 @@ export interface HudView {
   readonly needsClick: boolean;
   /** Frame rate and detail, when the player asked to see them. */
   readonly performance: PerformanceReport | null;
+  /** Session IDs of teammates whose voice is heard right now. */
+  readonly speaking: ReadonlySet<string>;
 }
 
 /** Everything drawn over the 3D view during a match, apart from panels with buttons. */
@@ -223,7 +226,7 @@ export class Hud {
     );
     setText(this.performance, view.performance ? describePerformance(view.performance) : '');
     this.updateObjectives(state);
-    this.updateTeam(state);
+    this.updateTeam(state, view.speaking);
   }
 
   dispose(): void {
@@ -321,7 +324,7 @@ export class Hud {
     );
   }
 
-  private updateTeam(state: SurvivalState): void {
+  private updateTeam(state: SurvivalState, speaking: ReadonlySet<string>): void {
     const players = [...state.players.entries()];
     // Rebuilding the list every frame would be wasteful, so only do it when something changed.
     const key = JSON.stringify(
@@ -330,6 +333,8 @@ export class Hud {
         player.displayName,
         teammateStatus(player),
         id === state.hostSessionId,
+        player.microphone,
+        speaking.has(id),
       ]),
     );
     if (key === this.teamKey) return;
@@ -338,7 +343,9 @@ export class Hud {
       ...players.map(([id, player]) => {
         const you = id === this.sessionId ? ' (you)' : '';
         return el('li', { class: player.connected ? player.status : 'offline' }, [
-          el('span', { text: player.displayName + you }),
+          el('span', { text: player.displayName + you }, [
+            player.microphone && player.connected ? voiceMark(speaking.has(id)) : null,
+          ]),
           el('span', { class: 'muted', text: teammateStatus(player) }),
         ]);
       }),

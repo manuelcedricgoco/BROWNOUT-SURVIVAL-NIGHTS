@@ -86,6 +86,10 @@ export const PlayerState = schema(
     seat: t.uint8().default(0),
 
     kills: t.uint16().default(0),
+
+    /** Whether teammates can hear them right now, and whether they hear teammates. */
+    microphone: t.boolean().default(false),
+    speaker: t.boolean().default(false),
   },
   'PlayerState',
 );

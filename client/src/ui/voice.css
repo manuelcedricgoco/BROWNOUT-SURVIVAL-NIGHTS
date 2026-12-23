@@ -1,0 +1,227 @@
+/* Voice chat. Its switches stay on the screen in every menu, so panels leave room for them. */
+
+.voice {
+  --switch: 44px;
+  position: absolute;
+  top: 42%;
+  left: var(--left);
+  z-index: 4;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  pointer-events: none;
+}
+
+.voice-switches {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.voice button {
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+
+.voice-switches button {
+  position: relative;
+  width: var(--switch);
+  height: var(--switch);
+  min-height: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgb(22 26 23 / 82%);
+  color: var(--text);
+  font-size: 0.8rem;
+}
+
+.voice svg {
+  display: block;
+  width: 24px;
+  height: 24px;
+  margin: auto;
+}
+
+.voice path,
+.voice-mark path {
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.voice .voice-switch[data-state='off'] {
+  color: #ff8d78;
+}
+
+.voice .voice-switch[data-state='on'] {
+  border-color: var(--stamina);
+  color: #a9dc90;
+}
+
+.voice .voice-switch[data-state='talking'],
+.voice .voice-talk.held {
+  border-color: var(--stamina);
+  background: var(--stamina);
+  color: #10140f;
+}
+
+.voice .voice-switch[data-state='waiting'],
+.voice .voice-more {
+  border-color: var(--lamp);
+  color: var(--lamp);
+}
+
+.voice .voice-more {
+  font-size: 1.3rem;
+  font-weight: 700;
+}
+
+.voice .voice-talk {
+  display: none;
+  touch-action: none;
+}
+
+.touch-mode .voice .voice-talk {
+  display: block;
+}
+
+/* The key, for whoever has a keyboard. */
+.voice [data-key]::after {
+  position: absolute;
+  right: 3px;
+  bottom: 1px;
+  color: var(--text);
+  font-size: 0.65rem;
+  line-height: 1.2;
+  opacity: 0.8;
+  content: attr(data-key);
+}
+
+.touch-mode .voice [data-key]::after {
+  content: none;
+}
+
+.voice-notice {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  width: 17rem;
+  max-width: calc(100vw - var(--left) - var(--right));
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: rgb(22 26 23 / 95%);
+  font-size: 0.9rem;
+  line-height: 1.35;
+}
+
+.voice-notice.trouble {
+  border-color: var(--lamp);
+}
+
+.voice-notice .row {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.voice-notice button {
+  min-height: 2.75rem;
+  padding: 0.2rem 0.8rem;
+}
+
+.voice-hint {
+  color: var(--muted);
+}
+
+.touch-mode .voice-hint,
+[data-mode='panel'] .voice-hint {
+  display: none;
+}
+
+/* After the name of whoever can be heard */
+
+.voice-mark svg {
+  display: inline-block;
+  width: 1.05em;
+  height: 1.05em;
+  margin-left: 0.3em;
+  vertical-align: -0.15em;
+  opacity: 0.6;
+}
+
+.voice-mark.speaking {
+  color: #a9dc90;
+}
+
+.voice-mark.speaking svg {
+  opacity: 1;
+  filter: drop-shadow(0 0 3px var(--stamina));
+}
+
+/* Touchscreens: a row right above the stick and the button for sprinting. */
+
+.touch-mode:not([data-mode='panel']) .voice {
+  top: auto;
+  bottom: calc(var(--bottom) + var(--tb) * 3 + 6px);
+  align-items: flex-end;
+}
+
+.touch-mode:not([data-mode='panel']) .voice-switches {
+  flex-direction: row;
+}
+
+/* Where a panel would cover them, it moves aside. */
+
+@media (max-width: 1000px) and (orientation: landscape) {
+  .game {
+    --voice-room: calc(var(--left) + 44px);
+  }
+
+  .game :is(.lobby, .pause, .inventory, .crafting) {
+    left: calc(50% + var(--voice-room) / 2);
+    max-width: calc(100% - var(--voice-room) - 1rem);
+  }
+
+  .inventory {
+    --slot: min(3.4rem, (100vw - var(--voice-room) - 4.2rem - var(--gap) * 11) / 12);
+  }
+
+  [data-mode='panel'] .voice {
+    top: 0.7rem;
+  }
+
+  /* Half covered, it would only be in the way. */
+  [data-mode='panel'] .team {
+    visibility: hidden;
+  }
+}
+
+@media (orientation: portrait) {
+  .touch-mode:not([data-mode='panel']) .voice {
+    top: calc(var(--top) + 19.8em);
+    bottom: auto;
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  [data-mode='panel'] .voice {
+    top: var(--top);
+    left: 50%;
+    flex-direction: column;
+    align-items: center;
+    transform: translateX(-50%);
+  }
+
+  [data-mode='panel'] .voice-switches {
+    flex-direction: row;
+  }
+
+  .game :is(.lobby, .pause, .inventory, .crafting) {
+    --voice-room: calc(var(--top) + 44px);
+    top: calc(50% + var(--voice-room) / 2);
+    max-height: calc(100% - var(--voice-room) - 1rem);
+  }
+}

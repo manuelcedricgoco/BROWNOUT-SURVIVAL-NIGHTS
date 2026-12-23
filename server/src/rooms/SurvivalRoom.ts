@@ -29,7 +29,10 @@ import {
   takeOffSchema,
   TICK_MS,
   TICK_RATE,
+  shareVoice,
   useSlotSchema,
+  voiceSchema,
+  voiceSignalSchema,
   type AttackPayload,
   type ItemKind,
   type MatchResult,
@@ -39,6 +42,9 @@ import {
   type RemovablePlace,
   type ServerMessagePayloads,
   type SurvivalState,
+  type VoiceSignal,
+  type VoiceSignalPayload,
+  type VoiceSwitches,
 } from '@brownout/shared';
 import { InvalidMatchResultError } from '../database/MatchRepository.js';
 import {
@@ -144,6 +150,18 @@ export class SurvivalRoom extends Room<{ state: SurvivalState; client: SurvivalC
       setReadySchema,
       (client: Client, { ready }: { ready: boolean }) => {
         this.withSession(client, ({ sessionId }) => this.simulation.setReady(sessionId, ready));
+      },
+    ),
+    [ClientMessage.Voice]: validate(voiceSchema, (client: Client, switches: VoiceSwitches) => {
+      this.withSession(client, ({ state }) => {
+        state.microphone = switches.microphone;
+        state.speaker = switches.speaker;
+      });
+    }),
+    [ClientMessage.VoiceSignal]: validate(
+      voiceSignalSchema,
+      (client: Client, { to, signal }: VoiceSignalPayload) => {
+        this.withSession(client, (session) => this.passOn(session, to, signal));
       },
     ),
     [ClientMessage.StartMatch]: (client: Client) => {
@@ -306,6 +324,18 @@ export class SurvivalRoom extends Room<{ state: SurvivalState; client: SurvivalC
   private refuseReturn(client: SurvivalClient): void {
     this.simulation.removePlayer(client.sessionId);
     client.leave(JoinErrorCode.Unauthenticated);
+  }
+
+  /**
+   * Signals contain network addresses, so they only go to the one they are meant for, and only while both
+   * have voice chat on.
+   */
+  private passOn(from: PlayerSession, to: string, signal: VoiceSignal): void {
+    const target = this.simulation.world.sessions.get(to);
+    if (!target?.state.connected || to === from.sessionId) return;
+    if (!shareVoice(from.state, target.state)) return;
+    const payload = { from: from.sessionId, signal };
+    this.clients.getById(to)?.send(ServerMessage.VoiceSignal, payload);
   }
 
   private withSession(client: Client, action: (session: PlayerSession) => void): void {

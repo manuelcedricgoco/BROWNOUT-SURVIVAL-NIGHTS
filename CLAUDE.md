@@ -60,5 +60,7 @@ Cooperative first-person zombie survival for PC and Android browsers. npm worksp
 - Emulator tests share `server/test/emulator/helpers.ts`. `match.test.ts` plays one match in order, so its tests
   depend on each other.
 - Touch button sizes and positions are in `--tb` units in `client/src/ui/styles.css`.
+- Voice chat (`client/src/voice`) goes from browser to browser. Only the player's own buttons may switch it: never touch it from game
+  or menu code. The server only passes signals on where `shareVoice` allows it, and nothing connects before the player agreed.
 - Use `el()` from `client/src/ui/dom.ts`; it sets text safely. Never use `innerHTML`.
 - Stay on TypeScript 6.0 until `typescript-eslint` supports 7.

@@ -50,6 +50,31 @@ export type RemovablePlace = z.infer<typeof takeOffSchema>['place'];
 
 export const craftSchema = z.object({ recipe: z.enum(RECIPE_IDS) });
 
+/** Whether a player can be heard and wants to hear. The sound itself never passes the server. */
+export const voiceSchema = z.object({ microphone: z.boolean(), speaker: z.boolean() });
+export type VoiceSwitches = z.infer<typeof voiceSchema>;
+
+/** Descriptions of a call are the largest messages there are. The server takes 4 KB at most. */
+export const MAX_SDP_LENGTH = 3500;
+const description = { call: z.number().int().nonnegative(), sdp: z.string().max(MAX_SDP_LENGTH) };
+/** What two browsers tell each other to connect. The server only passes it on. */
+export const voiceSignalSchema = z.object({
+  to: z.string().min(1).max(64),
+  signal: z.discriminatedUnion('type', [
+    /** Asks the other side to start the call, which only one of the two may do. */
+    z.object({ type: z.literal('hello') }),
+    z.object({ type: z.literal('offer'), ...description }),
+    z.object({ type: z.literal('answer'), ...description }),
+  ]),
+});
+export type VoiceSignalPayload = z.infer<typeof voiceSignalSchema>;
+export type VoiceSignal = VoiceSignalPayload['signal'];
+
+/** Whether two players need a connection. Both listening is enough, so nobody's first word is lost. */
+export function shareVoice(a: VoiceSwitches, b: VoiceSwitches): boolean {
+  return (a.speaker && (b.microphone || b.speaker)) || (b.speaker && a.microphone);
+}
+
 export const setReadySchema = z.object({ ready: z.boolean() });
 
 export const DISPLAY_NAME_MIN = 3;

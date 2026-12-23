@@ -1,5 +1,6 @@
 import { MAX_PLAYERS_PER_ROOM, type SurvivalState } from '@brownout/shared';
 import { button, el } from './dom';
+import { voiceMark } from './VoiceBar';
 
 export interface LobbyCallbacks {
   setReady: (ready: boolean) => void;
@@ -53,24 +54,28 @@ export class LobbyPanel {
     ]);
   }
 
-  update(state: SurvivalState): void {
+  update(state: SurvivalState, speaking: ReadonlySet<string>): void {
     const players = [...state.players.entries()].map(([id, player]) => ({
       id,
       name: player.displayName,
       host: id === state.hostSessionId,
       ready: player.ready,
       connected: player.connected,
+      heard: player.microphone,
+      speaking: speaking.has(id),
     }));
     const key = JSON.stringify(players);
     if (key === this.key) return;
     this.key = key;
 
     this.players.replaceChildren(
-      ...players.map(({ id, name, host, ready, connected }) => {
+      ...players.map(({ id, name, host, ready, connected, heard, speaking: speaks }) => {
         const status = !connected ? 'Reconnecting' : host ? 'Host' : ready ? 'Ready' : 'Not ready';
         const tone = !connected ? 'offline' : host || ready ? 'ready' : 'waiting';
         return el('li', { class: tone }, [
-          el('span', { text: id === this.sessionId ? `${name} (you)` : name }),
+          el('span', { text: id === this.sessionId ? `${name} (you)` : name }, [
+            heard ? voiceMark(speaks) : null,
+          ]),
           el('span', { class: 'status', text: status }),
         ]);
       }),

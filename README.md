@@ -76,10 +76,15 @@ phone, connect a [real Firebase project](docs/DEPLOYMENT.md#1-create-the-firebas
 | Best medicine / batteries                           | H / B              | From the bag                            |
 | Watch another teammate when dead                    | Left mouse button  | Attack                                  |
 | Next weapon                                         | Q                  | Swap                                    |
+| Voice chat: microphone / speaker on or off          | M / N              | The two buttons on the left             |
+| Hold to talk while the microphone is off            | V                  | Talk                                    |
 | Release the mouse and open the menu                 | Esc                | Menu                                    |
 
 On a phone the match goes full screen and sideways when you tap Start or Ready; portrait works too. The
 button size, look speed, graphics level and a frame rate display are in the menu.
+
+Voice chat is off until you switch it on, and then stays on in every menu, through the night and on your next visit. It goes
+straight from browser to browser, so others in the room could find out your IP address; nothing is recorded.
 
 Without a connection the game shows a warning and holds your place for 30 seconds.
 

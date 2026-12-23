@@ -1,6 +1,7 @@
 import type { ItemKind } from '../constants/items.js';
 import type { WeaponId } from '../constants/weapons.js';
 import type { ZombieKind } from '../constants/zombies.js';
+import type { VoiceSignal } from '../schemas/messages.js';
 import type { MatchResult } from '../types/persistence.js';
 
 export const SURVIVAL_ROOM = 'survival';
@@ -28,6 +29,10 @@ export const ClientMessage = {
   Craft: 'craft',
   SetReady: 'setReady',
   StartMatch: 'startMatch',
+  /** Microphone and speaker on or off. */
+  Voice: 'voice',
+  /** Helps two browsers find each other for voice chat. */
+  VoiceSignal: 'voiceSignal',
 } as const;
 export type ClientMessageType = (typeof ClientMessage)[keyof typeof ClientMessage];
 
@@ -40,6 +45,7 @@ export const ServerMessage = {
   ItemPickedUp: 'itemPickedUp',
   ItemMade: 'itemMade',
   MatchEnded: 'matchEnded',
+  VoiceSignal: 'voiceSignal',
 } as const;
 
 export interface ServerMessagePayloads {
@@ -58,6 +64,7 @@ export interface ServerMessagePayloads {
   [ServerMessage.ItemPickedUp]: { kind: ItemKind; quantity: number };
   /** `stored` of them went into the stash for lack of room. */
   [ServerMessage.ItemMade]: { kind: ItemKind; quantity: number; stored: number };
+  [ServerMessage.VoiceSignal]: { from: string; signal: VoiceSignal };
   [ServerMessage.MatchEnded]: Omit<MatchResult, 'players'> & {
     players: Omit<MatchResult['players'][number], 'uid'>[];
   };

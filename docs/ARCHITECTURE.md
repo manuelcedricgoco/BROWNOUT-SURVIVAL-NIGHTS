@@ -53,18 +53,19 @@ it runs exactly the server's code, so that code needs a shared home.
 
 ### client
 
-| Folder                             | Contents                                             |
-| ---------------------------------- | ---------------------------------------------------- |
-| `game/`                            | `App` (screens), `GameSession` (one match), settings |
-| `scenes/`, `environment/`          | Babylon.js engine, town, lighting, items             |
-| `models/`, `assets/`               | Loading of GLB models and their clips, and the files |
-| `player/`                          | Prediction, interpolation for teammates, spectating  |
-| `zombies/`, `combat/`              | Zombie rendering, first-person weapon, fire          |
-| `vehicles/`                        | Drawn poses of vehicles, their shapes and headlights |
-| `controls/`                        | Keyboard and mouse, touch stick and buttons          |
-| `audio/`                           | Sounds generated with Web Audio                      |
-| `inventory/`, `survival/`          | Slot helpers, prompts, objectives, recipes in words  |
-| `multiplayer/`, `firebase/`, `ui/` | Rooms, connection monitor, accounts, screens and HUD |
+| Folder                             | Contents                                                 |
+| ---------------------------------- | -------------------------------------------------------- |
+| `game/`                            | `App` (screens), `GameSession` (one match), settings     |
+| `scenes/`, `environment/`          | Babylon.js engine, town, lighting, items                 |
+| `models/`, `assets/`               | Loading of GLB models and their clips, and the files     |
+| `player/`                          | Prediction, interpolation for teammates, spectating      |
+| `zombies/`, `combat/`              | Zombie rendering, first-person weapon, fire              |
+| `vehicles/`                        | Drawn poses of vehicles, their shapes and headlights     |
+| `controls/`                        | Keyboard and mouse, touch stick and buttons              |
+| `audio/`                           | Sounds generated with Web Audio                          |
+| `voice/`                           | Voice chat between browsers: microphone, calls, playback |
+| `inventory/`, `survival/`          | Slot helpers, prompts, objectives, recipes in words      |
+| `multiplayer/`, `firebase/`, `ui/` | Rooms, connection monitor, accounts, screens and HUD     |
 
 Babylon.js loads with the first match, which keeps the sign-in page small.
 
@@ -145,17 +146,18 @@ development PC. A unit test guards this.
 
 ## Cheating and abuse
 
-| Attempt                                  | Defence                                                                |
-| ---------------------------------------- | ---------------------------------------------------------------------- |
-| Joining without an account               | Token verified on the server before a room exists                      |
-| Teleporting or speed hacks               | Clients cannot send positions; inputs are limited to real time         |
-| Rapid fire, infinite ammunition          | Cooldowns, magazines and hits are computed on the server               |
-| Malformed or oversized messages          | Zod validation disconnects the sender; 4 KB limit                      |
-| Flooding                                 | More than 60 messages a second disconnects the client                  |
-| Taking over a dropped player's place     | Reconnecting needs an ID token of the same account                     |
-| Faking results or statistics             | Clients never report results, and rules make those documents read-only |
-| Rejoining to heal, revive or restock     | The player's previous state is restored                                |
-| Another website using a player's browser | Origin checked for both HTTP and WebSocket requests                    |
+| Attempt                                  | Defence                                                                     |
+| ---------------------------------------- | --------------------------------------------------------------------------- |
+| Joining without an account               | Token verified on the server before a room exists                           |
+| Teleporting or speed hacks               | Clients cannot send positions; inputs are limited to real time              |
+| Rapid fire, infinite ammunition          | Cooldowns, magazines and hits are computed on the server                    |
+| Malformed or oversized messages          | Zod validation disconnects the sender; 4 KB limit                           |
+| Flooding                                 | More than 60 messages a second disconnects the client                       |
+| Taking over a dropped player's place     | Reconnecting needs an ID token of the same account                          |
+| Faking results or statistics             | Clients never report results, and rules make those documents read-only      |
+| Rejoining to heal, revive or restock     | The player's previous state is restored                                     |
+| Collecting players' IP addresses         | A browser only answers calls while its own voice chat is on, after a notice |
+| Another website using a player's browser | Origin checked for both HTTP and WebSocket requests                         |
 
 Known limits: a modified client can still see replicated state (wallhack) or aim automatically.
 Neither can falsify saved results directly, and the game is cooperative, so they are accepted for now.
@@ -176,6 +178,28 @@ A player who returns after that joins with the room code and gets their previous
 When everyone leaves, or the server shuts down, a match that reached
 nightfall is saved as `abandoned`. A stopping server freezes its matches first: players are disconnected one
 by one, and the last to go may be down, which must not count as a defeat.
+
+## Voice chat
+
+Sound goes straight from browser to browser with WebRTC, encrypted, and is never stored. The server only passes on the
+messages that set up a call; see [API.md](API.md#voice-chat).
+
+- **Only the player switches it.** `VoiceChat` belongs to the match and knows nothing about menus, weapons or nights, so
+  they cannot switch it. It runs on a timer, not in the render loop, which stops while the page is hidden.
+- **Both switches are off at first** and are kept in the browser (`brownout.voice`). Nobody is called before the player has read
+  that others in the room could see their IP address, which is how direct calls work. Quick play can bring strangers together.
+- **A call has sound both ways from the start.** Switching the microphone only replaces what is sent, so no new
+  negotiation is needed. The microphone is sent only to teammates who listen, and the device is closed when it is off.
+  Push-to-talk keeps it ready for 15 seconds, silent.
+- **A choice stays on when something fails.** The button turns yellow, a warning says why, and "Try again" opens the
+  microphone or calls again. After a reload the browser may have to ask for permission; that only happens
+  when the player presses the button.
+- **Calls mend themselves.** They do not depend on the connection to the server, and a failed one is repeated after 1.5 to 20 seconds.
+- **No relay.** Google's free STUN server tells a browser its own address, and never gets any sound. Networks that forbid direct connections,
+  such as some mobile providers and offices, would need a TURN relay, which costs money. The players then see a warning with the
+  teammate's name.
+
+In a full room everyone sends their voice up to seven times, about 25 kbit/s each while they speak.
 
 ## Hosting
 

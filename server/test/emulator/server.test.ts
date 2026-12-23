@@ -8,7 +8,9 @@ import {
   ClientMessage,
   JoinErrorCode,
   MAX_PLAYERS_PER_ROOM,
+  MAX_SDP_LENGTH,
   REAUTHENTICATE_SECONDS,
+  ServerMessage,
   SURVIVAL_ROOM,
   type MatchResult,
   type SurvivalState,
@@ -313,4 +315,55 @@ it('does not count a repeated save twice and rejects impossible results', async 
   await expect(repository.save(impossible)).rejects.toBeInstanceOf(InvalidMatchResultError);
   const saved = await firestore().collection('matchHistory').doc(impossible.matchId).get();
   expect(saved.exists).toBe(false);
+});
+
+it('passes voice signals only between two players who both use voice chat', async () => {
+  const [ana, ben, cora] = await Promise.all([signUp('Ana'), signUp('Ben'), signUp('Cora')]);
+  const host = await createRoom(ana.idToken);
+  const join = (idToken: string) =>
+    connect(idToken).joinById<SurvivalState>(host.roomId, buildJoinOptions());
+  const [friend, third] = await Promise.all([join(ben.idToken), join(cora.idToken)]);
+  const heard: Record<string, unknown[]> = { friend: [], third: [] };
+  friend.onMessage('*', () => undefined);
+  third.onMessage('*', () => undefined);
+  friend.onMessage(ServerMessage.VoiceSignal, (message) => heard['friend']?.push(message));
+  third.onMessage(ServerMessage.VoiceSignal, (message) => heard['third']?.push(message));
+  const call = (number: number): void => {
+    // As long as descriptions can be, which must still fit in one message.
+    const sdp = 'x'.repeat(MAX_SDP_LENGTH);
+    const signal = { type: 'offer', call: number, sdp };
+    host.send(ClientMessage.VoiceSignal, { to: friend.sessionId, signal });
+  };
+
+  /** Messages of one player arrive in order, so everything the host sent before this has arrived. */
+  const settle = async (speaker: boolean): Promise<void> => {
+    host.send(ClientMessage.Voice, { microphone: true, speaker });
+    await vi.waitFor(() => expect(host.state.players.get(host.sessionId)?.speaker).toBe(speaker));
+  };
+  await settle(true);
+  call(1);
+  await settle(false);
+  friend.send(ClientMessage.Voice, { microphone: false, speaker: true });
+  third.send(ClientMessage.Voice, { microphone: true, speaker: true });
+  await vi.waitFor(() => {
+    expect(host.state.players.get(friend.sessionId)?.speaker).toBe(true);
+    expect(friend.state.players.get(host.sessionId)?.microphone).toBe(true);
+  });
+  call(2);
+  await vi.waitFor(() => expect(heard['friend']).toHaveLength(1));
+  expect(heard['friend']?.[0]).toMatchObject({ from: host.sessionId, signal: { call: 2 } });
+  expect(heard['third']).toHaveLength(0);
+
+  // The switches stay as they are when the connection drops, and nobody is called in the meantime.
+  const back = await comeBack(friend);
+  back.onMessage(ServerMessage.VoiceSignal, (message) => heard['friend']?.push(message));
+  call(3);
+  await settle(true);
+  expect(back.state.players.get(friend.sessionId)?.speaker).toBe(true);
+  back.send(ClientMessage.Authenticate, { idToken: ben.idToken });
+  await vi.waitFor(() => expect(host.state.players.get(friend.sessionId)?.connected).toBe(true));
+  call(4);
+  await vi.waitFor(() => expect(heard['friend']).toHaveLength(2));
+  expect(heard['friend']?.[1]).toMatchObject({ signal: { call: 4 } });
+  await Promise.all([host.leave(), back.leave(), third.leave()]);
 });

@@ -19,6 +19,7 @@ import { SoundBoard, weaponSound } from '../audio/SoundBoard';
 import { Controls, isTouchDevice, type ControlAction } from '../controls/Controls';
 import { DesktopControls } from '../controls/DesktopControls';
 import { TouchControls } from '../controls/TouchControls';
+import { listenForVoiceKeys } from '../controls/VoiceKeys';
 import { ammoOf, healingSlot, nextWeaponSlot, slotWith } from '../inventory/weapons';
 import { ConnectionMonitor } from '../multiplayer/ConnectionMonitor';
 import type { SurvivalRoomConnection } from '../multiplayer/NetworkClient';
@@ -37,8 +38,10 @@ import { LobbyPanel } from '../ui/LobbyPanel';
 import { PauseMenu } from '../ui/PauseMenu';
 import { QuickBar } from '../ui/QuickBar';
 import type { MatchSummary } from '../ui/ResultsScreen';
+import { VoiceBar } from '../ui/VoiceBar';
 import { headlightsFor } from '../vehicles/headlights';
 import { VehiclePoses } from '../vehicles/VehiclePoses';
+import { VoiceChat } from '../voice/VoiceChat';
 import { loadSettings, saveSettings, type Settings } from './settings';
 
 export interface MatchEnding {
@@ -85,6 +88,8 @@ export class GameSession {
   private readonly inventory: InventoryPanel;
   private readonly crafting: CraftingPanel;
   private readonly menu: PauseMenu;
+  private readonly voice: VoiceChat;
+  private readonly voiceBar: VoiceBar;
   private readonly listeners = new AbortController();
   private player: LocalPlayer | null = null;
   /** Whether the socket is open. The server decides when the player is back in the match. */
@@ -154,21 +159,42 @@ export class GameSession {
       ping: (answered) => room.ping(answered),
       close: () => room.connection.close(),
     });
+    const voice = new VoiceChat({
+      sessionId: room.sessionId,
+      players: () => room.state.players ?? new Map(),
+      isOnline: () => this.connected,
+      announce: (switches) => room.send(ClientMessage.Voice, switches),
+      signal: (to, signal) => room.send(ClientMessage.VoiceSignal, { to, signal }),
+    });
+    this.voice = voice;
+    this.voiceBar = new VoiceBar({
+      toggleMicrophone: () => voice.toggleMicrophone(),
+      toggleSpeaker: () => voice.toggleSpeaker(),
+      talk: (held) => voice.talk(held),
+      answer: (agreed) => voice.answerQuestion(agreed),
+      retry: () => voice.retry(),
+    });
     container.append(
       this.quickBar.root,
       this.lobby.root,
       this.inventory.root,
       this.crafting.root,
       this.menu.root,
+      this.voiceBar.root,
     );
     this.applySettings(settings);
     this.describeDevice(touch);
 
-    const unlock = (): void => this.sounds.unlock();
+    const unlock = (): void => {
+      this.sounds.unlock();
+      voice.touched();
+    };
     const { signal } = this.listeners;
-    for (const event of ['pointerdown', 'keydown'] as const) {
+    // For a finger, browsers only allow sound once it is lifted.
+    for (const event of ['pointerdown', 'pointerup', 'keydown'] as const) {
       document.addEventListener(event, unlock, { signal });
     }
+    listenForVoiceKeys(voice, signal);
     // Whoever has both a touchscreen and a mouse gets the controls for the one they are using.
     document.addEventListener('pointerdown', (event) => this.followPointer(event), {
       signal,
@@ -248,6 +274,7 @@ export class GameSession {
       this.hud.showToast(describeMade(made), made.stored > 0 ? 4000 : undefined);
       this.sounds.play('pickup');
     });
+    this.on(ServerMessage.VoiceSignal, ({ from, signal }) => this.voice.receive(from, signal));
     this.on(ServerMessage.MatchEnded, (summary) => {
       this.leaving = true;
       void room.leave();
@@ -257,6 +284,7 @@ export class GameSession {
     // A timer and not the render loop, which stops while the page is hidden.
     this.connectionTimer = window.setInterval(() => this.checkConnection(), CONNECTION_CHECK_MS);
     this.scene.run((deltaSeconds) => this.frame(deltaSeconds));
+    this.voice.start();
   }
 
   dispose(): void {
@@ -267,6 +295,7 @@ export class GameSession {
     this.listeners.abort();
     if (isMatchEntry(history.state)) history.back();
     void leaveFullscreen();
+    this.voice.dispose();
     this.room.removeAllListeners();
     this.device.dispose();
     this.hud.dispose();
@@ -309,9 +338,11 @@ export class GameSession {
     this.scene.render(state, view, light, this.vehicles, deltaSeconds);
     this.audio.update(state, view, alive ? server.health : 0, deltaSeconds);
 
+    const heard = this.voice.view;
+    this.voiceBar.update(heard);
     const inLobby = state.phase === 'lobby';
     this.lobby.root.hidden = !inLobby;
-    if (inLobby) this.lobby.update(state);
+    if (inLobby) this.lobby.update(state, heard.speaking);
     this.quickBar.update(server);
     this.inventory.update(state, server);
     this.crafting.update(state, server);
@@ -331,6 +362,7 @@ export class GameSession {
         !this.device.captured &&
         !this.menu.isOpen &&
         !this.panelOpen,
+      speaking: heard.speaking,
       performance: this.showPerformance ? this.scene.performance : null,
     });
     // Decides which touch buttons make sense right now; see ui/styles.css.
