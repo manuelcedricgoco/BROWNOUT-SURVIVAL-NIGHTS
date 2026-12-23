@@ -1,15 +1,19 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
+  BARRICADE_IDS,
+  BARRICADE_MAX_HEALTH,
   bodyOf,
   countOf,
   distanceSquared,
   distanceToStructure,
   DRIVABLE,
+  floorHeight,
   ITEM_SPAWNS,
   ItemState,
   isTownArea,
   getNight,
   PLAYER_RADIUS,
+  RAMP,
   resolveCircle,
   ROADS,
   SAFEHOUSE,
@@ -336,6 +340,33 @@ describe('driving', () => {
     play(2, [ben, across]);
     expect(ben.state.x).toBeGreaterThan(x + 1);
   });
+
+  it.each(['policeCar', 'sportsCar'] as const)(
+    'does not lock anyone in the bunker with the wreck of a %s across the ramp',
+    (kind) => {
+      Object.assign(vehicle(kind), { x: RAMP.fromX + 0.95, z: RAMP.z, yaw: 0, health: 0 });
+      const { x, z } = { x: RAMP.toX - 1, z: RAMP.z };
+      Object.assign(ana.state, { x, z, y: floorHeight({ x, z }) });
+      play(6, [ana, { moveZ: 1, yaw: Math.PI / 2 }]);
+      expect(ana.state.x).toBeGreaterThan(RAMP.fromX + 3);
+      expect(ana.state.y).toBe(0);
+    },
+  );
+
+  it('does not squeeze the dead through a wall into the safehouse', () => {
+    const { barricades } = simulation.world.state;
+    for (const id of BARRICADE_IDS) barricades.set(id, BARRICADE_MAX_HEALTH);
+    Object.assign(vehicle('policeCar'), { x: -7.25, z: -20, yaw: 0 });
+    Object.assign(ana.state, { x: 0, z: -17 });
+    for (const z of [-21, -20, -19]) {
+      const { state } = simulation.zombies.spawn('walker', { x: -6.6, z }, 1);
+      for (let tick = 0; tick < 20; tick += 1) {
+        simulation.step();
+        expect(state.x).toBeLessThan(-6);
+      }
+      simulation.zombies.clear();
+    }
+  });
 });
 
 describe('getting out', () => {
@@ -399,6 +430,20 @@ describe('riders', () => {
     expect(ana.work).toBeNull();
     play(3);
     expect(ana.state.slots[1]!.loaded).toBe(1);
+  });
+
+  it('stop reloading when they take the wheel', () => {
+    board('tricycle', ana, ben);
+    ben.state.activeSlot = 1;
+    ben.state.slots[1]!.loaded = 1;
+    simulation.reload(ben);
+    expect(ben.state.reloading).toBe(true);
+    press(ana);
+    send(ben, { jump: true });
+    play(3);
+    expect(ben.state.seat).toBe(0);
+    expect(ben.state.reloading).toBe(false);
+    expect(ben.state.slots[1]!.loaded).toBe(1);
   });
 
   it('can shoot as passengers, but not while driving', () => {

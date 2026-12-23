@@ -6,6 +6,7 @@ import {
   isWayClear,
   LIT_AREA,
   LIT_AREA_SPEED_FACTOR,
+  pushAside,
   resolveCircle,
   ZOMBIES,
   type BarricadeId,
@@ -134,10 +135,11 @@ export class ZombieMover {
 
   /** Out of vehicles first and walls last, so nobody ends up in a wall. */
   private settle(from: Point, wanted: Point, radius: number): Point {
+    const { colliders } = this.barricades;
     return resolveCircle(
-      this.vehicles.pushOut(wanted, radius),
+      pushAside(from, wanted, radius, this.vehicles.at(wanted, radius)?.body ?? [], colliders),
       radius,
-      this.barricades.colliders,
+      colliders,
       floorHeight(from),
     );
   }

@@ -20,7 +20,7 @@ import {
   floorHeight,
   groundHeight,
   isUnderground,
-  pushOut,
+  pushAside,
   resolveCircle,
   type Obstacle,
 } from './collision.js';
@@ -78,7 +78,7 @@ export function stepMovement(
   };
   // Walls last, so nobody is ever pushed into one.
   const position = resolveCircle(
-    pushOut(pushOut(wanted, PLAYER_RADIUS, obstacles), PLAYER_RADIUS, obstacles),
+    pushAside(state, wanted, PLAYER_RADIUS, obstacles),
     PLAYER_RADIUS,
     undefined,
     state.y,

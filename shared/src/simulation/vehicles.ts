@@ -47,12 +47,17 @@ export function freeSeat(players: ReadableMap<Rider>, kind: VehicleKind): number
   return free < 0 ? null : free;
 }
 
-/** Vehicles in the way of someone on foot. One that is being driven never is. */
+/**
+ * Vehicles in the way of someone on foot. One that is being driven never is, and people climb over wrecks as the
+ * dead do: nobody can get in and out on the other side, so one across the ramp would lock them in the bunker.
+ */
 export function obstaclesOnFoot(
   { vehicles, players }: { vehicles: ReadableMap<VehicleView>; players: ReadableMap<Rider> },
   at: Point,
 ): Obstacle[] {
-  return obstacles(vehicles, at, (kind) => driverOf(players, kind) === null);
+  return obstacles(vehicles, at, ({ kind, health }) => {
+    return health > 0 && driverOf(players, kind) === null;
+  });
 }
 
 /** Vehicles in the way of another vehicle. */
@@ -61,17 +66,17 @@ export function obstaclesFor(
   { vehicles }: { vehicles: ReadableMap<VehicleView> },
   at: Point,
 ): Obstacle[] {
-  return obstacles(vehicles, at, (other) => other !== kind);
+  return obstacles(vehicles, at, (other) => other.kind !== kind);
 }
 
 function obstacles(
   vehicles: ReadableMap<VehicleView>,
   at: Point,
-  accept: (kind: VehicleKind) => boolean,
+  accept: (vehicle: VehicleView) => boolean,
 ): Obstacle[] {
   const found: Obstacle[] = [];
   vehicles.forEach((vehicle) => {
-    if (distanceSquared(vehicle, at) > NEARBY ** 2 || !accept(vehicle.kind)) return;
+    if (distanceSquared(vehicle, at) > NEARBY ** 2 || !accept(vehicle)) return;
     found.push(...bodyOf(vehicle.kind, vehicle));
   });
   return found;

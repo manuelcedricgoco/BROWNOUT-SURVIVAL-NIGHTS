@@ -105,6 +105,24 @@ export function pushOut(
   return { x, z };
 }
 
+/**
+ * Moves someone who wants to go somewhere out of round obstacles, but never to the other side of a wall. Whoever is
+ * squeezed between the two goes through the obstacle instead.
+ */
+export function pushAside(
+  from: Point,
+  wanted: Point,
+  radius: number,
+  obstacles: readonly Obstacle[],
+  structures: StructureSet = TOWN,
+): Point {
+  if (obstacles.length === 0) return wanted;
+  // The second time settles being pushed from one into its neighbour.
+  const aside = pushOut(pushOut(wanted, radius, obstacles), radius, obstacles);
+  const pushed = aside.x !== wanted.x || aside.z !== wanted.z;
+  return pushed && !isWayClear(from, aside, structures) ? wanted : aside;
+}
+
 /** Height of the highest surface under a circle that its feet are at or above. */
 export function groundHeight(
   position: Point,

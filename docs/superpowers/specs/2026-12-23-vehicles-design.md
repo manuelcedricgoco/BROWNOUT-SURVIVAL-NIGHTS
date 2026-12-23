@@ -89,7 +89,7 @@ For comparison: sprinting is 5.8 m/s and the fastest zombie, a dog, 5.6 m/s in n
 - Each hit costs the vehicle a twentieth of that kind's health in the table of zombies, at least 4, and some speed: 6% for small ones, half
   for a brute, a carabao or the Mutation.
 - Hitting a wall faster than 5 m/s costs 6 health for each m/s above that.
-- Players on foot are never hurt. They cannot walk through a vehicle without a driver, nor climb on any; one
+- Players on foot are never hurt. They cannot walk through a vehicle without a driver, except a wreck, nor climb on any; one
   that is being driven passes through them. **(call)**
 
 ## The dead and vehicles

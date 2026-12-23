@@ -65,7 +65,7 @@ phone, connect a [real Firebase project](docs/DEPLOYMENT.md#1-create-the-firebas
 | Pick up; hold to repair, refuel, board up or revive | E                  | Use                                     |
 | Unlock a vehicle, get in, open its trunk; get out   | E                  | Use; Exit                               |
 | Drive: throttle, brake and steer                    | WASD or arrow keys | Left stick                              |
-| Refuel while driving                                | R                  | Fuel                                    |
+| Refuel, at the wheel of a standing vehicle by day   | R                  | Fuel                                    |
 | Take the wheel when nobody drives                   | Space              | Drive                                   |
 | Reload                                              | R                  | Reload                                  |
 | Flashlight, or headlights while driving             | F                  | Light                                   |

@@ -14,7 +14,6 @@ import {
   NOISE,
   obstaclesFor,
   PLAYER_RADIUS,
-  pushOut,
   refuelProblem,
   resolveCircle,
   seatPosition,
@@ -127,9 +126,11 @@ export class VehicleSystem {
   }
 
   /** Moves a passenger to the driver's seat when it is free. */
-  slideOver({ state }: PlayerSession): void {
+  slideOver(session: PlayerSession): void {
+    const { state } = session;
     if (state.vehicle === '' || driverOf(this.world.state.players, state.vehicle) !== null) return;
     state.seat = 0;
+    stopReload(session);
     this.drivenAt.set(state.vehicle, this.world.now);
   }
 
@@ -199,13 +200,6 @@ export class VehicleSystem {
       return new Blockage(vehicle.kind, { x, z, yaw }, body);
     }
     return null;
-  }
-
-  /** Moves a zombie out of the vehicle it would stand in. */
-  pushOut(point: Point, radius: number): Point {
-    const blockage = this.at(point, radius);
-    if (!blockage) return point;
-    return pushOut(pushOut(point, radius, blockage.body), radius, blockage.body);
   }
 
   update(dt: number): void {

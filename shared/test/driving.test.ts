@@ -7,6 +7,7 @@ import {
   DRIVABLE,
   floorHeight,
   isPaved,
+  isWayClear,
   ITEM_SPAWNS,
   PLAYER_RADIUS,
   RAMP,
@@ -289,6 +290,34 @@ describe('people on foot', () => {
         expect(Math.sqrt(distanceSquared(free, state))).toBeLessThan(0.01);
       }
       expect(Math.sqrt(distanceSquared(state, { x: 0, z: -10.8 }))).toBeGreaterThan(1);
+    }
+  });
+
+  it('are never pushed through a wall by one', () => {
+    // Its driver got out while someone stood between it and the safehouse.
+    const obstacles = bodyOf('policeCar', { x: -7.25, z: -20, yaw: 0 });
+    for (const z of [-21.5, -20.5, -20, -19.5]) {
+      for (let side = 0; side < 16; side += 1) {
+        const yaw = (side / 16) * Math.PI * 2;
+        let state = walker(-6.6, z);
+        for (let tick = 0; tick < 40; tick += 1) {
+          const input = { moveX: 0, moveZ: 1, yaw, sprint: false, jump: false };
+          const before = state;
+          state = stepMovement(state, input, obstacles);
+          expect(isWayClear(before, state), `from ${z}, turned ${yaw}`).toBe(true);
+        }
+      }
+      // Nor are they stuck there.
+      let state = walker(-6.6, z);
+      for (let tick = 0; tick < 60; tick += 1) {
+        const yaw = -Math.PI / 2;
+        state = stepMovement(
+          state,
+          { moveX: 0, moveZ: 1, yaw, sprint: false, jump: false },
+          obstacles,
+        );
+      }
+      expect(state.x).toBeLessThan(-8.4);
     }
   });
 

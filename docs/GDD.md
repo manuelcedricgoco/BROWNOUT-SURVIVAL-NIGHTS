@@ -89,7 +89,7 @@ Four vehicles stand in town. Each starts only with its own key.
 - **Ramming** above 4 m/s hurts zombies by 8 to 16 for each m/s, and costs the vehicle health and speed. Walls hurt it
   above 5 m/s. Players on foot are never hurt.
 - **Zombies** hit exposed riders, but protected ones only through their vehicle. They also break a vehicle that
-  stands in their way. At zero health everyone falls out of a wreck. One piece of scrap restores 100 health, also to a wreck.
+  stands in their way. At zero health everyone falls out of a wreck, and it no longer stops anyone on foot. One piece of scrap restores 100 health, also to a wreck.
 - **Headlights** are wider and reach further than a flashlight and need no batteries, only a running engine.
 - They do not fit through doors or down the ramp.
 
