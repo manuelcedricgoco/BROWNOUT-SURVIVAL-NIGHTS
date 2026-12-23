@@ -180,7 +180,10 @@ export class ZombieRenderer {
       const turn = pose + strike + Math.sin(time * 1.7 + offset) * 0.06;
       reach.rotation.x += (turn - reach.rotation.x) * smoothing(8, deltaSeconds);
       torso.rotation.z = Math.sin(view.stride * 0.5 + offset) * 0.07;
-      torso.rotation.y = mode === 'search' || mode === 'idle' ? Math.sin(time + offset) * 0.35 : 0;
+      // On four legs only the head turns: the body would come off its legs and neck.
+      const looking = mode === 'search' || mode === 'idle' ? Math.sin(time + offset) * 0.35 : 0;
+      if (fourLegged) reach.rotation.y = looking;
+      else torso.rotation.y = looking;
 
       const dead = mode === 'dead';
       view.fallen = dead ? Math.min(1, view.fallen + deltaSeconds * 2.6) : 0;

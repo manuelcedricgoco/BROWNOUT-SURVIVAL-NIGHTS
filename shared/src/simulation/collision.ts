@@ -156,8 +156,15 @@ export function rayCylinder(
   const distance = (-b - Math.sqrt(discriminant)) / a;
   if (distance < 0) return null;
   const hitHeight = origin.y + direction.y * distance;
-  if (hitHeight < 0 || hitHeight > height) return null;
-  return { distance, height: hitHeight };
+  if (hitHeight < 0) return null;
+  if (hitHeight <= height) return { distance, height: hitHeight };
+
+  // It passes over the near side, but may still come down on the top, as on a dog at one's feet.
+  if (direction.y >= 0) return null;
+  const down = (height - origin.y) / direction.y;
+  if (down > (-b + Math.sqrt(discriminant)) / a) return null;
+  // Everything there enters at the top, so the middle tells better what it hits.
+  return { distance: down, height: clamp(origin.y - (direction.y * b) / a, 0, height) };
 }
 
 /** Whether nothing stands between two points at the given height. */

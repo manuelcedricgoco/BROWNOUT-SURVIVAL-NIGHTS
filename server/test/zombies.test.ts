@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
+  PLAYER_EYE_HEIGHT,
   resolveCircle,
   ServerMessage,
   TICK_RATE,
   VESTS,
+  WEAPONS,
   ZOMBIES,
   type ZombieKind,
   type ZombieMode,
@@ -340,5 +342,19 @@ describe('shooting', () => {
     const target = spawnAt(kind, -14, -5);
     simulation.combat.attack(ana, { yaw: Math.atan2(-10, 0.9), pitch: 0.05 });
     expect(target.health < ZOMBIES[kind].health).toBe(hit);
+  });
+
+  it.each([
+    ['dog', 1.5, 0.4],
+    ['carabao', 1.2, 1],
+    ['carabao', 1.2, 0.4],
+    ['crawler', 1.2, 0.2],
+  ] as const)('down at a %s %s metres away, %s metres up, hits its body', (kind, away, aim) => {
+    place(ana, -4, -5);
+    ana.state.activeSlot = 1;
+    const target = spawnAt(kind, -4 - away, -5);
+    const pitch = Math.atan2(PLAYER_EYE_HEIGHT - aim, away);
+    simulation.combat.attack(ana, { yaw: -Math.PI / 2, pitch });
+    expect(target.health).toBe(ZOMBIES[kind].health - WEAPONS.pistol.damage);
   });
 });

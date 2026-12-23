@@ -338,6 +338,26 @@ describe('collision', () => {
     const behind = rayCylinder(origin, directionFromAngles(Math.PI, 0), { x: 0, z: 5 }, 0.5, 1.8);
     expect(behind).toBeNull();
   });
+
+  it('hits low bodies from above, through their top', () => {
+    const origin = { x: 0, y: 1.65, z: 0 };
+    const low = { x: 0, z: 1.5 };
+    /** Aims at a height on the middle of the body. */
+    const shoot = (aim: number, z = low.z) => {
+      const length = Math.hypot(aim - origin.y, z);
+      const direction = { x: 0, y: (aim - origin.y) / length, z: z / length };
+      return rayCylinder(origin, direction, low, 0.6, 0.75);
+    };
+    const hit = shoot(0.4);
+    // Down to the top of the body, not to the side it passed over.
+    expect(hit?.distance).toBeCloseTo((0.9 / 1.25) * Math.hypot(1.25, 1.5));
+    // Where it goes through the middle, so a shot at the body is no headshot.
+    expect(hit?.height).toBeCloseTo(0.4);
+    expect(shoot(0.7)).not.toBeNull();
+    // Over the back and behind it, and into the ground in front.
+    expect(shoot(0.75, 2.2)).toBeNull();
+    expect(shoot(0, 0.8)).toBeNull();
+  });
 });
 
 describe('line of sight', () => {

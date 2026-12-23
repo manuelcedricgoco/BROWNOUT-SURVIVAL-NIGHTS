@@ -3,11 +3,13 @@ import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Scene } from '@babylonjs/core/scene';
-import { ZOMBIE_KINDS, ZOMBIES, type ZombieKind } from '@brownout/shared';
+import { ZOMBIE_KINDS, ZOMBIES, type SurvivalState, type ZombieKind } from '@brownout/shared';
 import { afterAll, describe, expect, it } from 'vitest';
 import { zombieSound, zombieVoice } from '../src/audio/SoundBoard';
 import { MeshSketch } from '../src/environment/MeshSketch';
 import { conditionText } from '../src/survival/prompts';
+import type { SoftShadows } from '../src/environment/SoftShadows';
+import { ZombieRenderer } from '../src/zombies/ZombieRenderer';
 import { BODIES, SKINS } from '../src/zombies/zombieShapes';
 
 const engine = new NullEngine();
@@ -38,6 +40,39 @@ function build(kind: ZombieKind): { corners: Vector3[]; colors: number[]; positi
   return whole;
 }
 
+describe('drawn infected', () => {
+  it('look around with the head when they have four legs, and otherwise with the body', () => {
+    const renderer = new ZombieRenderer(scene);
+    const kinds = ['dog', 'carabao', 'walker'] as const;
+    const zombies = new Map(
+      kinds.map((kind) => [kind, { kind, x: 0, z: 0, yaw: 0, mode: 'idle' }]),
+    );
+    const turned = new Map<string, number>();
+    for (let time = 0; time < 7; time += 0.1) {
+      renderer.update({
+        state: { zombies } as unknown as SurvivalState,
+        time,
+        deltaSeconds: 0.1,
+        camera: { x: 0, z: 0 },
+        visibility: 50,
+        animationDistance: 50,
+        shadows: { place: () => undefined } as unknown as SoftShadows,
+      });
+      for (const kind of kinds) {
+        for (const part of scene.getTransformNodeByName(`zombie-${kind}`)?.getChildMeshes() ?? []) {
+          const at = `${kind} ${part.name.includes('torso') ? 'torso' : part.position.z}`;
+          turned.set(at, Math.max(turned.get(at) ?? 0, Math.abs(part.rotation.y)));
+        }
+      }
+    }
+    for (const kind of ['dog', 'carabao'] as const) {
+      expect(turned.get(`${kind} torso`), kind).toBe(0);
+      expect(turned.get(`${kind} ${BODIES[kind].reachAt.z}`), kind).toBeGreaterThan(0.3);
+    }
+    expect(turned.get('walker torso')).toBeGreaterThan(0.3);
+  });
+});
+
 describe('infected bodies', () => {
   it.each(ZOMBIE_KINDS)('%s has gray skin and glowing red eyes', (kind) => {
     const { r, g, b } = Color3.FromHexString(SKINS[kind]);
@@ -65,6 +100,23 @@ describe('infected bodies', () => {
       expect(top).toBeGreaterThan(height * 0.85);
       // Horns, ears and caps may stick out.
       expect(top).toBeLessThan(height * 1.15 + 0.25);
+    },
+  );
+
+  it.each(ZOMBIE_KINDS.filter((kind) => BODIES[kind].stance !== 'lying'))(
+    '%s has its eyes where bullets hit it',
+    (kind) => {
+      const { positions, colors } = build(kind);
+      const { radius, hitRadius = radius } = ZOMBIES[kind];
+      const { x, z } = BODIES[kind].reachAt as { x?: number; z?: number };
+      for (let vertex = 0; vertex * 4 < colors.length; vertex += 1) {
+        if ((colors[vertex * 4] ?? 0) <= 2) continue;
+        // Eyes are drawn with the head, which for four-legged bodies is the part that reaches.
+        const inHead = BODIES[kind].stance === 'fourLegged';
+        const side = (positions[vertex * 3] ?? 0) + (inHead ? (x ?? 0) : 0);
+        const ahead = (positions[vertex * 3 + 2] ?? 0) + (inHead ? (z ?? 0) : 0);
+        expect(Math.hypot(side, ahead)).toBeLessThan(hitRadius + 0.05);
+      }
     },
   );
 

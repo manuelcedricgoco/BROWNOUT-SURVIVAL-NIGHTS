@@ -218,16 +218,16 @@ function dog(): Body {
   return {
     torso: (sketch) => {
       sketch
-        .box(skin, 0.2, 0.25, 0.32, { z: 0.16 })
-        .box(skin, 0.15, 0.16, 0.36, { y: 0.03, z: -0.14 })
-        .box(SHRIVELLED, 0.05, 0.03, 0.66, { y: 0.13, z: 0 })
-        .box(FLESH, 0.16, 0.1, 0.12, { x: 0.02, y: 0.02, z: -0.12 })
+        .box(skin, 0.2, 0.25, 0.32, { z: 0.06 })
+        .box(skin, 0.15, 0.16, 0.36, { y: 0.03, z: -0.24 })
+        .box(SHRIVELLED, 0.05, 0.03, 0.66, { y: 0.13, z: -0.1 })
+        .box(FLESH, 0.16, 0.1, 0.12, { x: 0.02, y: 0.02, z: -0.22 })
         .cylinder(
           skin,
           { height: 0.32, bottom: 0.05, top: 0.02 },
-          { y: 0.02, z: -0.42, rotateX: -2.2 },
+          { y: 0.02, z: -0.52, rotateX: -2.2 },
         );
-      for (const z of [0.06, 0.14, 0.22]) sketch.box(SHRIVELLED, 0.21, 0.17, 0.02, { z });
+      for (const z of [-0.04, 0.04, 0.12]) sketch.box(SHRIVELLED, 0.21, 0.17, 0.02, { z });
     },
     reach: (sketch) => {
       sketch
@@ -254,8 +254,8 @@ function dog(): Body {
     },
     limbScale: UNCHANGED,
     torsoAt: 0.48,
-    reachAt: { y: 0.52, z: 0.3 },
-    legsAt: [0.24, -0.26].flatMap((z) => SIDES.map((side) => ({ x: side * 0.08, y: 0.41, z }))),
+    reachAt: { y: 0.52, z: 0.2 },
+    legsAt: [0.14, -0.36].flatMap((z) => SIDES.map((side) => ({ x: side * 0.08, y: 0.41, z }))),
     stance: 'fourLegged',
   };
 }
@@ -265,20 +265,20 @@ function carabao(): Body {
   return {
     torso: (sketch) => {
       sketch
-        .box(skin, 0.74, 0.7, 0.72, { y: 0.02, z: 0.36 })
-        .box(skin, 0.66, 0.6, 0.74, { y: 0, z: -0.32 })
-        .blob(skin, 0.6, 0.46, { y: 0.32, z: 0.4 })
-        .box(SHRIVELLED, 0.12, 0.05, 1.3, { y: 0.32, z: -0.05 })
-        .box(FLESH, 0.7, 0.26, 0.3, { x: 0.02, y: 0.02, z: -0.3 })
+        .box(skin, 0.74, 0.7, 0.72, { y: 0.02, z: 0.01 })
+        .box(skin, 0.66, 0.6, 0.74, { y: 0, z: -0.67 })
+        .blob(skin, 0.6, 0.46, { y: 0.32, z: 0.05 })
+        .box(SHRIVELLED, 0.12, 0.05, 1.3, { y: 0.32, z: -0.4 })
+        .box(FLESH, 0.7, 0.26, 0.3, { x: 0.02, y: 0.02, z: -0.65 })
         .cylinder(
           SHRIVELLED,
           { height: 0.6, bottom: 0.03, top: 0.06 },
-          { y: -0.02, z: -0.74, rotateX: 0.2 },
+          { y: -0.02, z: -1.09, rotateX: 0.2 },
         );
       // Ribs show through the wound.
-      for (const z of [-0.4, -0.3, -0.2])
+      for (const z of [-0.75, -0.65, -0.55])
         sketch.box(BONE, 0.715, 0.3, 0.035, { x: 0.02, y: 0.02, z });
-      for (const z of [0.2, 0.36, 0.52]) sketch.box(SHRIVELLED, 0.75, 0.5, 0.03, { y: 0, z });
+      for (const z of [-0.15, 0.01, 0.17]) sketch.box(SHRIVELLED, 0.75, 0.5, 0.03, { y: 0, z });
     },
     reach: (sketch) => {
       sketch
@@ -307,8 +307,8 @@ function carabao(): Body {
     },
     limbScale: UNCHANGED,
     torsoAt: 1.02,
-    reachAt: { y: 1.16, z: 0.72 },
-    legsAt: [0.5, -0.5].flatMap((z) => SIDES.map((side) => ({ x: side * 0.24, y: 0.75, z }))),
+    reachAt: { y: 1.16, z: 0.37 },
+    legsAt: [0.15, -0.85].flatMap((z) => SIDES.map((side) => ({ x: side * 0.24, y: 0.75, z }))),
     stance: 'fourLegged',
   };
 }
