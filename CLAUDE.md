@@ -24,7 +24,7 @@ Cooperative first-person zombie survival for PC and Android browsers. npm worksp
   server writes them, through `MatchRepository`, after `validateMatchResult`.
 - **No admin credentials in `client/` or in git.** `firebase-admin` is server-only; ESLint enforces it.
 - **Never replicate a Firebase UID** or other private data in room state or broadcasts.
-- `stepMovement` and `stepVehicle` run on both client and server. Keep them deterministic: no clocks or randomness.
+- `stepMovement`, `stepVehicle` and `stepFlight` run on both client and server. Keep them deterministic: no clocks or randomness.
 - Never spread a Colyseus state object (`{ ...player }`): its fields live on the prototype, so the copy
   has none of them. Name the fields you need.
 
@@ -39,6 +39,7 @@ Cooperative first-person zombie survival for PC and Android browsers. npm worksp
   what they notice in `senses.ts`.
 - Vehicles differ only in `VEHICLES` in `shared/src/constants/vehicles.ts` and in their drawing. Riders do not walk: their
   position is their seat's, so move them only through `VehicleSystem`.
+- Recipes are data in `RECIPES` in `shared/src/constants/recipes.ts`; `missingFor` decides what can be made, for the server and the list alike.
 - `findInteraction` in `shared` decides what the interact button does. The server acts on it and the
   client shows its prompt, so change it there.
 - Balance numbers live in `shared/src/constants/`. Bump `PROTOCOL_VERSION` for incompatible changes

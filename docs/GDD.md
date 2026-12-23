@@ -116,7 +116,7 @@ on top of the total. Its health also grows by 40% for each additional player.
 - **Repair the generator** with scrap. It breaks down every day.
 - **Fill it with fuel.** Each can lasts 45 seconds, and it only burns fuel at night.
 - **Board up the safehouse.** It has three openings: front door, back door and a broken wall. One
-  piece of wood adds 60 health, up to 180. Zombies have to break through; players can always pass.
+  piece of wood adds 60 health, up to 180, and a steel plate 120 more. Zombies have to break through; players can always pass.
 - **Survive until sunrise.**
 
 Repairing, refuelling and boarding up take 1.5 seconds of holding the interact button, and make noise.
@@ -191,12 +191,15 @@ slots, and 24 pistol rounds and a set of batteries in the backpack.
 | Knife                | 30     | 1.9 m | 0.35 s          |          |        | 4 m        |                 |
 | Bolo                 | 45     | 2.4 m | 0.6 s           |          |        | 7 m        |                 |
 | Machete              | 55     | 2.4 m | 0.6 s           |          |        | 7 m        |                 |
+| Spiked bat           | 62     | 2.5 m | 0.7 s           |          |        | 7 m        |                 |
 | Sword                | 70     | 2.8 m | 0.75 s          |          |        | 7 m        |                 |
 | Service pistol       | 34     | 60 m  | 0.25 s          | 12       | 1.5 s  | 38 m       | .45 ACP rounds  |
 | Farm shotgun         | 8 x 20 | 22 m  | 0.9 s           | 5        | 2.6 s  | 52 m       | 12-gauge shells |
 | Semi-automatic rifle | 48     | 80 m  | 0.3 s           | 20       | 2.2 s  | 48 m       | 5.56 mm rounds  |
 | Machine gun          | 30     | 70 m  | 0.1 s           | 60       | 4.5 s  | 56 m       | 7.62 mm rounds  |
 | Sniper rifle         | 170    | 120 m | 1.5 s           | 5        | 3 s    | 60 m       | .308 rounds     |
+
+Molotov cocktails are thrown; see [Crafting](#crafting).
 
 ## Food, drink and medicine
 
@@ -213,6 +216,33 @@ slots, and 24 pistol rounds and a set of batteries in the backpack.
 | Pills                                        | 25 health                                   | 5     |
 
 Batteries restore 60 of the flashlight's charge.
+
+## Crafting
+
+The table at the east wall of the safehouse makes eight things. Its list shows what each one takes and how much of that
+is there, in the player's bag and the stash together. The bag is used up first. What was made goes into the bag, or
+into the stash when the bag is full.
+
+| Made                | From                                 |
+| ------------------- | ------------------------------------ |
+| 2 bandages          | 2 cloth                              |
+| First aid kit       | 2 bandages, 1 tape                   |
+| Light vest          | 4 cloth, 2 tape, 1 scrap             |
+| Spiked bat          | 1 wood, 2 nails                      |
+| 2 molotov cocktails | 2 empty bottles, 1 cloth, 1 fuel can |
+| 12 pistol rounds    | 1 gunpowder, 1 scrap                 |
+| 5 shotgun shells    | 1 gunpowder, 1 nail                  |
+| Steel plate         | 2 scrap, 1 nail, 1 tape              |
+
+- Making something takes 2 seconds and is as loud as other work. Leaving the table or going down stops it and costs nothing.
+- The list warns when a recipe would use scrap or fuel that the generator still needs that day, but allows it.
+- **Spiked bat:** only ever made. It hits a little less hard than the sword and a little faster.
+- **Steel plate:** holding the interact button for 1.5 seconds at an opening with all three boards up adds 120 health, up
+  to 300. The dead have to break the plate first. Another one fits once half of it is gone.
+- **Molotov cocktail:** held like a weapon and thrown with the attack button, up to about 14 m. It breaks on the
+  ground, a wall or the first zombie, and flies through boards. The fire is 2.2 m around and burns for 6
+  seconds, with 30 damage a second to every zombie in it. Walls keep it out, and it never harms the team, vehicles or boards. Breaking
+  is heard from 25 m. Passengers can throw, drivers cannot.
 
 ## Armour and clothing
 
@@ -256,6 +286,18 @@ day. The table is for what lies in town.
 | Scrap, to repair the generator | Garage, plaza, homes  |
 | Fuel can, for the generator    | Garage, farms, plaza  |
 
+Materials for crafting come on top, once everything else has found a spot. Teams of five or more find double piles.
+
+| Material  | In a pile | One pile a day in town | More each day at                     |
+| --------- | --------- | ---------------------- | ------------------------------------ |
+| Cloth     | 2         | Homes                  | Hospital, school, market             |
+| Tape      | 1         | Garage                 | Hospital, school                     |
+| Nails     | 2         | Garage                 | Market, two at the farms around town |
+| Gunpowder | 1         | Plaza                  | Two at the army base, the bunker     |
+
+The Highway Stores hold two more piles of any of them, and the farms and houses around town two more each of scrap and wood, so
+that crafting does not take what the night needs.
+
 ## Survival
 
 - **Health** at zero: the player is downed for 30 seconds. A teammate revives them by holding the
@@ -286,10 +328,11 @@ achievements and recent matches are kept with the account.
    Known weakness: whoever keeps walking around town is hardly ever caught. Four of them survived nights 1, 4 and 7 in 36
    of 36 tries on foot, more often than in a police car with a full tank (36, 28 and 5) or holding the safehouse (27, 9
    and 1). The dead should cut off players on the move.
+   A day of crafting (two steel plates, two molotov cocktails and a spiked bat) raised the nights won in the safehouse from 12 to 17 of 36
+   on night 4, and from 2 to 3 on night 7.
 2. Blender models with animation in place of the simple shapes.
 3. Recorded sound. All current sounds are generated in the browser.
 4. Doors that open and close, upper floors, and boards on other buildings.
 5. More objectives, such as escorts and a radio call.
-6. Crafting.
-7. Settings for field of view and key bindings.
-8. Filipino language option.
+6. Settings for field of view and key bindings.
+7. Filipino language option.

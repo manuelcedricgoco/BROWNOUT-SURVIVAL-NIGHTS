@@ -10,7 +10,7 @@ eight players hold San Dalisay, a fictional rural town inspired by Occidental Mi
 seven increasingly difficult nights.
 
 **Status:** playable. Lobbies with room codes, the town with its safehouse, hospital, army base and bunker,
-four vehicles with keys and trunks, scavenging, a shared stash, barricades, the generator, nine kinds of zombies, the seven-night campaign and
+four vehicles with keys and trunks, scavenging, a shared stash, a crafting table, barricades, the generator, nine kinds of zombies, the seven-night campaign and
 saved progress all work. Models are simple shapes and sounds are generated; balance still needs playtesting,
 and it has not been played on a physical Android phone yet, only with emulated touch. See the
 [roadmap](docs/GDD.md#roadmap).
@@ -60,9 +60,10 @@ phone, connect a [real Firebase project](docs/DEPLOYMENT.md#1-create-the-firebas
 | Move                                                | WASD or arrow keys | Left stick                              |
 | Sprint                                              | Shift              | Tap Sprint, or push well past the stick |
 | Look                                                | Mouse              | Drag anywhere else, or on Attack        |
-| Attack                                              | Left mouse button  | Attack                                  |
+| Attack, or throw a molotov cocktail                 | Left mouse button  | Attack                                  |
 | Jump                                                | Space              | Jump                                    |
 | Pick up; hold to repair, refuel, board up or revive | E                  | Use                                     |
+| Use the crafting table                              | E                  | Use                                     |
 | Unlock a vehicle, get in, open its trunk; get out   | E                  | Use; Exit                               |
 | Drive: throttle, brake and steer                    | WASD or arrow keys | Left stick                              |
 | Refuel, at the wheel of a standing vehicle by day   | R                  | Fuel                                    |

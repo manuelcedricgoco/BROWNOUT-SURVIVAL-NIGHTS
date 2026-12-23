@@ -58,11 +58,11 @@ it runs exactly the server's code, so that code needs a shared home.
 | `game/`                            | `App` (screens), `GameSession` (one match), settings |
 | `scenes/`, `environment/`          | Babylon.js engine, town, lighting, items             |
 | `player/`                          | Prediction, interpolation for teammates, spectating  |
-| `zombies/`, `combat/`              | Zombie rendering, first-person weapon                |
+| `zombies/`, `combat/`              | Zombie rendering, first-person weapon, fire          |
 | `vehicles/`                        | Drawn poses of vehicles, their shapes and headlights |
 | `controls/`                        | Keyboard and mouse, touch stick and buttons          |
 | `audio/`                           | Sounds generated with Web Audio                      |
-| `inventory/`, `survival/`          | Slot helpers, interaction prompts, objectives        |
+| `inventory/`, `survival/`          | Slot helpers, prompts, objectives, recipes in words  |
 | `multiplayer/`, `firebase/`, `ui/` | Rooms, connection monitor, accounts, screens and HUD |
 
 Babylon.js loads with the first match, which keeps the sign-in page small.
@@ -85,7 +85,8 @@ player is ready.
 The simulation advances 20 times a second in fixed 50 ms steps:
 
 1. Apply queued player inputs. A driver's input moves the vehicle, with everyone in it.
-2. Let vehicles hit zombies, finish reloads, then resolve interactions: revive, repair, refuel, board up, pick up.
+2. Let vehicles hit zombies, finish reloads and let fires burn, then resolve interactions: revive, repair, refuel, board up,
+   pick up, craft.
 3. Let zombies sense, decide, move and attack.
 4. Update bleeding, hunger, thirst, batteries and the generator.
 5. Spawn zombies and advance the phase.
@@ -107,6 +108,14 @@ only in the numbers in `constants/vehicles.ts` and their shapes in `vehicleShape
 them, so the server's decisions and the client's display agree. Only `inventory/bag.ts` on the server changes them,
 which keeps items from disappearing or existing twice. The weapon in hand is whatever lies in the active quick
 slot and is never stored separately.
+
+**Crafting.** `RECIPES` says what the table makes. `simulation/crafting.ts` in `shared` answers what is missing, so the list on
+the client and `CraftingSystem` on the server agree. The system checks again on every tick of the work and only moves
+items at its end, so two players can use the same stash at once.
+
+**Fire.** `stepFlight` is for a thrown bottle what `stepMovement` is for walking. `FireSystem` on the server flies it, lights the fire
+and burns zombies; clients only draw the same flight from one message. `landingSpot` keeps a fire on the thrower's side
+of the wall it hit. `ZombieSystem.damage` counts kills, also for a thrower who has left.
 
 **Zombies.** `senses.ts` answers what a zombie can see and hear, `ZombieBrain` picks its state,
 `ZombieMover` walks it there, and `ZombieSystem` applies attacks. Each zombie thinks four times a
@@ -185,7 +194,7 @@ Everything is procedural, with colours in the vertices, so there are no model or
 download. `MeshSketch` merges coloured shapes into few meshes, and zombies, items and
 weapons are drawn as instances. `ItemIcons` paints the pictures in the bag from the same shapes. WebGL is enough;
 WebGPU is not used. Only the flashlight and a
-few lamps are real lights; street lamps just glow. Every character has a soft spot of shadow, all in one
+few lamps are real lights; street lamps and fires just glow. Every character has a soft spot of shadow, all in one
 draw call. The town is drawn in districts, and those beyond the view distance are switched off. Under the ground
 the sky's light fades within half a second, and only the bunker's own red lamps and flashlights are left.
 
