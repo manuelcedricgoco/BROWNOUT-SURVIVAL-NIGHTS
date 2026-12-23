@@ -247,6 +247,15 @@ export const PAINTERS: Readonly<Record<StructureKind, Painter>> = {
         sketch.box('#6b4f2e', 0.1, height - 0.09, 0.1, { ...at, y: (height - 0.09) / 2 });
       }
     }
+    // A vice, a saw, a hammer and a tin of nails.
+    sketch.box('#4d565b', 0.2, 0.16, 0.12, { x: x - 0.2, y: height + 0.08, z: z - 0.75 });
+    sketch.box('#8d9499', 0.06, 0.2, 0.2, { x: x - 0.28, y: height + 0.1, z: z - 0.75 });
+    sketch.box('#aab2b7', 0.14, 0.012, 0.5, { x: x + 0.12, y: height + 0.006, z: z - 0.15 });
+    sketch.box('#a3402a', 0.12, 0.03, 0.14, { x: x + 0.12, y: height + 0.015, z: z + 0.16 });
+    sketch.box('#c9a878', 0.035, 0.03, 0.32, { x: x - 0.2, y: height + 0.015, z: z + 0.25 });
+    sketch.box('#4d565b', 0.13, 0.05, 0.05, { x: x - 0.2, y: height + 0.025, z: z + 0.42 });
+    const tin = { x: x + 0.15, y: height + 0.07, z: z + 0.7 };
+    sketch.cylinder('#7d858a', { height: 0.14, bottom: 0.13, sides: 8 }, tin);
   },
   generator: (sketch, _glow, { x, z, width, depth, height }) => {
     sketch.box('#b5662a', width, height * 0.72, depth, { x, y: 0.15 + height * 0.36, z });

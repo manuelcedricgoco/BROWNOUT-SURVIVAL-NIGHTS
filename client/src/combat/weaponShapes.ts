@@ -81,7 +81,8 @@ const WEAPON_SHAPES: Readonly<Record<WeaponId, (sketch: MeshSketch) => void>> = 
     sketch.cylinder('#5f8a4f', { height: 0.05, bottom: 0.075, top: 0.03, sides: 8 }, { y: 0.125 });
     sketch.cylinder('#5f8a4f', { height: 0.05, bottom: 0.03, sides: 6 }, { y: 0.17 });
     sketch.box('#e6dfca', 0.026, 0.05, 0.026, { y: 0.21, rotateZ: 0.2 });
-    sketch.glow('#ff9a2e', 0.03, 0.045, 0.03, { y: 0.25, rotateY: 0.6 });
+    sketch.glow('#ff8a1e', 0.022, 0.03, 0.022, { x: 0.004, y: 0.247, rotateY: 0.6 });
+    sketch.glow('#ff6a14', 0.012, 0.026, 0.012, { x: 0.002, y: 0.273, rotateY: 0.2 });
   },
   pistol: (sketch) => {
     sketch.box(GUNMETAL, 0.03, 0.04, 0.19, { y: 0.03, z: 0.03 });
@@ -156,9 +157,12 @@ export function drawHands(id: WeaponId, sketch: MeshSketch): void {
     case 'machete':
     case 'sword':
     case 'spikedBat':
-    case 'molotov':
       sketch.box(HAND, 0.055, 0.07, 0.08, { z: -0.07 });
       sketch.box(SLEEVE, 0.07, 0.08, 0.2, { y: -0.03, z: -0.2, rotateX: 0.2 });
+      return;
+    case 'molotov':
+      sketch.box(HAND, 0.1, 0.075, 0.1, { y: -0.015, z: -0.015 });
+      sketch.box(SLEEVE, 0.075, 0.08, 0.22, { y: -0.06, z: -0.15, rotateX: 0.4 });
       return;
     case 'pistol':
       sketch.box(HAND, 0.05, 0.065, 0.06, { y: -0.05, z: -0.05 });

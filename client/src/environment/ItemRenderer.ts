@@ -50,7 +50,7 @@ export class ItemRenderer {
       if (!near) return;
       // Bigger piles look bigger.
       const scale = isWeaponItem(item.kind) ? WEAPON_SCALE : 1;
-      mesh.scaling.setAll(item.quantity > 1 ? 1.15 : scale);
+      mesh.scaling.setAll(item.quantity > 1 ? scale * 1.15 : scale);
       mesh.position.y = floorHeight(item) + 0.5 + Math.sin(time * 2 + item.x) * 0.06;
       mesh.rotation.y = time + item.z;
     });

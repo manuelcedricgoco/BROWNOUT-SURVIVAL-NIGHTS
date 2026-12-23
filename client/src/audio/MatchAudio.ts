@@ -29,12 +29,16 @@ const VOICES: Readonly<Record<ZombieMode, number>> = {
   dead: 0,
 };
 const EARSHOT = 26;
+/** How often a fire crackles, per second. */
+const CRACKLES = 7;
 
 /** Turns changes in the room state into sound. Events with a sender are played by GameSession. */
 export class MatchAudio {
   private readonly barricades = new Map<string, number>();
   private readonly modes = new Map<string, ZombieMode>();
   private readonly vehicles = new Map<string, number>();
+  /** Fires that were heard already. Null until the first look, which finds what was there before. */
+  private fires: Set<string> | null = null;
   private delivered = 0;
   private wasLate = false;
   private wasNight = false;
@@ -70,6 +74,7 @@ export class MatchAudio {
 
     this.updateBase(state);
     this.updateVehicles(state, listener);
+    this.updateFires(state, deltaSeconds);
     this.updateZombies(state, listener, deltaSeconds);
 
     this.heartbeat -= deltaSeconds;
@@ -107,6 +112,15 @@ export class MatchAudio {
       const tone = engineTone(vehicle.kind, vehicle.speed);
       this.sounds.setEngine({ at: vehicle, tone, loudness });
     }
+  }
+
+  private updateFires({ fires }: SurvivalState, deltaSeconds: number): void {
+    const before = this.fires;
+    this.fires = new Set(fires.keys());
+    fires.forEach((fire, id) => {
+      if (before && !before.has(id)) this.sounds.play('shatter', fire);
+      if (Math.random() < CRACKLES * deltaSeconds) this.sounds.play('crackle', fire);
+    });
   }
 
   private updateZombies(state: SurvivalState, listener: SoundPlace, deltaSeconds: number): void {

@@ -10,8 +10,10 @@ import {
   PLAYER_EYE_HEIGHT,
   ZOMBIES,
   type SurvivalState,
+  type Vec3,
   type ZombieKind,
 } from '@brownout/shared';
+import { FireRenderer } from '../combat/FireRenderer';
 import { WeaponView } from '../combat/WeaponView';
 import { ItemIcons, paintIcon } from '../environment/ItemIcons';
 import { ItemRenderer } from '../environment/ItemRenderer';
@@ -67,6 +69,7 @@ export class TownScene {
   private readonly shadows: SoftShadows;
   private readonly particles: Particles;
   private readonly spores: Particles;
+  private readonly fires: FireRenderer;
   private readonly frames = new FrameMonitor();
   private readonly quality: AdaptiveQuality;
   private preset: GraphicsPreset;
@@ -114,6 +117,7 @@ export class TownScene {
     this.shadows = new SoftShadows(this.scene);
     this.particles = new Particles(this.scene, 'blood', { color: '#6e1a12', emissive: '#1c0503' });
     this.spores = new Particles(this.scene, 'spores', { color: '#d8cdb8', emissive: '#4a463c' });
+    this.fires = new FireRenderer(this.scene);
     this.safehouse = new Safehouse(this.scene);
     this.items = new ItemRenderer(this.scene);
     const { templates } = this.items;
@@ -168,6 +172,10 @@ export class TownScene {
     if (spores) this.spores.burst(at.x, floor + height * 0.7, at.z, 30, spores.radius * 0.8);
   }
 
+  showThrow(from: Vec3, yaw: number, pitch: number): void {
+    this.fires.throw(from, yaw, pitch);
+  }
+
   run(frame: (deltaSeconds: number) => void): void {
     this.engine.runRenderLoop(() => {
       const deltaSeconds = Math.min(0.25, this.engine.getDeltaTime() / 1000);
@@ -214,6 +222,7 @@ export class TownScene {
     this.vehicles.update({ state, poses, camera: view, visibility, deltaSeconds, shadows });
     this.teammates.update(state, poses, deltaSeconds, shadows);
     this.shadows.end();
+    this.fires.update({ fires: state.fires, camera: view, visibility, deltaSeconds });
     this.particles.update(deltaSeconds);
     this.spores.update(deltaSeconds);
     this.prepareIcons();
@@ -260,6 +269,7 @@ export class TownScene {
     this.lighting.configure({ ...preset, phone: this.phone });
     this.particles.setLimit(preset.particles);
     this.spores.setLimit(Math.ceil(preset.particles / 2));
+    this.fires.setLimit(Math.ceil(preset.particles / 2));
     this.vehicles.setParticleLimit(Math.ceil(preset.particles / 2));
   }
 }

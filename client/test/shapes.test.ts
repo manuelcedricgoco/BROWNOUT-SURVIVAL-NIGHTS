@@ -1,12 +1,13 @@
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Scene } from '@babylonjs/core/scene';
-import { ITEM_KINDS, WEAPON_IDS, WEAPONS } from '@brownout/shared';
+import { ITEM_KINDS, TABLE, WEAPON_IDS, WEAPONS } from '@brownout/shared';
 import { afterAll, describe, expect, it } from 'vitest';
 import { weaponSound } from '../src/audio/SoundBoard';
 import { iconPixels, ItemIcons } from '../src/environment/ItemIcons';
 import { ITEM_SHAPES } from '../src/environment/itemShapes';
 import { MeshSketch } from '../src/environment/MeshSketch';
+import { PAINTERS } from '../src/environment/structures';
 
 const engine = new NullEngine();
 const scene = new Scene(engine);
@@ -37,6 +38,24 @@ describe('item shapes', () => {
       ]);
     });
     expect(new Set(looks).size).toBe(ITEM_KINDS.length);
+  });
+});
+
+describe('the crafting table', () => {
+  it('stands within its box, so nobody bumps into nothing', () => {
+    const sketch = new MeshSketch();
+    PAINTERS.craftingTable(sketch, sketch, TABLE, 0);
+    const { minimum, maximum } = sketch
+      .build('table', scene, material)
+      .getBoundingInfo().boundingBox;
+    expect(minimum.x).toBeGreaterThanOrEqual(TABLE.x - TABLE.width / 2 - 0.01);
+    expect(maximum.x).toBeLessThanOrEqual(TABLE.x + TABLE.width / 2 + 0.01);
+    expect(minimum.z).toBeGreaterThanOrEqual(TABLE.z - TABLE.depth / 2 - 0.01);
+    expect(maximum.z).toBeLessThanOrEqual(TABLE.z + TABLE.depth / 2 + 0.01);
+    expect(minimum.y).toBeCloseTo(0);
+    // With tools on it.
+    expect(maximum.y).toBeGreaterThan(TABLE.height);
+    expect(maximum.y).toBeLessThan(TABLE.height + 0.4);
   });
 });
 

@@ -54,18 +54,20 @@ export class WeaponView {
   }): void {
     this.sinceAttack += options.deltaSeconds;
     if (options.moving) this.bob += options.deltaSeconds * 9;
-    const { ammo, cooldownMs } = WEAPONS[options.weapon];
+    const { ammo, cooldownMs, thrown } = WEAPONS[options.weapon];
     // Settles before the next shot, so a machine gun shakes instead of staying raised.
     const settle = Math.min(KICK_SECONDS, cooldownMs / 1000);
     const kick = Math.max(0, 1 - this.sinceAttack / settle);
     const melee = ammo === null;
+    // Until the next bottle is at hand.
+    const inTheAir = thrown && this.sinceAttack > 0.12 && this.sinceAttack < 0.6;
     const x = 0.2;
     const y = -0.17;
     const z = 0.48;
 
     for (const id of WEAPON_IDS) {
       const mesh = this.meshes[id];
-      mesh.isVisible = options.visible && id === options.weapon;
+      mesh.isVisible = options.visible && id === options.weapon && !inTheAir;
       if (!mesh.isVisible) continue;
       mesh.position.set(
         x - (melee ? kick * 0.24 : 0),

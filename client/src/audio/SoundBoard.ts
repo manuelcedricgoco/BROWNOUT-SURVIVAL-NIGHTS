@@ -23,6 +23,8 @@ export type SoundName =
   | 'snarl'
   | 'bellow'
   | 'puff'
+  | 'shatter'
+  | 'crackle'
   | 'heartbeat'
   | 'powerDown'
   | 'powerUp'
@@ -40,6 +42,8 @@ const RANGES: Partial<Record<SoundName, number>> = {
   bellow: 40,
   hammer: 34,
   crack: 40,
+  shatter: 40,
+  crackle: 18,
 };
 const DEFAULT_RANGE = 25;
 
@@ -344,6 +348,20 @@ export class SoundBoard {
         break;
       case 'puff':
         this.burst(output, { type: 'bandpass', from: 1800, to: 350, seconds: 0.55, gain: 0.6 });
+        break;
+      case 'shatter':
+        // Glass, and then the petrol catching.
+        this.burst(output, { type: 'highpass', from: 5200, to: 2400, seconds: 0.18, gain: 0.55 });
+        this.burst(output, { type: 'lowpass', from: 260, to: 900, seconds: 0.7, gain: 0.8 });
+        break;
+      case 'crackle':
+        this.burst(output, {
+          type: 'bandpass',
+          from: 1500 * vary,
+          to: 700,
+          seconds: 0.05 + Math.random() * 0.06,
+          gain: 0.3,
+        });
         break;
       case 'heartbeat':
         this.tone(output, { wave: 'sine', from: 62, to: 38, seconds: 0.13, gain: 0.8 });
