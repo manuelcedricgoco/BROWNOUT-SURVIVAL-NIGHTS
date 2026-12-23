@@ -45,6 +45,7 @@ export interface ZombieEntity {
   nextHearAt: number;
   nextAttackAt: number;
   strikeAt: number;
+  nextChargeAt: number;
 }
 
 /** A sound that zombies in range walk towards. */

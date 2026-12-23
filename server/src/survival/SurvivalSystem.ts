@@ -86,6 +86,11 @@ export class SurvivalSystem {
     this.damage(session, damage * unprotected(state));
   }
 
+  /** Being run over. It is no bite, so it does not infect. */
+  ram(session: PlayerSession, kind: ZombieKind): void {
+    this.damage(session, (ZOMBIES[kind].charge?.damage ?? 0) * unprotected(session.state));
+  }
+
   /** What a killed zombie leaves in the air may infect everyone around it. */
   releaseSpores(at: Point, kind: ZombieKind): void {
     const { spores } = ZOMBIES[kind];

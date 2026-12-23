@@ -27,7 +27,7 @@ export interface ChargeDefinition {
   readonly barricadeDamage: number;
   /** How long it stands still afterwards. */
   readonly recoverMs: number;
-  /** Time from the end of one charge to the start of the next. */
+  /** Time from moving again after one charge to the start of the next. */
   readonly cooldownMs: number;
 }
 

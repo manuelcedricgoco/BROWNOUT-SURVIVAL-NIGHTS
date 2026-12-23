@@ -27,9 +27,14 @@ const SEARCH_RADIUS = 6;
 const WALK_TIMEOUT_MS = 45_000;
 const PATROL_RADIUS = 22;
 const ARRIVED = 1.2;
+/** A charge hits players this much further away than touching, in metres. */
+const RAM_MARGIN = 0.15;
 
 /** Fraction of full speed in each state that walks. */
 const PACE = { patrol: 0.4, investigate: 0.75, chase: 1, search: 0.55, return: 0.5 } as const;
+
+/** Nothing distracts a zombie from these. */
+const COMMITTED: ReadonlySet<ZombieMode> = new Set(['aim', 'charge', 'recover']);
 
 /**
  * The state machine behind every zombie:
@@ -39,6 +44,7 @@ const PACE = { patrol: 0.4, investigate: 0.75, chase: 1, search: 0.55, return: 0
  *   sees someone:           detect -> chase <-> attack
  *   loses them:             chase -> search -> return -> idle
  *   a barricade in the way: attack it, then carry on
+ *   some kinds, from afar:  chase -> aim -> charge -> recover -> chase
  */
 export class ZombieBrain {
   /** Barricade each attacking zombie is hitting, and what it was doing before. */
@@ -83,6 +89,15 @@ export class ZombieBrain {
       case 'search':
         this.search(zombie, dt);
         break;
+      case 'aim':
+        this.aim(zombie);
+        break;
+      case 'charge':
+        this.charge(zombie, players, dt);
+        break;
+      case 'recover':
+        if (now >= zombie.modeUntil) this.finishRecovering(zombie);
+        break;
       case 'dead':
         break;
     }
@@ -91,7 +106,7 @@ export class ZombieBrain {
   /** Reacts to a noise, unless it is busy hunting. */
   hear(zombie: ZombieEntity, at: Point): void {
     const { mode } = zombie.state;
-    if (mode === 'detect' || mode === 'chase' || mode === 'attack') return;
+    if (mode === 'detect' || mode === 'chase' || mode === 'attack' || COMMITTED.has(mode)) return;
     if (this.world.now < zombie.nextHearAt) return;
     zombie.nextHearAt = this.world.now + HEAR_MS;
     this.investigate(zombie, at);
@@ -105,7 +120,7 @@ export class ZombieBrain {
   /** Being hurt always gives the attacker away. */
   provoke(zombie: ZombieEntity, attacker: PlayerSession): void {
     const { mode } = zombie.state;
-    if (mode === 'chase' || mode === 'attack') return;
+    if (mode === 'chase' || mode === 'attack' || COMMITTED.has(mode)) return;
     this.startChase(zombie, attacker);
   }
 
@@ -121,7 +136,7 @@ export class ZombieBrain {
     zombie.target = seen.sessionId;
     zombie.lastSeenAt = this.world.now;
     zombie.goal = { x: seen.state.x, z: seen.state.z };
-    if (mode === 'chase' || mode === 'detect') return;
+    if (mode === 'chase' || mode === 'detect' || COMMITTED.has(mode)) return;
     // Someone it was just looking for does not surprise it.
     if (mode === 'search') this.enter(zombie, 'chase', GIVE_UP_CHASE_MS);
     else this.enter(zombie, 'detect', ZOMBIES[zombie.state.kind].reactionMs);
@@ -150,10 +165,59 @@ export class ZombieBrain {
       if (now >= zombie.nextAttackAt) this.startAttack(zombie);
       return;
     }
+    if (this.canCharge(zombie, target, sinceSeen)) {
+      this.enter(zombie, 'aim', ZOMBIES[zombie.state.kind].charge?.aimMs ?? 0);
+      return;
+    }
     this.walk(zombie, PACE.chase, dt);
     if (sinceSeen > GIVE_UP_CHASE_MS || (sinceSeen > MEMORY_MS && this.hasArrived(zombie))) {
       this.startSearch(zombie);
     }
+  }
+
+  private canCharge(zombie: ZombieEntity, target: PlayerSession, sinceSeen: number): boolean {
+    const { charge } = ZOMBIES[zombie.state.kind];
+    if (!charge || this.world.now < zombie.nextChargeAt || sinceSeen > THINK_MS * 2) return false;
+    const squared = distanceSquared(zombie.state, target.state);
+    return squared >= charge.from ** 2 && squared <= charge.to ** 2;
+  }
+
+  /** The warning. Once it runs it no longer turns, so players can step aside. */
+  private aim(zombie: ZombieEntity): void {
+    const target = this.targetOf(zombie);
+    if (target) this.mover.face(zombie, target.state);
+    if (this.world.now < zombie.modeUntil) return;
+    this.enter(zombie, 'charge', ZOMBIES[zombie.state.kind].charge?.maxMs ?? 0);
+  }
+
+  private charge(zombie: ZombieEntity, players: readonly PlayerSession[], dt: number): void {
+    const { kind } = zombie.state;
+    const { charge } = ZOMBIES[kind];
+    if (!charge) return;
+    const obstacle = this.mover.charge(zombie, charge.speed, dt);
+    const victim = players.find((session) => this.runsInto(zombie, session));
+    if (victim) this.survival.ram(victim, kind);
+    else if (obstacle?.barricade) {
+      this.barricades.damage(obstacle.barricade, charge.barricadeDamage);
+    } else if (!obstacle && this.world.now < zombie.modeUntil) return;
+    this.enter(zombie, 'recover', charge.recoverMs);
+  }
+
+  private runsInto({ state }: ZombieEntity, { state: player }: PlayerSession): boolean {
+    const reach = ZOMBIES[state.kind].radius + PLAYER_RADIUS + RAM_MARGIN;
+    const ahead =
+      Math.sin(state.yaw) * (player.x - state.x) + Math.cos(state.yaw) * (player.z - state.z);
+    return (
+      ahead > 0 &&
+      distanceSquared(state, player) <= reach * reach &&
+      hasLineOfSight(state, player, 1, this.barricades.colliders)
+    );
+  }
+
+  private finishRecovering(zombie: ZombieEntity): void {
+    const { charge } = ZOMBIES[zombie.state.kind];
+    zombie.nextChargeAt = this.world.now + (charge?.cooldownMs ?? 0);
+    this.enter(zombie, 'chase', GIVE_UP_CHASE_MS);
   }
 
   private attack(zombie: ZombieEntity): void {

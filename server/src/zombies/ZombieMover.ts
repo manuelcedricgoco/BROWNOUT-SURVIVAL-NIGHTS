@@ -18,6 +18,9 @@ const DIRECT_DISTANCE = 4;
 /** Fields kept per room, about 29 KB each. */
 const MAX_FIELDS = 64;
 
+/** What ended a charge, other than a player. */
+export type Obstacle = { readonly barricade: BarricadeId | null };
+
 /** Walks zombies around the town. */
 export class ZombieMover {
   /** Least recently used first. */
@@ -59,6 +62,28 @@ export class ZombieMover {
     state.z = position.z;
     this.face(zombie, next);
     return null;
+  }
+
+  /** One tick straight ahead at `speed`. Returns the wall or barricade it ran into, if any. */
+  charge(zombie: ZombieEntity, speed: number, dt: number): Obstacle | null {
+    const { state } = zombie;
+    const { radius } = ZOMBIES[state.kind];
+    const forwardX = Math.sin(state.yaw);
+    const forwardZ = Math.cos(state.yaw);
+    const ahead = { x: state.x + forwardX, z: state.z + forwardZ };
+    const barricade = this.barricades.findBlocking(state, ahead, radius + 0.35);
+    if (barricade !== null) return { barricade };
+
+    const step = speed * this.lightFactor(state) * dt;
+    const position = resolveCircle(
+      { x: state.x + forwardX * step, z: state.z + forwardZ * step },
+      radius,
+      this.barricades.colliders,
+    );
+    const progress = (position.x - state.x) * forwardX + (position.z - state.z) * forwardZ;
+    state.x = position.x;
+    state.z = position.z;
+    return progress < step / 2 ? { barricade: null } : null;
   }
 
   face(zombie: ZombieEntity, point: Point): void {

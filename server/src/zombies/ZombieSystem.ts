@@ -63,6 +63,7 @@ export class ZombieSystem {
       nextHearAt: 0,
       nextAttackAt: 0,
       strikeAt: 0,
+      nextChargeAt: 0,
     };
     world.zombies.set(id, zombie);
     world.state.zombies.set(id, replica);
