@@ -38,7 +38,10 @@ import {
   type Outfit,
   type PlayerStatus,
   type Point,
+  type Rider,
   type Structure,
+  type VehicleKind,
+  type VehicleView,
   type ZombieKind,
 } from '../src/index';
 
@@ -261,9 +264,12 @@ describe('findInteraction', () => {
     players: new Map<string, { x: number; z: number; status: PlayerStatus }>(),
     items: new Map<string, { x: number; z: number; kind: ItemKind }>(),
     barricades: new Map([['front', 0]]),
+    vehicles: new Map<VehicleKind, VehicleView>(),
   };
-  const carrying = (at: Point, ...kinds: ItemKind[]): Outfit & Point => ({
+  const carrying = (at: Point, ...kinds: ItemKind[]): Outfit & Point & Rider => ({
     ...at,
+    vehicle: '',
+    seat: 0,
     slots: Array.from({ length: MAX_SLOTS }, (_, slot) => {
       const kind = kinds[slot];
       return kind ? { kind, quantity: 1, loaded: 0 } : { kind: '', quantity: 0, loaded: 0 };
@@ -381,6 +387,95 @@ describe('findInteraction', () => {
       type: 'unavailable',
       reason: 'noRoom',
     });
+  });
+});
+
+describe('using a vehicle', () => {
+  const car: VehicleView = {
+    kind: 'policeCar',
+    x: -20,
+    z: 60,
+    yaw: Math.PI / 2,
+    speed: 0,
+    health: 400,
+    fuel: 45,
+    locked: false,
+  };
+  const at = (x: number, z: number, more: Partial<Outfit & Rider> = {}) => ({
+    x,
+    z,
+    slots: [{ kind: 'scrap' as const, quantity: 1, loaded: 0 }],
+    backpack: 'smallBackpack' as const,
+    vest: '' as const,
+    clothing: '' as const,
+    activeSlot: 0,
+    vehicle: '' as const,
+    seat: 0,
+    ...more,
+  });
+  const state = (vehicle: VehicleView, riders = 0) => ({
+    scrapDelivered: 0,
+    scrapRequired: 0,
+    generatorFuel: 0,
+    items: new Map<string, { x: number; z: number; kind: ItemKind }>(),
+    barricades: new Map<string, number>(),
+    vehicles: new Map([[vehicle.kind, vehicle]]),
+    players: new Map(
+      Array.from({ length: riders }, (_, seat) => [
+        `r${seat}`,
+        { x: 0, z: 0, status: 'alive' as const, vehicle: vehicle.kind, seat },
+      ]),
+    ),
+  });
+  // It faces east.
+  const [front, side, back] = [at(-17.2, 60), at(-20, 58.4), at(-22.8, 60)];
+  const empty = { slots: [] };
+
+  it('depends on which end one stands at', () => {
+    const id = 'policeCar';
+    expect(findInteraction(state(car), front, 'a')).toEqual({ type: 'mend', id });
+    expect(findInteraction(state(car), { ...front, ...empty }, 'a')).toEqual({ type: 'enter', id });
+    expect(findInteraction(state({ ...car, health: 500 }), front, 'a')).toEqual({
+      type: 'enter',
+      id,
+    });
+    expect(findInteraction(state(car), side, 'a')).toEqual({ type: 'enter', id });
+    expect(findInteraction(state(car), back, 'a')).toEqual({ type: 'trunk', id });
+    expect(findInteraction(state(car), at(-20, 56), 'a')).toBeNull();
+  });
+
+  it('needs its key, a free seat and more than a wreck', () => {
+    const id = 'policeCar';
+    const locked = state({ ...car, locked: true });
+    for (const place of [front, side, back]) {
+      expect(findInteraction(locked, place, 'a')).toEqual({
+        type: 'unavailable',
+        reason: 'needsKey',
+        id,
+      });
+    }
+    const key = { slots: [{ kind: 'policeKey' as const, quantity: 1, loaded: 0 }] };
+    expect(findInteraction(locked, { ...side, ...key }, 'a')).toEqual({ type: 'unlock', id });
+    expect(findInteraction(state(car, 3), side, 'a')?.type).toBe('enter');
+    expect(findInteraction(state(car, 4), side, 'a')).toMatchObject({ reason: 'noSeat', id });
+    const wreck = state({ ...car, health: 0 });
+    expect(findInteraction(wreck, side, 'a')).toEqual({ type: 'mend', id });
+    expect(findInteraction(wreck, { ...side, ...empty }, 'a')).toMatchObject({
+      reason: 'wrecked',
+      id,
+    });
+    expect(findInteraction(wreck, back, 'a')).toEqual({ type: 'trunk', id });
+  });
+
+  it('lets riders only get out, and not too fast', () => {
+    const rider = at(-20, 60, { vehicle: 'policeCar', seat: 1 });
+    expect(findInteraction(state(car), rider, 'a')).toEqual({ type: 'exit' });
+    for (const speed of [3.1, -3.1]) {
+      expect(findInteraction(state({ ...car, speed }), rider, 'a')).toEqual({
+        type: 'unavailable',
+        reason: 'tooFast',
+      });
+    }
   });
 });
 

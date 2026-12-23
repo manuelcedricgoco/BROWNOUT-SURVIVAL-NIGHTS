@@ -33,6 +33,10 @@ export type VestKind = (typeof VEST_KINDS)[number];
 export const BACKPACK_KINDS = ['smallBackpack', 'hikingBackpack', 'militaryBackpack'] as const;
 export type BackpackKind = (typeof BACKPACK_KINDS)[number];
 
+/** One for each vehicle; see VEHICLES. */
+export const KEY_KINDS = ['tricycleKey', 'motorcycleKey', 'policeKey', 'sportsKey'] as const;
+export type KeyKind = (typeof KEY_KINDS)[number];
+
 export const ITEM_KINDS = [
   ...WEAPON_ITEMS,
   ...AMMO_KINDS,
@@ -40,6 +44,7 @@ export const ITEM_KINDS = [
   ...CLOTHING_KINDS,
   ...VEST_KINDS,
   ...BACKPACK_KINDS,
+  ...KEY_KINDS,
   /** What drinking leaves. Filled again at a water source; see WATER_SOURCES. */
   'emptyBottle',
   'wood',
@@ -132,6 +137,12 @@ export const ITEMS: Readonly<Record<ItemKind, ItemDefinition>> = {
   hikingBackpack: single('Hiking Backpack', BACKPACK_AREAS, find(2, 1)),
   militaryBackpack: single('Military Backpack', BACKPACK_AREAS, find(1, 4)),
 
+  // Placed only while its vehicle is locked and there is none; see `keyPlaces`.
+  tricycleKey: single('Tricycle key', ['plaza']),
+  motorcycleKey: single('Motorcycle key', []),
+  policeKey: single('Police car key', []),
+  sportsKey: single('Sports car key', []),
+
   emptyBottle: { name: 'Empty bottle', stack: 5, bundle: 1, areas: [] },
   wood: { name: 'Wood', stack: 5, bundle: 1, areas: ['farm', 'home', 'church'] },
   scrap: { name: 'Scrap', stack: 10, bundle: 1, areas: ['garage', 'plaza', 'home'] },
@@ -216,4 +227,5 @@ export const isWeaponItem = isOneOf(WEAPON_ITEMS);
 export const isConsumable = isOneOf(CONSUMABLE_KINDS);
 export const isClothing = isOneOf(CLOTHING_KINDS);
 export const isVest = isOneOf(VEST_KINDS);
+export const isKey = isOneOf(KEY_KINDS);
 export const isBackpack = isOneOf(BACKPACK_KINDS);

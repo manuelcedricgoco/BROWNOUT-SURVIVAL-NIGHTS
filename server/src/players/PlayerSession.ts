@@ -47,6 +47,8 @@ export interface PlayerSession {
   /** Ticks of movement the player may still simulate. Refills by one per tick. */
   inputBudget: number;
   interacting: boolean;
+  /** The interact button was pressed since it last did something. Getting in and out need that. */
+  pressed: boolean;
   /** What the player is holding the interact button for, and for how long. */
   work: { readonly key: string; seconds: number } | null;
   /** Simulation times in milliseconds. */
@@ -86,6 +88,7 @@ export function createSession(options: {
     receivedSeq: 0,
     inputBudget: 0,
     interacting: false,
+    pressed: false,
     work: null,
     nextAttackAt: 0,
     nextPickUpAt: 0,

@@ -1,4 +1,5 @@
 import type { ItemKind } from '../constants/items.js';
+import { EXIT_SPEED, VEHICLE_REACH, VEHICLES, type VehicleKind } from '../constants/vehicles.js';
 import { INTERACT_RANGE } from '../constants/player.js';
 import { WATER_SOURCES } from '../constants/places.js';
 import { BARRICADE_MAX_HEALTH } from '../constants/safehouse.js';
@@ -18,7 +19,9 @@ import {
   hasLineOfSight,
   type Standing,
 } from './collision.js';
+import { bodyOf, toVehicle } from './driving.js';
 import { canPickUp, countOf, type Outfit } from './slots.js';
+import { freeSeat, type ReadableMap, type Rider, type VehicleView } from './vehicles.js';
 
 /** Hands reach over anything lower than this, but not through walls. In metres above the floor. */
 const REACH_HEIGHT = 1.2;
@@ -32,25 +35,24 @@ export type Interaction =
   | { type: 'refill' }
   | { type: 'barricade'; id: BarricadeId }
   | { type: 'stash' }
+  | { type: 'unlock' | 'enter' | 'mend' | 'trunk'; id: VehicleKind }
+  | { type: 'exit' }
   /** Something is in reach, but the player lacks what it needs. Only used for prompts. */
   | {
       type: 'unavailable';
-      reason: 'needsScrap' | 'needsFuel' | 'needsWood' | 'noRoom' | 'needsBottle';
-    };
+      reason: 'needsScrap' | 'needsFuel' | 'needsWood' | 'noRoom' | 'needsBottle' | 'tooFast';
+    }
+  | { type: 'unavailable'; reason: 'needsKey' | 'noSeat' | 'wrecked'; id: VehicleKind };
 
 /** The parts of the room state this needs, so both the server and the client can pass theirs. */
 interface InteractionState {
   readonly scrapDelivered: number;
   readonly scrapRequired: number;
   readonly generatorFuel: number;
-  readonly players: ReadableMap<Standing & { readonly status: PlayerStatus }>;
+  readonly players: ReadableMap<Standing & Rider & { readonly status: PlayerStatus }>;
   readonly items: ReadableMap<Point & { readonly kind: ItemKind }>;
   readonly barricades: ReadableMap<number>;
-}
-
-interface ReadableMap<T> {
-  forEach(callback: (value: T, key: string) => void): void;
-  get(key: string): T | undefined;
+  readonly vehicles: ReadableMap<VehicleView>;
 }
 
 /**
@@ -59,9 +61,14 @@ interface ReadableMap<T> {
  */
 export function findInteraction(
   state: InteractionState,
-  player: Standing & Outfit,
+  player: Standing & Outfit & Rider,
   sessionId: string,
 ): Interaction | null {
+  if (player.vehicle !== '') {
+    // From a seat nothing else is in reach.
+    const speed = Math.abs(state.vehicles.get(player.vehicle)?.speed ?? 0);
+    return speed > EXIT_SPEED ? { type: 'unavailable', reason: 'tooFast' } : { type: 'exit' };
+  }
   const range = INTERACT_RANGE ** 2;
   let unavailable: Interaction | null = null;
 
@@ -91,6 +98,13 @@ export function findInteraction(
   });
   if (atWater && countOf(player, 'emptyBottle') > 0) return { type: 'refill' };
 
+  const vehicle = nearestVehicle(state.vehicles, player);
+  if (vehicle && reachable(vehicle)) {
+    const use = useVehicle(vehicle, player, state.players);
+    if (use.type !== 'unavailable') return use;
+    unavailable ??= use;
+  }
+
   if (distanceToStructure(player, STASH) <= INTERACT_RANGE) return { type: 'stash' };
 
   for (const id of BARRICADE_IDS) {
@@ -119,6 +133,43 @@ export function isGeneratorRunning(state: {
     state.generatorFuel > 0 &&
     state.scrapDelivered >= state.scrapRequired
   );
+}
+
+function nearestVehicle(vehicles: ReadableMap<VehicleView>, from: Point): VehicleView | null {
+  let best: VehicleView | null = null;
+  let bestDistance: number = VEHICLE_REACH;
+  vehicles.forEach((vehicle) => {
+    for (const { x, z, radius } of bodyOf(vehicle.kind, vehicle)) {
+      const distance = Math.sqrt(distanceSquared(from, { x, z })) - radius;
+      if (distance > bestDistance) continue;
+      bestDistance = distance;
+      best = vehicle;
+    }
+  });
+  return best;
+}
+
+/** Its trunk is at the back and its engine at the front. Anywhere else one gets in. */
+function useVehicle(
+  vehicle: VehicleView,
+  player: Point & Outfit,
+  players: ReadableMap<Rider>,
+): Interaction {
+  const { kind: id, health, locked } = vehicle;
+  const { key, length, health: fullHealth } = VEHICLES[id];
+  if (locked) {
+    if (countOf(player, key) > 0) return { type: 'unlock', id };
+    return { type: 'unavailable', reason: 'needsKey', id };
+  }
+  const along = toVehicle(vehicle, player).z / length;
+  if (along < -1 / 3) return { type: 'trunk', id };
+  const wreck = health <= 0;
+  if (health < fullHealth && (wreck || along > 1 / 3) && countOf(player, 'scrap') > 0) {
+    return { type: 'mend', id };
+  }
+  if (wreck) return { type: 'unavailable', reason: 'wrecked', id };
+  if (freeSeat(players, id) === null) return { type: 'unavailable', reason: 'noSeat', id };
+  return { type: 'enter', id };
 }
 
 /** The point of a structure closest to someone, just outside it, so it is not in its own way. */

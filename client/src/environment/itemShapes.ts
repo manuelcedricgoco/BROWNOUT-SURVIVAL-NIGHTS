@@ -52,6 +52,23 @@ function backpack(color: string, dark: string, size: number, extra?: Draw): Draw
   };
 }
 
+/** Larger than life, or nobody would ever find one. The tag tells which vehicle it is for. */
+function key(color: string, detail: Draw): Draw {
+  return (sketch) => {
+    const steel = '#c3c7c9';
+    sketch.box('#24262a', 0.15, 0.13, 0.05, { x: -0.14, y: 0.12 });
+    sketch.box(steel, 0.2, 0.05, 0.025, { x: 0.03, y: 0.12 });
+    for (const x of [0.05, 0.11]) sketch.box(steel, 0.03, 0.04, 0.025, { x, y: 0.085 });
+    sketch.cylinder(
+      steel,
+      { height: 0.02, bottom: 0.1, sides: 10 },
+      { x: -0.19, y: 0.03, rotateX: Math.PI / 2 },
+    );
+    sketch.box(color, 0.24, 0.2, 0.04, { x: -0.06, y: -0.09 });
+    detail(sketch);
+  };
+}
+
 const weapons = Object.fromEntries(
   WEAPON_ITEMS.map((id) => [id, (sketch: MeshSketch) => drawWeapon(id, sketch)]),
 ) as Record<WeaponItem, Draw>;
@@ -201,6 +218,19 @@ export const ITEM_SHAPES: Readonly<Record<ItemKind, Draw>> = {
   }),
 
   // Clear, lying on its side, without a label or a cap.
+  tricycleKey: key('#d9a02b', (sketch) => {
+    for (const x of [-0.13, -0.06, 0.01]) sketch.box('#3a2a10', 0.045, 0.06, 0.05, { x, y: -0.11 });
+  }),
+  motorcycleKey: key('#b5342a', (sketch) => {
+    for (const x of [-0.12, 0]) sketch.box('#efe6d8', 0.07, 0.07, 0.05, { x, y: -0.1 });
+  }),
+  policeKey: key('#2b4f9e', (sketch) => {
+    sketch.box('#f1f3f5', 0.24, 0.05, 0.05, { x: -0.06, y: -0.09 });
+  }),
+  sportsKey: key('#2f8f5b', (sketch) => {
+    for (const x of [-0.09, -0.03]) sketch.box('#f4f0dc', 0.03, 0.2, 0.05, { x, y: -0.09 });
+  }),
+
   emptyBottle: (sketch) => {
     const lying = { rotateZ: Math.PI / 2 - 0.35 };
     sketch.cylinder('#b9d3da', { height: 0.38, bottom: 0.2, sides: 8 }, lying);

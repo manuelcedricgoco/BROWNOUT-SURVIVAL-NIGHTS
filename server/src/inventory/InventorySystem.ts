@@ -8,6 +8,7 @@ import {
   isBackpack,
   isClothing,
   isConsumable,
+  isKey,
   isVest,
   isTownArea,
   isWeaponItem,
@@ -22,6 +23,8 @@ import {
   ServerMessage,
   STASH,
   wearsOnPickUp,
+  VEHICLE_KINDS,
+  VEHICLES,
   type ItemKind,
   type ItemSpawn,
   type NightDefinition,
@@ -55,7 +58,10 @@ export class InventorySystem {
     for (const id of this.placed) state.items.delete(id);
     this.placed.clear();
 
-    this.layOut(planSupplies(night, sessions.size, this.gunsOwned(), random));
+    this.layOut([
+      ...this.missingKeys(),
+      ...planSupplies(night, sessions.size, this.gunsOwned(), random),
+    ]);
   }
 
   /** Puts each of these somewhere in its place. What finds no free spot there is left out. */
@@ -68,7 +74,10 @@ export class InventorySystem {
     for (const { kind, quantity, place } of supplies) {
       const spots = free.get(place) ?? [];
       const [spot] = spots.splice(this.choosePoint(spots, kind), 1);
-      if (spot) this.placed.add(this.putDown(spot, kind, quantity));
+      if (!spot) continue;
+      const id = this.putDown(spot, kind, quantity);
+      // Keys wait where they are until someone finds them.
+      if (!isKey(kind)) this.placed.add(id);
     }
   }
 
@@ -209,6 +218,33 @@ export class InventorySystem {
     return before;
   }
 
+  /** Puts down the keys of someone who leaves the match. */
+  leaveKeys({ state }: PlayerSession): void {
+    state.slots.forEach((slot) => {
+      if (slot.kind === '' || !isKey(slot.kind)) return;
+      this.putDown(state, slot.kind, 1);
+      clearSlot(slot);
+    });
+  }
+
+  /** Keys of locked vehicles that nobody has and that lie nowhere, each with a place to put it. */
+  private missingKeys(): Supply[] {
+    const { sessions, state, random } = this.world;
+    const present = new Set<string>(state.stash.keys());
+    state.items.forEach(({ kind }) => present.add(kind));
+    state.vehicles.forEach(({ trunk }) => trunk.forEach((_, kind) => present.add(kind)));
+    for (const session of sessions.values()) {
+      session.state.slots.forEach(({ kind }) => present.add(kind));
+    }
+    return VEHICLE_KINDS.filter((kind) => {
+      return state.vehicles.get(kind)?.locked === true && !present.has(VEHICLES[kind].key);
+    }).map((kind) => {
+      const { key, keyPlaces } = VEHICLES[kind];
+      const place = keyPlaces[Math.floor(random() * keyPlaces.length)] ?? 'town';
+      return { kind: key, quantity: 1, place };
+    });
+  }
+
   /** Guns in anyone's bag or in the stash. */
   private gunsOwned(): Set<ItemKind> {
     const { sessions, state } = this.world;
@@ -252,7 +288,7 @@ export class InventorySystem {
   private choosePoint(free: readonly ItemSpawn[], kind: ItemKind): number {
     for (const area of ITEMS[kind].areas) {
       const index = free.findIndex((point) => point.area === area);
-      if (index >= 0 && this.world.random() < 0.6) return index;
+      if (index >= 0 && (isKey(kind) || this.world.random() < 0.6)) return index;
     }
     return 0;
   }

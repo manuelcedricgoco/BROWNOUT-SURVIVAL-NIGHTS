@@ -3,6 +3,7 @@ import {
   floorHeight,
   HEADSHOT_MULTIPLIER,
   heldWeapon,
+  isDriver,
   PLAYER_EYE_HEIGHT,
   rayCylinder,
   raycastStructures,
@@ -43,6 +44,7 @@ export class CombatSystem {
     const { state } = session;
     const { now } = this.world;
     if (!this.world.isPlaying || state.status !== 'alive' || state.reloading) return;
+    if (isDriver(state)) return;
     if (now + COOLDOWN_TOLERANCE_MS < session.nextAttackAt) return;
 
     const id = heldWeapon(state);
@@ -78,7 +80,7 @@ export class CombatSystem {
 
   reload(session: PlayerSession): void {
     const { state } = session;
-    if (state.status !== 'alive' || state.reloading) return;
+    if (state.status !== 'alive' || state.reloading || isDriver(state)) return;
     const id = heldWeapon(state);
     const { ammo, magazineSize, reloadMs } = WEAPONS[id];
     const gun = state.slots[state.activeSlot];

@@ -1,7 +1,9 @@
 import {
   MAX_BATTERY,
   MAX_STAMINA,
+  isDriver,
   NOISE,
+  obstaclesOnFoot,
   PLAYER_MAX_HEALTH,
   PLAYER_SPAWNS,
   RESPAWN_NEEDS,
@@ -9,6 +11,7 @@ import {
   type PlayerInput,
 } from '@brownout/shared';
 import type { World } from '../rooms/World.js';
+import type { VehicleSystem } from '../vehicles/VehicleSystem.js';
 import type { PlayerSession } from './PlayerSession.js';
 
 const MAX_QUEUED_INPUTS = 12;
@@ -16,7 +19,10 @@ const MAX_QUEUED_INPUTS = 12;
 const MAX_INPUT_BUDGET = 6;
 
 export class PlayerSystem {
-  constructor(private readonly world: World) {}
+  constructor(
+    private readonly world: World,
+    private readonly vehicles: VehicleSystem,
+  ) {}
 
   queueInput(session: PlayerSession, input: PlayerInput): void {
     if (input.seq <= session.receivedSeq) return;
@@ -46,6 +52,8 @@ export class PlayerSystem {
     state.y = 0;
     state.z = point.z;
     state.velocityY = 0;
+    state.vehicle = '';
+    state.seat = 0;
     state.status = 'alive';
     state.health = PLAYER_MAX_HEALTH;
     state.stamina = MAX_STAMINA;
@@ -97,20 +105,29 @@ export class PlayerSystem {
     // A reloaded page continues from the last acknowledged input, not the last received one.
     session.receivedSeq = session.state.lastInputSeq;
     session.interacting = false;
+    session.pressed = false;
   }
 
   private applyInput(session: PlayerSession, input: PlayerInput): void {
     const { state } = session;
     // Acknowledge even when the player cannot move, or the client would replay it forever.
     state.lastInputSeq = input.seq;
-    session.interacting = input.interact && state.status === 'alive';
+    const interacting = input.interact && state.status === 'alive';
+    session.pressed = interacting && (session.pressed || !session.interacting);
+    session.interacting = interacting;
     if (state.status === 'dead') return;
 
     state.yaw = input.yaw;
     state.pitch = input.pitch;
     if (state.status !== 'alive') return;
 
-    const next = stepMovement(state, input);
+    if (state.vehicle !== '') {
+      if (input.jump) this.vehicles.slideOver(session);
+      if (isDriver(state)) this.vehicles.drive(session, input);
+      return;
+    }
+
+    const next = stepMovement(state, input, obstaclesOnFoot(this.world.state, state));
     if (next.x !== state.x || next.z !== state.z) {
       const sprinting = next.stamina < state.stamina && input.sprint;
       this.world.makeNoise(next, sprinting ? NOISE.sprint : NOISE.walk);

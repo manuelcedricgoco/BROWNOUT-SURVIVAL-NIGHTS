@@ -7,6 +7,7 @@ import {
   MAX_THIRST,
   PLAYER_MAX_HEALTH,
 } from '../constants/player.js';
+import type { VehicleKind } from '../constants/vehicles.js';
 import type { ZombieKind } from '../constants/zombies.js';
 import type { GamePhase, MatchOutcome, PlayerStatus, ZombieMode } from '../types/game.js';
 
@@ -80,6 +81,10 @@ export const PlayerState = schema(
     /** 0 to 1 while this player holds the interact button on something that takes time. */
     workProgress: t.float32().default(0),
 
+    /** What the player sits in, and where; seat 0 is the driver's. Riders move with it. */
+    vehicle: t.string<VehicleKind | ''>().default(''),
+    seat: t.uint8().default(0),
+
     kills: t.uint16().default(0),
   },
   'PlayerState',
@@ -111,6 +116,26 @@ export const ItemState = schema(
 );
 export type ItemState = SchemaType<typeof ItemState>;
 
+export const VehicleState = schema(
+  {
+    kind: t.string<VehicleKind>().default('tricycle'),
+    // Full precision, because its driver replays unacknowledged inputs from these values.
+    x: t.float64().default(0),
+    z: t.float64().default(0),
+    yaw: t.float64().default(0),
+    speed: t.float64().default(0),
+    /** At zero it is a wreck. */
+    health: t.float32().default(0),
+    /** Seconds the engine can still run. */
+    fuel: t.float32().default(0),
+    locked: t.boolean().default(true),
+    /** Units of each item in the trunk, by ItemKind. */
+    trunk: t.map('uint16'),
+  },
+  'VehicleState',
+);
+export type VehicleState = SchemaType<typeof VehicleState>;
+
 export const SurvivalState = schema(
   {
     phase: t.string<GamePhase>().default('lobby'),
@@ -133,6 +158,8 @@ export const SurvivalState = schema(
     players: t.map(PlayerState),
     zombies: t.map(ZombieState),
     items: t.map(ItemState),
+    /** By VehicleKind; there is one of each. */
+    vehicles: t.map(VehicleState),
     /** Health of each safehouse barricade by BarricadeId. Zero means open. */
     barricades: t.map('float32'),
     /** Units of each item in the safehouse, by ItemKind. Shared and without a limit. */

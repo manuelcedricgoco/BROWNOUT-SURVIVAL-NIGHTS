@@ -1,3 +1,6 @@
+import type { KeyKind } from './items.js';
+import type { PlaceId } from './places.js';
+
 export const VEHICLE_KINDS = ['tricycle', 'motorcycle', 'policeCar', 'sportsCar'] as const;
 export type VehicleKind = (typeof VEHICLE_KINDS)[number];
 
@@ -12,6 +15,9 @@ export interface Seat {
 /** Every vehicle is driven by the same rules and differs only in these numbers. */
 export interface VehicleDefinition {
   readonly name: string;
+  readonly key: KeyKind;
+  /** Where its key may lie. `town` is around the plaza. */
+  readonly keyPlaces: readonly (PlaceId | 'town')[];
   /** The first one is the driver's. */
   readonly seats: readonly Seat[];
   readonly length: number;
@@ -38,6 +44,8 @@ export interface VehicleDefinition {
 export const VEHICLES: Readonly<Record<VehicleKind, VehicleDefinition>> = {
   tricycle: {
     name: 'tricycle',
+    key: 'tricycleKey',
+    keyPlaces: ['town'],
     seats: [
       { x: -0.42, y: -0.2, z: 0 },
       // In the sidecar, and behind the driver.
@@ -59,6 +67,8 @@ export const VEHICLES: Readonly<Record<VehicleKind, VehicleDefinition>> = {
   },
   motorcycle: {
     name: 'motorcycle',
+    key: 'motorcycleKey',
+    keyPlaces: ['market', 'stores'],
     seats: [
       { x: 0, y: -0.2, z: -0.05 },
       { x: 0, y: -0.1, z: -0.65 },
@@ -78,6 +88,8 @@ export const VEHICLES: Readonly<Record<VehicleKind, VehicleDefinition>> = {
   },
   policeCar: {
     name: 'police car',
+    key: 'policeKey',
+    keyPlaces: ['school', 'base'],
     seats: [
       { x: -0.42, y: -0.5, z: 0.2 },
       { x: 0.42, y: -0.5, z: 0.2 },
@@ -99,6 +111,8 @@ export const VEHICLES: Readonly<Record<VehicleKind, VehicleDefinition>> = {
   },
   sportsCar: {
     name: 'sports car',
+    key: 'sportsKey',
+    keyPlaces: ['hospital', 'bunker'],
     seats: [
       { x: -0.42, y: -0.65, z: -0.15 },
       { x: 0.42, y: -0.65, z: -0.15 },
@@ -119,6 +133,13 @@ export const VEHICLES: Readonly<Record<VehicleKind, VehicleDefinition>> = {
 };
 
 export const REVERSE_SPEED = 4;
+/** Nobody gets out of anything faster, in metres per second. */
+export const EXIT_SPEED = 3;
+/** How far one can be from the side of a vehicle to use it, in metres. */
+export const VEHICLE_REACH = 1.6;
+/** A tank holds this many seconds of a running engine. That is less than the shortest night. */
+export const TANK_SECONDS = 90;
+export const STARTING_FUEL = 45;
 
 export function isVehicleKind(id: string): id is VehicleKind {
   return (VEHICLE_KINDS as readonly string[]).includes(id);

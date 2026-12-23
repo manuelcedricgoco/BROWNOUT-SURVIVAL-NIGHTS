@@ -1,0 +1,519 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import {
+  bodyOf,
+  countOf,
+  distanceSquared,
+  distanceToStructure,
+  DRIVABLE,
+  fromVehicle,
+  ITEM_SPAWNS,
+  ItemState,
+  isTownArea,
+  getNight,
+  PLAYER_RADIUS,
+  resolveCircle,
+  ROADS,
+  SAFEHOUSE,
+  seatPosition,
+  STASH,
+  stepVehicle,
+  TICK_RATE,
+  VEHICLE_KINDS,
+  VEHICLES,
+  WORLD_HALF_SIZE,
+  type ItemKind,
+  type PlayerInput,
+  type VehicleKind,
+  type VehicleMotion,
+  type VehicleState,
+} from '@brownout/shared';
+import { addItem, removeItem } from '../src/inventory/bag.js';
+import type { PlayerSession } from '../src/players/PlayerSession.js';
+import { Simulation } from '../src/rooms/Simulation.js';
+import { FlowField } from '../src/zombies/FlowField.js';
+
+let simulation: Simulation;
+let ana: PlayerSession;
+let ben: PlayerSession;
+const KEYS: readonly ItemKind[] = VEHICLE_KINDS.map((kind) => VEHICLES[kind].key);
+
+function seeded(seed: number): () => number {
+  return () => {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  };
+}
+
+function join(target: Simulation, id: string): PlayerSession {
+  return target.addPlayer({ sessionId: id, uid: `uid-${id}`, displayName: `Player ${id}` });
+}
+
+beforeEach(() => {
+  simulation = new Simulation({ random: seeded(7) });
+  ana = join(simulation, 'a');
+  ben = join(simulation, 'b');
+  simulation.director.start(1);
+  simulation.world.state.items.clear();
+  simulation.zombies.clear();
+});
+
+const vehicle = (kind: VehicleKind): VehicleState => simulation.world.state.vehicles.get(kind)!;
+
+function send(session: PlayerSession, input: Partial<PlayerInput> = {}): void {
+  simulation.players.queueInput(session, {
+    seq: session.receivedSeq + 1,
+    moveX: 0,
+    moveZ: 0,
+    yaw: session.state.yaw,
+    pitch: 0,
+    sprint: false,
+    jump: false,
+    interact: false,
+    ...input,
+  });
+}
+
+/** Runs the game while these players hold these controls. */
+function play(
+  seconds: number,
+  ...controls: readonly (readonly [PlayerSession, Partial<PlayerInput>])[]
+): void {
+  for (let tick = 0; tick < Math.round(seconds * TICK_RATE); tick += 1) {
+    for (const [session, input] of controls) send(session, input);
+    simulation.step();
+  }
+}
+
+/** Presses the interact button once. */
+function press(...sessions: PlayerSession[]): void {
+  for (const session of sessions) send(session, { interact: true });
+  simulation.step();
+  for (const session of sessions) send(session);
+  simulation.step();
+}
+
+function standAt(
+  session: PlayerSession,
+  kind: VehicleKind,
+  where: 'side' | 'back' | 'front' = 'side',
+): void {
+  const { length, width } = VEHICLES[kind];
+  const at = {
+    side: { x: -width / 2 - 0.8, z: 0 },
+    back: { x: 0, z: -length / 2 - 0.8 },
+    front: { x: 0, z: length / 2 + 0.8 },
+  }[where];
+  Object.assign(session.state, fromVehicle(vehicle(kind), at));
+}
+
+function board(kind: VehicleKind, ...sessions: PlayerSession[]): void {
+  vehicle(kind).locked = false;
+  for (const session of sessions) {
+    standAt(session, kind);
+    press(session);
+    expect(session.state.vehicle).toBe(kind);
+  }
+}
+
+function keysOnGround(): ItemKind[] {
+  return [...simulation.world.state.items.values()]
+    .map(({ kind }) => kind)
+    .filter((kind) => KEYS.includes(kind));
+}
+
+/** Where a random drive from a random road ends. */
+function wildDrive(kind: VehicleKind, seed: number): VehicleMotion {
+  const random = seeded(seed + 1);
+  for (let skip = 0; skip < 5; skip += 1) random();
+  let motion: VehicleMotion = { ...VEHICLES[kind].parked, speed: 0 };
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    const road = ROADS[Math.floor(random() * ROADS.length)]!;
+    const start = {
+      x: road.x + (random() - 0.5) * road.width,
+      z: road.z + (random() - 0.5) * road.depth,
+      yaw: (random() - 0.5) * Math.PI * 2,
+      speed: 0,
+    };
+    const free = bodyOf(kind, start).every(
+      ({ x, z, radius }) =>
+        Math.max(Math.abs(x), Math.abs(z)) + radius < WORLD_HALF_SIZE &&
+        DRIVABLE.at(x, z).every((box) => distanceToStructure({ x, z }, box) > radius + 0.05),
+    );
+    if (!free) continue;
+    motion = start;
+    break;
+  }
+  let input = { throttle: 1, steer: 0 };
+  for (let tick = 0; tick < 400; tick += 1) {
+    if (tick % 15 === 0) {
+      input = { throttle: random() < 0.8 ? 1 : -1, steer: Math.round(random() * 4 - 2) / 2 };
+    }
+    motion = stepVehicle(kind, motion, input, { running: true, others: [] }).motion;
+  }
+  return motion;
+}
+
+describe('keys', () => {
+  it.each([1, 4, 7])('lie in their own places on the first day of night %i', (night) => {
+    for (let seed = 1; seed <= 20; seed += 1) {
+      const match = new Simulation({ random: seeded(seed) });
+      join(match, 'a');
+      match.director.start(night);
+      for (const kind of VEHICLE_KINDS) {
+        const { key, keyPlaces } = VEHICLES[kind];
+        const found = [...match.world.state.items.values()].filter((item) => item.kind === key);
+        expect(found).toHaveLength(1);
+        const spot = ITEM_SPAWNS.find(({ x, z }) => distanceSquared({ x, z }, found[0]!) < 0.01);
+        expect(keyPlaces).toContain(isTownArea(spot!.area) ? 'town' : spot!.area);
+        if (key === 'tricycleKey') expect(spot!.area).toBe('plaza');
+      }
+    }
+  });
+
+  it('stay where they lie, and come back only when they are nowhere', () => {
+    const match = new Simulation({ random: seeded(3) });
+    const cara = join(match, 'c');
+    match.director.start(1);
+    const { state } = match.world;
+    const lying = (): Map<string, string> =>
+      new Map(
+        [...state.items]
+          .filter(([, { kind }]) => KEYS.includes(kind))
+          .map(([id, { kind, x, z }]) => [kind, `${id} ${x} ${z}`]),
+      );
+    const before = lying();
+    expect(before.size).toBe(4);
+    match.inventory.stock(getNight(1));
+    expect(lying()).toEqual(before);
+
+    const take = (kind: ItemKind): void => {
+      for (const [id, item] of state.items) if (item.kind === kind) state.items.delete(id);
+    };
+    for (const key of KEYS) take(key);
+    addItem(cara.state, 'tricycleKey', 1);
+    state.stash.set('policeKey', 1);
+    state.vehicles.get('sportsCar')!.locked = false;
+    match.inventory.stock(getNight(1));
+    expect([...lying().keys()]).toEqual(['motorcycleKey']);
+    take('motorcycleKey');
+    state.vehicles.get('sportsCar')!.trunk.set('motorcycleKey', 1);
+    match.inventory.stock(getNight(1));
+    expect(lying().size).toBe(0);
+  });
+
+  it('stay behind when their owner leaves the match', () => {
+    addItem(ana.state, 'policeKey', 1);
+    const { x, z } = ana.state;
+    simulation.removePlayer('a');
+    const [key] = [...simulation.world.state.items.values()];
+    expect(key?.kind).toBe('policeKey');
+    expect(key?.x).toBeCloseTo(x, 1);
+    expect(key?.z).toBeCloseTo(z, 1);
+    const back = join(simulation, 'a2');
+    expect(countOf(back.state, 'policeKey')).toBe(0);
+    const same = simulation.addPlayer({ sessionId: 'a3', uid: 'uid-a', displayName: 'Ana' });
+    expect(countOf(same.state, 'policeKey')).toBe(0);
+    expect(keysOnGround()).toEqual(['policeKey']);
+  });
+
+  it('unlock their own vehicle for everyone, after 1.5 seconds, and are used up', () => {
+    standAt(ana, 'policeCar');
+    addItem(ana.state, 'tricycleKey', 1);
+    play(2, [ana, { interact: true }]);
+    expect(vehicle('policeCar').locked).toBe(true);
+    addItem(ana.state, 'policeKey', 1);
+    play(1.4, [ana, { interact: true }]);
+    expect(vehicle('policeCar').locked).toBe(true);
+    expect(ana.state.workProgress).toBeGreaterThan(0.8);
+    play(0.5, [ana, { interact: true }]);
+    expect(vehicle('policeCar').locked).toBe(false);
+    expect(countOf(ana.state, 'policeKey')).toBe(0);
+    expect(countOf(ana.state, 'tricycleKey')).toBe(1);
+    // Still holding the button does not get in.
+    expect(ana.state.vehicle).toBe('');
+    board('policeCar', ben);
+  });
+});
+
+describe('seats', () => {
+  it.each(VEHICLE_KINDS)('fill up in order on a %s, driver first', (kind) => {
+    const { seats } = VEHICLES[kind];
+    const all = [ana, ben, ...['c', 'd', 'e'].map((id) => join(simulation, id))];
+    const riders = all.slice(0, seats.length);
+    board(kind, ...riders);
+    riders.forEach(({ state }, index) => {
+      expect(state.seat).toBe(index);
+      const { x, y, z } = seatPosition(kind, vehicle(kind), index);
+      expect([state.x, state.y, state.z]).toEqual([x, y, z]);
+    });
+    const late = all[seats.length]!;
+    standAt(late, kind);
+    press(late);
+    expect(late.state.vehicle).toBe('');
+  });
+
+  it('go to only one of two who press at the same time', () => {
+    vehicle('motorcycle').locked = false;
+    const cara = join(simulation, 'c');
+    for (const session of [ana, ben, cara]) standAt(session, 'motorcycle');
+    press(ana, ben, cara);
+    const seated = [ana, ben, cara].filter(({ state }) => state.vehicle === 'motorcycle');
+    expect(seated.map(({ state }) => state.seat)).toEqual([0, 1]);
+  });
+
+  it('are taken and left with separate presses of the button', () => {
+    vehicle('tricycle').locked = false;
+    standAt(ana, 'tricycle');
+    play(2, [ana, { interact: true }]);
+    expect(ana.state.vehicle).toBe('tricycle');
+    press(ana);
+    expect(ana.state.vehicle).toBe('tricycle');
+    press(ana);
+    expect(ana.state.vehicle).toBe('');
+    expect(ana.state.y).toBe(0);
+  });
+
+  it('are out of reach of whoever is behind a wall or too far away', () => {
+    vehicle('tricycle').locked = false;
+    Object.assign(ana.state, { x: vehicle('tricycle').x, z: vehicle('tricycle').z + 4 });
+    press(ana);
+    expect(ana.state.vehicle).toBe('');
+    // Against the outside of the safehouse's east wall.
+    Object.assign(vehicle('tricycle'), { x: 7.2, z: -17, yaw: 0 });
+    Object.assign(ana.state, { x: 5.3, z: -17 });
+    press(ana);
+    expect(ana.state.vehicle).toBe('');
+  });
+
+  it('cannot be left at more than 3 metres per second', () => {
+    board('policeCar', ana, ben);
+    vehicle('policeCar').speed = 3.5;
+    press(ana, ben);
+    expect([ana.state.vehicle, ben.state.vehicle]).toEqual(['policeCar', 'policeCar']);
+    vehicle('policeCar').speed = 2;
+    send(ben, { interact: true });
+    simulation.step();
+    expect(ben.state.vehicle).toBe('');
+  });
+
+  it('are changed by a passenger with the jump button once the driver has left', () => {
+    board('tricycle', ana, ben);
+    play(0.2, [ben, { jump: true }]);
+    expect(ben.state.seat).toBe(1);
+    press(ana);
+    expect(ana.state.vehicle).toBe('');
+    play(0.1, [ben, { jump: true }]);
+    expect(ben.state.seat).toBe(0);
+  });
+
+  it('are kept without a connection, while the vehicle rolls to a stop', () => {
+    board('policeCar', ana, ben);
+    play(1.5, [ana, { moveZ: 1 }]);
+    const { speed } = vehicle('policeCar');
+    expect(speed).toBeGreaterThan(5);
+    simulation.setConnected('a', false);
+    play(5);
+    expect(vehicle('policeCar').speed).toBe(0);
+    expect(ana.state.vehicle).toBe('policeCar');
+    simulation.setConnected('a', true);
+    play(1, [ana, { moveZ: -1 }]);
+    expect(vehicle('policeCar').speed).toBeLessThan(-2);
+  });
+
+  it('does not freeze a moving vehicle when its driver stops sending', () => {
+    board('policeCar', ana);
+    vehicle('policeCar').speed = 5;
+    play(4);
+    expect(vehicle('policeCar').speed).toBe(0);
+  });
+
+  it('are lost by whoever goes down, dies or leaves', () => {
+    // Someone has to be alive, or the match is over.
+    const cara = join(simulation, 'c');
+    board('policeCar', ana, ben);
+    vehicle('policeCar').speed = 12;
+    simulation.survival.damage(ben, 1000);
+    simulation.step();
+    expect([ben.state.status, ben.state.vehicle, ben.state.y]).toEqual(['downed', '', 0]);
+    ana.state.status = 'dead';
+    ben.state.status = 'dead';
+    simulation.step();
+    expect(ana.state.vehicle).toBe('');
+    vehicle('policeCar').speed = 0;
+    board('policeCar', cara);
+    simulation.removePlayer('c');
+    const dan = join(simulation, 'd');
+    board('policeCar', dan);
+    expect(dan.state.seat).toBe(0);
+  });
+
+  it('are not taken back at dawn', () => {
+    board('tricycle', ana);
+    ana.state.status = 'dead';
+    simulation.step();
+    simulation.players.spawn(ana);
+    expect([ana.state.vehicle, ana.state.y]).toEqual(['', 0]);
+  });
+});
+
+describe('driving', () => {
+  it('follows the inputs of the driver, one step for each', () => {
+    board('sportsCar', ana, ben);
+    let expected: VehicleMotion = { ...VEHICLES.sportsCar.parked, speed: 0 };
+    for (let tick = 0; tick < 60; tick += 1) {
+      const input = { moveZ: 1, moveX: tick > 30 ? 0.5 : 0 };
+      send(ana, input);
+      send(ben, { moveZ: -1, moveX: -1 });
+      simulation.step();
+      expected = stepVehicle(
+        'sportsCar',
+        expected,
+        { throttle: input.moveZ, steer: input.moveX },
+        { running: true, others: [] },
+      ).motion;
+      const { x, z, yaw, speed } = vehicle('sportsCar');
+      expect({ x, z, yaw, speed }).toEqual(expected);
+      expect(ana.state.lastInputSeq).toBe(ana.receivedSeq);
+      const seat = seatPosition('sportsCar', expected, 1);
+      expect([ben.state.x, ben.state.z]).toEqual([seat.x, seat.z]);
+    }
+  });
+
+  it('needs fuel', () => {
+    board('tricycle', ana);
+    vehicle('tricycle').fuel = 0;
+    play(1, [ana, { moveZ: 1 }]);
+    expect(vehicle('tricycle').speed).toBe(0);
+  });
+
+  it('stops at another vehicle', () => {
+    Object.assign(vehicle('policeCar'), { x: 9.5, z: -45, yaw: 0.5 });
+    Object.assign(vehicle('tricycle'), { x: 9.5, z: -55, yaw: 0 });
+    board('tricycle', ana);
+    play(4, [ana, { moveZ: 1 }]);
+    expect(vehicle('tricycle').z).toBeLessThan(-46);
+    expect(vehicle('policeCar').z).toBe(-45);
+  });
+
+  it('keeps people on foot out of parked vehicles only', () => {
+    const { x, z } = VEHICLES.policeCar.parked;
+    Object.assign(ben.state, { x: x - 4, z });
+    const across = { moveZ: 1, yaw: Math.PI / 2 };
+    play(2, [ben, across]);
+    expect(ben.state.x).toBeLessThan(x - 1);
+    board('policeCar', ana);
+    play(2, [ben, across]);
+    expect(ben.state.x).toBeGreaterThan(x + 1);
+  });
+});
+
+describe('getting out', () => {
+  it.each(VEHICLE_KINDS)(
+    'of a %s always leads to free ground that is joined to the safehouse',
+    (kind) => {
+      const home = new FlowField(SAFEHOUSE, () => false);
+      let refused = 0;
+      for (let seed = 0; seed < 200; seed += 1) {
+        const seat = seed % VEHICLES[kind].seats.length;
+        const motion = wildDrive(kind, seed);
+        for (const way of ['exit', 'eject'] as const) {
+          Object.assign(vehicle(kind), { x: motion.x, z: motion.z, yaw: motion.yaw, speed: 0 });
+          Object.assign(ana.state, { vehicle: kind, seat });
+          if (way === 'exit' && !simulation.vehicles.exit(ana)) {
+            refused += 1;
+            continue;
+          }
+          if (way === 'eject') simulation.vehicles.eject(ana);
+          expect(ana.state.vehicle).toBe('');
+          const { state } = ana;
+          const free = resolveCircle(state, PLAYER_RADIUS);
+          expect(Math.sqrt(distanceSquared(free, state))).toBeLessThan(0.02);
+          expect(home.reaches(state)).toBe(true);
+          expect(distanceSquared(state, motion)).toBeLessThan(4 ** 2);
+          if (way === 'eject') continue;
+          for (const circle of bodyOf(kind, motion)) {
+            const gap = Math.sqrt(distanceSquared(circle, state)) - circle.radius - PLAYER_RADIUS;
+            expect(gap).toBeGreaterThan(-0.02);
+          }
+        }
+      }
+      // There is nearly always room on one side or another.
+      expect(refused).toBeLessThan(4);
+    },
+    20_000,
+  );
+
+  it('does not lead through a wall', () => {
+    // Along the outside of the safehouse's west wall, just north of the hole in it.
+    Object.assign(vehicle('policeCar'), { x: -7.3, z: -14, yaw: 0 });
+    board('policeCar', ana);
+    press(ana);
+    expect(ana.state.vehicle).toBe('');
+    expect(ana.state.x).toBeLessThan(-6);
+  });
+});
+
+describe('riders', () => {
+  it('stop what they were doing when they get in', () => {
+    vehicle('tricycle').locked = false;
+    ana.state.activeSlot = 1;
+    ana.state.slots[1]!.loaded = 1;
+    simulation.combat.reload(ana);
+    expect(ana.state.reloading).toBe(true);
+    ana.work = { key: 'repair', seconds: 1 };
+    standAt(ana, 'tricycle');
+    press(ana);
+    expect(ana.state.vehicle).toBe('tricycle');
+    expect(ana.state.reloading).toBe(false);
+    expect(ana.work).toBeNull();
+    play(3);
+    expect(ana.state.slots[1]!.loaded).toBe(1);
+  });
+
+  it('can shoot as passengers, but not while driving', () => {
+    board('tricycle', ana, ben);
+    for (const session of [ana, ben]) {
+      session.state.activeSlot = 1;
+      simulation.combat.attack(session, { yaw: 0, pitch: 0 });
+    }
+    expect(ana.state.slots[1]!.loaded).toBe(ben.state.slots[1]!.loaded + 1);
+  });
+
+  it('can eat and heal, but reach nothing outside', () => {
+    board('tricycle', ana, ben);
+    const { x, z } = ben.state;
+    simulation.world.state.items.set('i', new ItemState({ kind: 'wood', x, z }));
+    const cara = join(simulation, 'c');
+    Object.assign(cara.state, { x: x + 1.5, z, status: 'downed', bleedout: 30 });
+    vehicle('tricycle').speed = 3.5;
+    play(0.5, [ben, { interact: true }]);
+    expect(simulation.world.state.items.has('i')).toBe(true);
+    expect(cara.state.reviveProgress).toBe(0);
+    ben.state.hunger = 20;
+    const slot = ben.state.slots.findIndex(({ kind }) => kind === 'sardines');
+    simulation.inventory.use(ben, slot);
+    expect(ben.state.hunger).toBeGreaterThan(50);
+  });
+
+  it('look where they want', () => {
+    board('tricycle', ana, ben);
+    play(0.1, [ben, { yaw: 2, pitch: 0.3 }]);
+    expect(ben.state.yaw).toBeCloseTo(2);
+    expect(ben.state.pitch).toBeCloseTo(0.3);
+  });
+});
+
+it('leaves everything else beside a vehicle as it was', () => {
+  // Items first, then the vehicle.
+  vehicle('tricycle').locked = false;
+  standAt(ana, 'tricycle');
+  const { x, z } = ana.state;
+  simulation.world.state.items.set('i', new ItemState({ kind: 'wood', x, z }));
+  press(ana);
+  expect(countOf(ana.state, 'wood')).toBe(1);
+  expect(ana.state.vehicle).toBe('');
+  expect(removeItem(ana.state, 'wood', 1)).toBe(1);
+  Object.assign(ana.state, { x: STASH.x, z: STASH.z + 1 });
+  press(ana);
+  expect(ana.state.vehicle).toBe('');
+});

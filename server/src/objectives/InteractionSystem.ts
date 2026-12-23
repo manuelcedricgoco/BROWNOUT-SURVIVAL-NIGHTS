@@ -4,6 +4,7 @@ import type { InventorySystem } from '../inventory/InventorySystem.js';
 import type { PlayerSession } from '../players/PlayerSession.js';
 import type { World } from '../rooms/World.js';
 import type { SurvivalSystem } from '../survival/SurvivalSystem.js';
+import type { VehicleSystem } from '../vehicles/VehicleSystem.js';
 import type { BarricadeSystem } from './BarricadeSystem.js';
 import type { GeneratorSystem } from './GeneratorSystem.js';
 
@@ -14,6 +15,7 @@ interface InteractionSystems {
   readonly inventory: InventorySystem;
   readonly generator: GeneratorSystem;
   readonly barricades: BarricadeSystem;
+  readonly vehicles: VehicleSystem;
 }
 
 /** Carries out whatever a player holding the interact button is standing next to. */
@@ -31,13 +33,15 @@ export class InteractionSystem {
           : null;
       const progress = interaction ? this.perform(session, interaction, dt) : 0;
       if (progress === 0) session.work = null;
+      // A press counts for whatever was in reach right then.
+      session.pressed = false;
       session.state.workProgress = progress;
     }
   }
 
   /** Returns the progress of work that takes time, from 0 to 1. */
   private perform(session: PlayerSession, interaction: Interaction, dt: number): number {
-    const { survival, inventory, generator, barricades } = this.systems;
+    const { survival, inventory, generator, barricades, vehicles } = this.systems;
     switch (interaction.type) {
       case 'revive':
         return survival.revive(session, interaction.id, dt);
@@ -63,8 +67,21 @@ export class InteractionSystem {
         return this.work(session, 'refill', WORK_SECONDS.refill, dt, () =>
           inventory.refill(session),
         );
+      case 'unlock':
+        return this.work(session, `unlock ${interaction.id}`, WORK_SECONDS.unlock, dt, () =>
+          vehicles.unlock(session, interaction.id),
+        );
+      case 'enter':
+        if (session.pressed) vehicles.enter(session, interaction.id);
+        return 0;
+      case 'exit':
+        if (session.pressed) vehicles.exit(session);
+        return 0;
+      case 'mend':
+        return 0;
       // The stash is a menu on the client; its transfers arrive as messages.
       case 'stash':
+      case 'trunk':
       case 'unavailable':
         return 0;
     }

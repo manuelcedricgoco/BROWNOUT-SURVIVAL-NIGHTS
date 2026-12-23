@@ -7,6 +7,7 @@ import {
   dropSlotSchema,
   fitsBackpack,
   heldWeapon,
+  isKey,
   ITEM_KINDS,
   ITEMS,
   MAX_SLOTS,
@@ -110,8 +111,9 @@ describe('items', () => {
   it('never hands out more at once than fits in one slot', () => {
     for (const kind of ITEM_KINDS) {
       expect(ITEMS[kind].bundle, kind).toBeLessThanOrEqual(ITEMS[kind].stack);
-      // An empty bottle is only what is left of a full one.
-      if (kind !== 'emptyBottle') expect(ITEMS[kind].areas.length, kind).toBeGreaterThan(0);
+      // An empty bottle is only what is left of a full one, and keys have places of their own.
+      if (kind !== 'emptyBottle' && !isKey(kind))
+        expect(ITEMS[kind].areas.length, kind).toBeGreaterThan(0);
     }
   });
 

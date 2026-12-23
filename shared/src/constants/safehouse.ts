@@ -9,4 +9,5 @@ export const WORK_SECONDS = {
   repair: 1.5,
   refuel: 1.5,
   refill: 1.5,
+  unlock: 1.5,
 } as const;

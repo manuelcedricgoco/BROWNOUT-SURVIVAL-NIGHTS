@@ -17,6 +17,7 @@ import { PlayerSystem } from '../players/PlayerSystem.js';
 import { SurvivalSystem } from '../survival/SurvivalSystem.js';
 import { SpawnDirector } from '../zombies/SpawnDirector.js';
 import { ZombieSystem } from '../zombies/ZombieSystem.js';
+import { VehicleSystem } from '../vehicles/VehicleSystem.js';
 import { World } from './World.js';
 
 /**
@@ -32,6 +33,7 @@ export class Simulation {
   readonly inventory: InventorySystem;
   readonly generator: GeneratorSystem;
   readonly barricades: BarricadeSystem;
+  readonly vehicles: VehicleSystem;
   readonly director: NightDirector;
   private readonly interactions: InteractionSystem;
   private readonly spawner: SpawnDirector;
@@ -41,7 +43,8 @@ export class Simulation {
   constructor(options: { timeScale?: number; random?: () => number } = {}) {
     this.timeScale = options.timeScale ?? 1;
     this.world = new World(options.random);
-    this.players = new PlayerSystem(this.world);
+    this.vehicles = new VehicleSystem(this.world);
+    this.players = new PlayerSystem(this.world, this.vehicles);
     this.survival = new SurvivalSystem(this.world);
     this.barricades = new BarricadeSystem(this.world);
     this.zombies = new ZombieSystem(this.world, this.survival, this.barricades);
@@ -54,7 +57,9 @@ export class Simulation {
       inventory: this.inventory,
       generator: this.generator,
       barricades: this.barricades,
+      vehicles: this.vehicles,
     });
+    this.vehicles.prepare();
     this.director = new NightDirector(this.world, {
       players: this.players,
       survival: this.survival,
@@ -85,6 +90,9 @@ export class Simulation {
     const { world } = this;
     const session = world.sessions.get(sessionId);
     if (!session) return;
+    this.vehicles.eject(session);
+    // Nobody else could ever use them.
+    this.inventory.leaveKeys(session);
     world.sessions.delete(sessionId);
     world.state.players.delete(sessionId);
     if (world.state.phase !== 'lobby') world.departed.set(session.uid, session);
@@ -129,6 +137,7 @@ export class Simulation {
     this.interactions.update(TICK_SECONDS);
     this.zombies.update(TICK_SECONDS);
     this.survival.update(TICK_SECONDS);
+    this.vehicles.update(TICK_SECONDS);
     this.generator.update(TICK_SECONDS * this.timeScale);
     this.spawner.update(TICK_SECONDS * this.timeScale);
     this.director.update(TICK_SECONDS * this.timeScale);
