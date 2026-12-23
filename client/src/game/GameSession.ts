@@ -22,7 +22,7 @@ import { TouchControls } from '../controls/TouchControls';
 import { listenForVoiceKeys } from '../controls/VoiceKeys';
 import { ammoOf, healingSlot, nextWeaponSlot, slotWith } from '../inventory/weapons';
 import { ConnectionMonitor } from '../multiplayer/ConnectionMonitor';
-import type { SurvivalRoomConnection } from '../multiplayer/NetworkClient';
+import { followState, type SurvivalRoomConnection } from '../multiplayer/NetworkClient';
 import { LocalPlayer } from '../player/LocalPlayer';
 import { Spectator } from '../player/Spectator';
 import { Viewpoint } from '../player/Viewpoint';
@@ -211,7 +211,7 @@ export class GameSession {
 
   start(): void {
     const { room } = this;
-    room.onStateChange((state) => {
+    followState(room, (state) => {
       this.connection.heard();
       const server = state.players.get(room.sessionId);
       if (!server) return;

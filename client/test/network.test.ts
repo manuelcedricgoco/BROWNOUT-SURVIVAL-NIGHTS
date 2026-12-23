@@ -1,8 +1,8 @@
 import { MatchMakeError } from '@colyseus/sdk';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { ClientMessage, JoinErrorCode } from '@brownout/shared';
+import { ClientMessage, JoinErrorCode, PlayerState, SurvivalState } from '@brownout/shared';
 import { checkServerUrl } from '../src/game/config';
-import { describeJoinError, NetworkClient } from '../src/multiplayer/NetworkClient';
+import { describeJoinError, followState, NetworkClient } from '../src/multiplayer/NetworkClient';
 
 const server = vi.hoisted(() => ({
   /** What the server thinks of a token. */
@@ -105,4 +105,25 @@ it('proves who is coming back after a page reload', async () => {
   const room = await network.resume('room:token');
   expect(server.sent).toEqual([[ClientMessage.Authenticate, { idToken: 'old' }]]);
   expect(room.reconnection.minUptime).toBe(0);
+});
+
+it('sees a state that arrived while the game was still loading, and every later one', () => {
+  const state = new SurvivalState();
+  state.players.set('me', new PlayerState());
+  const listeners: ((state: SurvivalState) => void)[] = [];
+  const onStateChange = (listener: (state: SurvivalState) => void) => listeners.push(listener);
+  const seen = vi.fn();
+  followState({ state, onStateChange } as unknown as Parameters<typeof followState>[0], seen);
+  // Alone in the lobby nothing changes, so there may never be a second one.
+  expect(seen).toHaveBeenCalledExactlyOnceWith(state);
+  listeners.forEach((listener) => listener(state));
+  expect(seen).toHaveBeenCalledTimes(2);
+});
+
+it('waits for the first state when there is none yet', () => {
+  const seen = vi.fn();
+  const room = { state: undefined, onStateChange: vi.fn() };
+  followState(room as unknown as Parameters<typeof followState>[0], seen);
+  expect(seen).not.toHaveBeenCalled();
+  expect(room.onStateChange).toHaveBeenCalledWith(seen);
 });

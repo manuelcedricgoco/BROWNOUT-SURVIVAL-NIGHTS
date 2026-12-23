@@ -85,6 +85,21 @@ export class NetworkClient {
   }
 }
 
+/**
+ * Calls back with every state of the room, starting with the one that is there already. The SDK
+ * only reports later ones, and the first state often arrives while the game is still loading.
+ * Whoever waits alone in the lobby would then see nothing until something changes.
+ */
+export function followState(
+  room: Pick<SurvivalRoomConnection, 'state' | 'onStateChange'>,
+  changed: (state: SurvivalState) => void,
+): void {
+  room.onStateChange(changed);
+  // Nothing has been received yet while there are no players.
+  const state = room.state as SurvivalState | undefined;
+  if (state?.players?.size) changed(state);
+}
+
 /** Keeps trying for as long as the server holds the place, however short the visit was so far. */
 function prepare(room: SurvivalRoomConnection): SurvivalRoomConnection {
   Object.assign(room.reconnection, { minUptime: 0, maxDelay: 2000, maxRetries: 20 });

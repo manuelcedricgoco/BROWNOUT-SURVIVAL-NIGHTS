@@ -25,6 +25,8 @@ export class LobbyPanel {
   ) {
     this.startButton = button('Start game', callbacks.startMatch, 'primary');
     this.readyButton = button('', () => callbacks.setReady(!this.ready), 'primary');
+    // Which of the two it is depends on who is the host, which update() finds out.
+    this.startButton.hidden = this.readyButton.hidden = true;
     const code = el('code', { text: roomCode });
     const copy = button('Copy', () => {
       // Clipboard access needs a secure page; selecting the code always works.
