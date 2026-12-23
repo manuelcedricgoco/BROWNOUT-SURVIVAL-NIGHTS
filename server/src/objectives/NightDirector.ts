@@ -8,6 +8,7 @@ import {
   type GamePhase,
   type MatchOutcome,
 } from '@brownout/shared';
+import type { FireSystem } from '../combat/FireSystem.js';
 import type { InventorySystem } from '../inventory/InventorySystem.js';
 import type { PlayerSystem } from '../players/PlayerSystem.js';
 import type { World } from '../rooms/World.js';
@@ -20,6 +21,7 @@ export interface NightDirectorSystems {
   readonly players: PlayerSystem;
   readonly survival: SurvivalSystem;
   readonly zombies: ZombieSystem;
+  readonly fire: FireSystem;
   readonly spawner: SpawnDirector;
   readonly inventory: InventorySystem;
   readonly generator: GeneratorSystem;
@@ -110,6 +112,7 @@ export class NightDirector {
 
   private end(outcome: MatchOutcome): void {
     this.systems.spawner.stop();
+    this.systems.fire.clear();
     this.world.state.outcome = outcome;
     this.setPhase('ended', 0);
   }

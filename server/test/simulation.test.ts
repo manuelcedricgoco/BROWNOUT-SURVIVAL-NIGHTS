@@ -566,6 +566,7 @@ describe('a full room', () => {
     ['together', [], false],
     ['spread over the map', [...corners, { x: -93, z: -81 }, { x: 0, z: 100 }], false],
     ['driving four vehicles', [], true],
+    ['among eight fires', [], false],
   ] as const)(
     'simulates eight players and the largest horde well within a tick, %s',
     (name, places, driving) => {
@@ -607,6 +608,13 @@ describe('a full room', () => {
           const moveX = driving ? Math.sin(tick / 25) : 0;
           const moveZ = driving && tick % 200 >= 160 ? -1 : 1;
           full.players.queueInput(session, input(seq, { moveX, moveZ, sprint: true, yaw }));
+        }
+        if (name === 'among eight fires' && tick % 120 === 0) {
+          for (let fire = 0; fire < 8; fire += 1) {
+            full.fire.ignite({ x: fire * 4 - 16, z: tick / 20 - 30 }, 'u0');
+          }
+          // They would be gone too soon.
+          full.world.zombies.forEach((zombie) => void (zombie.health = 10_000));
         }
         full.world.state.vehicles.forEach((vehicle) => {
           vehicle.health = 500;

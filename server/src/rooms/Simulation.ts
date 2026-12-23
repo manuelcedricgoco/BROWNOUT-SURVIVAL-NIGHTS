@@ -8,6 +8,7 @@ import {
   type MatchResult,
 } from '@brownout/shared';
 import { CombatSystem } from '../combat/CombatSystem.js';
+import { FireSystem } from '../combat/FireSystem.js';
 import { CraftingSystem } from '../inventory/CraftingSystem.js';
 import { InventorySystem } from '../inventory/InventorySystem.js';
 import { BarricadeSystem } from '../objectives/BarricadeSystem.js';
@@ -32,6 +33,7 @@ export class Simulation {
   readonly players: PlayerSystem;
   readonly survival: SurvivalSystem;
   readonly zombies: ZombieSystem;
+  readonly fire: FireSystem;
   readonly combat: CombatSystem;
   readonly inventory: InventorySystem;
   readonly crafting: CraftingSystem;
@@ -55,7 +57,8 @@ export class Simulation {
     this.zombies = new ZombieSystem(this.world, this.survival, this.barricades, this.vehicles);
     this.ramming = new RammingSystem(this.world, this.vehicles, this.zombies);
     this.spawner = new SpawnDirector(this.world, this.zombies);
-    this.combat = new CombatSystem(this.world, this.zombies);
+    this.fire = new FireSystem(this.world, this.zombies);
+    this.combat = new CombatSystem(this.world, this.zombies, this.fire);
     this.inventory = new InventorySystem(this.world, this.survival);
     this.crafting = new CraftingSystem(this.world);
     this.generator = new GeneratorSystem(this.world);
@@ -72,6 +75,7 @@ export class Simulation {
       players: this.players,
       survival: this.survival,
       zombies: this.zombies,
+      fire: this.fire,
       spawner: this.spawner,
       inventory: this.inventory,
       generator: this.generator,
@@ -149,6 +153,7 @@ export class Simulation {
 
     this.ramming.update();
     this.combat.update();
+    this.fire.update(TICK_SECONDS);
     this.interactions.update(TICK_SECONDS);
     this.zombies.update(TICK_SECONDS);
     this.survival.update(TICK_SECONDS);

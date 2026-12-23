@@ -14,10 +14,11 @@ import {
   countOf,
   type WeaponId,
 } from '@brownout/shared';
-import { removeItem } from '../inventory/bag.js';
+import { removeItem, takeFromSlot } from '../inventory/bag.js';
 import type { PlayerSession } from '../players/PlayerSession.js';
 import type { World, ZombieEntity } from '../rooms/World.js';
 import type { ZombieSystem } from '../zombies/ZombieSystem.js';
+import type { FireSystem } from './FireSystem.js';
 
 /** Attacks are spaced by the client, so allow for messages arriving slightly bunched up. */
 const COOLDOWN_TOLERANCE_MS = 60;
@@ -31,6 +32,7 @@ export class CombatSystem {
   constructor(
     private readonly world: World,
     private readonly zombies: ZombieSystem,
+    private readonly fire: FireSystem,
   ) {}
 
   update(): void {
@@ -49,10 +51,14 @@ export class CombatSystem {
 
     const id = heldWeapon(state);
     const weapon = WEAPONS[id];
+    const held = state.slots[state.activeSlot];
     if (weapon.ammo) {
-      const gun = state.slots[state.activeSlot];
-      if (!gun || gun.loaded < 1) return;
-      gun.loaded -= 1;
+      if (!held || held.loaded < 1) return;
+      held.loaded -= 1;
+    } else if (weapon.thrown) {
+      if (!held) return;
+      takeFromSlot(held, 1);
+      this.fire.throw(session, aim);
     }
     // Measured from the previous slot, so the tolerance cannot add up to a faster rate of fire.
     session.nextAttackAt = Math.max(now, session.nextAttackAt) + weapon.cooldownMs;
@@ -60,17 +66,15 @@ export class CombatSystem {
     this.world.makeNoise(state, weapon.noise);
 
     let hit = false;
-    for (let pellet = 0; pellet < weapon.pellets; pellet += 1) {
+    const rays = weapon.thrown ? 0 : weapon.pellets;
+    for (let pellet = 0; pellet < rays; pellet += 1) {
       const yaw = aim.yaw + this.randomSpread(weapon.spread);
       const pitch = aim.pitch + this.randomSpread(weapon.spread);
       const target = this.findTarget(session, id, yaw, pitch);
       if (!target) continue;
       hit = true;
       const damage = weapon.damage * (target.headshot ? HEADSHOT_MULTIPLIER : 1);
-      if (this.zombies.damage(target.zombie, damage, session)) {
-        session.tally.zombiesKilled += 1;
-        state.kills += 1;
-      }
+      this.zombies.damage(target.zombie, damage, session);
     }
     this.world.emit({
       type: ServerMessage.AttackPerformed,

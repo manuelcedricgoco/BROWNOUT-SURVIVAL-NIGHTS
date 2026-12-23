@@ -80,15 +80,19 @@ export class ZombieSystem {
     this.brain.hear(zombie, at);
   }
 
-  /** Returns true when this damage killed the zombie. */
-  damage(zombie: ZombieEntity, amount: number, attacker: PlayerSession): boolean {
+  /** Counts for the attacker when it kills. They may have left since they lit a fire. */
+  damage(zombie: ZombieEntity, amount: number, attacker: PlayerSession): void {
     const { world } = this;
-    if (!world.zombies.has(zombie.id)) return false;
+    if (!world.zombies.has(zombie.id)) return;
     zombie.health -= amount;
     if (zombie.health > 0) {
-      this.brain.provoke(zombie, attacker);
-      return false;
+      const { status, connected } = attacker.state;
+      const present = world.sessions.get(attacker.sessionId) === attacker;
+      if (present && connected && status === 'alive') this.brain.provoke(zombie, attacker);
+      return;
     }
+    attacker.tally.zombiesKilled += 1;
+    attacker.state.kills += 1;
     zombie.state.mode = 'dead';
     publish(zombie);
     world.zombies.delete(zombie.id);
@@ -103,7 +107,6 @@ export class ZombieSystem {
         killerSessionId: attacker.sessionId,
       },
     });
-    return true;
   }
 
   /** Removes zombies further than this from every living player, in metres. */

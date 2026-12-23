@@ -1,6 +1,7 @@
 export * from './constants/achievements.js';
 export * from './constants/buildings.js';
 export * from './constants/bunker.js';
+export * from './constants/fire.js';
 export * from './constants/game.js';
 export * from './constants/items.js';
 export * from './constants/nights.js';
@@ -24,6 +25,7 @@ export * from './simulation/interaction.js';
 export * from './simulation/movement.js';
 export * from './simulation/slots.js';
 export * from './simulation/StructureSet.js';
+export * from './simulation/throwing.js';
 export * from './simulation/vehicles.js';
 export * from './types/game.js';
 export * from './types/persistence.js';

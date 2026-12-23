@@ -136,6 +136,16 @@ export const VehicleState = schema(
 );
 export type VehicleState = SchemaType<typeof VehicleState>;
 
+/** Where a molotov cocktail burns. */
+export const FireState = schema(
+  {
+    x: t.float32().default(0),
+    z: t.float32().default(0),
+  },
+  'FireState',
+);
+export type FireState = SchemaType<typeof FireState>;
+
 export const SurvivalState = schema(
   {
     phase: t.string<GamePhase>().default('lobby'),
@@ -158,6 +168,7 @@ export const SurvivalState = schema(
     players: t.map(PlayerState),
     zombies: t.map(ZombieState),
     items: t.map(ItemState),
+    fires: t.map(FireState),
     /** By VehicleKind; there is one of each. */
     vehicles: t.map(VehicleState),
     /** Health of each safehouse barricade by BarricadeId. Zero means open. */

@@ -34,6 +34,7 @@ export type ClientMessageType = (typeof ClientMessage)[keyof typeof ClientMessag
 /** One-off events from the server. Anything that persists belongs in the room state instead. */
 export const ServerMessage = {
   AttackPerformed: 'attackPerformed',
+  BottleThrown: 'bottleThrown',
   ZombieDied: 'zombieDied',
   PlayerHurt: 'playerHurt',
   ItemPickedUp: 'itemPickedUp',
@@ -43,6 +44,15 @@ export const ServerMessage = {
 
 export interface ServerMessagePayloads {
   [ServerMessage.AttackPerformed]: { sessionId: string; weapon: WeaponId; hit: boolean };
+  /** From the feet of whoever threw it. The rest of its way follows; see stepFlight. */
+  [ServerMessage.BottleThrown]: {
+    sessionId: string;
+    x: number;
+    y: number;
+    z: number;
+    yaw: number;
+    pitch: number;
+  };
   [ServerMessage.ZombieDied]: { zombieId: string; kind: ZombieKind; killerSessionId: string };
   [ServerMessage.PlayerHurt]: { damage: number };
   [ServerMessage.ItemPickedUp]: { kind: ItemKind; quantity: number };

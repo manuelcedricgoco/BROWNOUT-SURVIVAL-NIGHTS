@@ -62,11 +62,7 @@ export class RammingSystem {
       if (!touched || this.nextHitAt.has(zombie.id)) continue;
       this.nextHitAt.set(zombie.id, this.world.now + RAMMING.intervalMs);
 
-      const killed = this.zombies.damage(zombie, speed * VEHICLES[kind].ramDamage, driver);
-      if (killed) {
-        driver.tally.zombiesKilled += 1;
-        driver.state.kills += 1;
-      }
+      this.zombies.damage(zombie, speed * VEHICLES[kind].ramDamage, driver);
       const left = health >= RAMMING.heavy ? RAMMING.speedLeftHeavy : RAMMING.speedLeft;
       this.slowing.set(kind, (this.slowing.get(kind) ?? 1) * left);
       this.vehicles.damage(kind, Math.max(RAMMING.leastCost, health * RAMMING.cost));
