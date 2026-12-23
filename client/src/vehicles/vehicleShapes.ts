@@ -110,7 +110,7 @@ export const VEHICLE_LOOKS: Readonly<Record<VehicleKind, VehicleLook>> = {
         .box('#e4e6e6', 1.8, 0.2, 0.95, { y: 0.8, z: -1.7 })
         .box('#26292b', 1.7, 0.15, 0.15, { y: 0.81, z: 0.9 })
         .box(RUBBER, 0.36, 0.05, 0.05, { x: -0.42, y: 0.9, z: 0.72 })
-        .box('#e4e6e6', 1.62, 0.07, 1.8, { y: 1.51, z: -0.32 })
+        .box('#e4e6e6', 1.62, 0.07, 2, { y: 1.51, z: -0.22 })
         .box(SEAT, 1.5, 0.45, 0.12, { y: 0.8, z: -1.12 })
         .glow('#c02a20', 0.5, 0.1, 0.2, { x: -0.32, y: 1.6, z: -0.3 })
         .glow('#2a4ac0', 0.5, 0.1, 0.2, { x: 0.32, y: 1.6, z: -0.3 });
@@ -120,8 +120,8 @@ export const VEHICLE_LOOKS: Readonly<Record<VehicleKind, VehicleLook>> = {
           .box(SEAT, 0.5, 0.35, 0.12, { x: side * 0.42, y: 0.85, z: -0.15 })
           .box(LENS, 0.32, 0.14, 0.04, { x: side * 0.68, y: 0.6, z: 2.21 })
           .glow('#8a1c16', 0.3, 0.1, 0.04, { x: side * 0.7, y: 0.62, z: -2.21 });
-        for (const z of [0.6, -0.4, -1.15]) {
-          sketch.box('#e4e6e6', 0.06, 0.55, 0.07, { x: side * 0.79, y: 1.21, z });
+        for (const z of [0.75, -0.4, -1.15]) {
+          sketch.box('#e4e6e6', 0.05, 0.55, 0.05, { x: side * 0.79, y: 1.21, z });
         }
       }
       for (const end of [-1, 1]) sketch.box('#3b3f42', 1.88, 0.16, 0.1, { y: 0.38, z: end * 2.2 });
@@ -139,14 +139,14 @@ export const VEHICLE_LOOKS: Readonly<Record<VehicleKind, VehicleLook>> = {
         .box('#e9e2cf', 0.3, 0.02, 1.3, { y: 0.592, z: 1.3 })
         .box('#26292b', 1.6, 0.16, 0.2, { y: 0.73, z: 0.55 })
         .box(RUBBER, 0.34, 0.04, 0.04, { x: -0.42, y: 0.82, z: 0.36 })
-        .box('#1a1b1c', 1.46, 0.06, 1, { y: 1.27, z: -0.35 })
+        .box('#1a1b1c', 1.46, 0.06, 1.24, { y: 1.27, z: -0.23 })
         .box('#c2321f', 1.7, 0.2, 1.2, { y: 0.64, z: -1.45 })
         .box('#1a1b1c', 1.76, 0.05, 0.28, { y: 0.98, z: -1.95 });
       for (const side of [-1, 1]) {
         sketch
           .box('#c2321f', 0.08, 0.24, 1.6, { x: side * 0.88, y: 0.66, z: -0.1 })
           .box(SEAT, 0.5, 0.45, 0.12, { x: side * 0.42, y: 0.68, z: -0.5 })
-          .box('#1a1b1c', 0.05, 0.5, 0.06, { x: side * 0.7, y: 1, z: 0.12 })
+          .box('#1a1b1c', 0.04, 0.5, 0.04, { x: side * 0.71, y: 1, z: 0.36 })
           .box('#1a1b1c', 0.05, 0.5, 0.06, { x: side * 0.7, y: 1, z: -0.82 })
           .box('#1a1b1c', 0.05, 0.26, 0.12, { x: side * 0.7, y: 0.85, z: -1.95 })
           .box(LENS, 0.36, 0.1, 0.04, { x: side * 0.68, y: 0.46, z: 2.11 })

@@ -70,7 +70,7 @@ interface Beam {
 }
 
 const FLASHLIGHT: Beam = { power: 4.4, angle: Math.PI / 1.9, exponent: 24, range: 48 };
-const HEADLIGHTS: Beam = { power: 6, angle: Math.PI / 1.5, exponent: 12, range: 75 };
+const HEADLIGHTS: Beam = { power: 12, angle: Math.PI / 1.5, exponent: 12, range: 75 };
 /** Headlights point at the road a little, in radians. */
 const HEADLIGHT_PITCH = 0.05;
 /** Closer than this, the beam dims like an eye adjusting, or nearby walls would turn white. */

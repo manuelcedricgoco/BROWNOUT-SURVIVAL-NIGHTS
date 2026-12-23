@@ -47,7 +47,7 @@ export class VehicleRenderer {
 
   constructor(private readonly scene: Scene) {
     this.paint = createPaintedMaterial(scene, 'vehicles', '#0a0b0c');
-    this.burnt = createMaterial(scene, 'wrecks', '#3b3531');
+    this.burnt = createMaterial(scene, 'wrecks', '#1f1b19');
     // One metre wide and high, to be scaled.
     this.wheel = new MeshSketch()
       .cylinder('#1a1a1b', { height: 1, bottom: 1, sides: 12 }, { rotateZ: Math.PI / 2 })
@@ -102,6 +102,8 @@ export class VehicleRenderer {
 
       const wreck = state.vehicles.get(kind)?.health === 0;
       view.body.material = wreck ? this.burnt : this.paint;
+      // Its colours would glow through the soot.
+      view.body.useVertexColors = !wreck;
       view.untilPuff -= deltaSeconds;
       if (wreck && view.untilPuff <= 0) {
         view.untilPuff = PUFF;

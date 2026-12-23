@@ -3,6 +3,7 @@ import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import type { SpotLight } from '@babylonjs/core/Lights/spotLight';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Scene } from '@babylonjs/core/scene';
 import {
   distanceSquared,
@@ -121,6 +122,13 @@ describe('drawn vehicles', () => {
         const direction = new Vector3(Math.sin(turn), 0, Math.cos(turn));
         expect(reach(eye, direction), `seat ${seat}, turned ${turn}`).toBeGreaterThan(0.2);
       }
+      // Posts beside the road ahead are thin enough to look past.
+      let hidden = 0;
+      for (let degrees = -55; degrees <= 55; degrees += 0.5) {
+        const angle = (degrees * Math.PI) / 180;
+        if (reach(eye, new Vector3(Math.sin(angle), 0, Math.cos(angle))) < 1) hidden += 0.5;
+      }
+      expect(hidden, `seat ${seat}, degrees hidden`).toBeLessThanOrEqual(8);
     });
   });
 
@@ -168,19 +176,23 @@ describe('drawn vehicles', () => {
     };
     const smoke = (): number =>
       scene.meshes.filter((mesh) => mesh.name.startsWith('smoke-') && mesh.isEnabled()).length;
-    const body = (): string =>
-      scene
+    const body = (): string => {
+      const mesh = scene
         .getTransformNodesById('vehicle-tricycle')
         .at(-1)!
         .getChildMeshes()
-        .find(({ name }) => name.includes('body'))!.material!.name;
+        .find(({ name }) => name.includes('body')) as Mesh;
+      // Without its colours nothing on it glows any more.
+      return `${mesh.material!.name} ${mesh.useVertexColors ? 'coloured' : 'plain'}`;
+    };
     show(1);
     const painted = body();
     expect(smoke()).toBe(0);
     vehicle('tricycle').health = 0;
     show(2);
     expect(smoke()).toBeGreaterThan(2);
-    expect(body()).not.toBe(painted);
+    expect(painted).toBe('vehicles coloured');
+    expect(body()).toBe('wrecks plain');
     vehicle('tricycle').health = 100;
     show(4);
     expect(smoke()).toBe(0);
@@ -274,7 +286,7 @@ describe('headlights', () => {
     expect(headlightsFor(state, driver, poses)).toBeNull();
   });
 
-  it('are wider and reach further than a flashlight', () => {
+  it('are brighter, wider and reach further than a flashlight', () => {
     const lighting = new Lighting(scene, new StandardMaterial('glow', scene));
     const camera = new FreeCamera('eye', new Vector3(0, 1.6, 0), scene);
     camera.computeWorldMatrix();
@@ -291,9 +303,11 @@ describe('headlights', () => {
     const light = scene.lights.filter(({ name }) => name === 'flashlight').at(-1) as SpotLight;
     update(null);
     const hand = { angle: light.angle, range: light.range, z: light.position.z };
+    const power = light.intensity;
     update({ x: 0, y: 0.7, z: 2, yaw: 1 });
     expect(light.angle).toBeGreaterThan(hand.angle);
     expect(light.range).toBeGreaterThan(hand.range);
+    expect(light.intensity).toBeGreaterThan(power * 2);
     expect(light.position.asArray()).toEqual([0, 0.7, 2]);
     expect(Math.atan2(light.direction.x, light.direction.z)).toBeCloseTo(1);
     update(null);
