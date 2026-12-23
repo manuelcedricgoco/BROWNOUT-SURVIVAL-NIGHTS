@@ -574,6 +574,9 @@ export const ITEM_SPAWNS: readonly ItemSpawn[] = [
   ]),
 ];
 
+/** The paved square in the middle of town. */
+export const PLAZA: Rectangle = { x: 0, z: 4, width: 26, depth: 26 };
+
 /** Roads run where nothing stands. */
 export const ROADS: readonly Rectangle[] = [
   { x: 9.5, z: -40, width: 5, depth: 40 },

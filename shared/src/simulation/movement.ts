@@ -16,7 +16,14 @@ import {
   WEAKENED_REGEN_FACTOR,
 } from '../constants/player.js';
 import type { PlayerInput } from '../schemas/messages.js';
-import { floorHeight, groundHeight, isUnderground, resolveCircle } from './collision.js';
+import {
+  floorHeight,
+  groundHeight,
+  isUnderground,
+  pushOut,
+  resolveCircle,
+  type Obstacle,
+} from './collision.js';
 
 /** The ground may drop this much in a tick, as on the ramp, before a player loses touch with it. */
 const STEP_DOWN = 0.3;
@@ -44,9 +51,13 @@ type MovementInput = Pick<PlayerInput, 'moveX' | 'moveZ' | 'yaw' | 'sprint' | 'j
 
 /**
  * Advances a player by exactly one tick. Client prediction and server authority both call this,
- * so it must stay deterministic: no clocks, no randomness.
+ * so it must stay deterministic: no clocks, no randomness. `obstacles` are the parked vehicles.
  */
-export function stepMovement(state: MovementState, input: MovementInput): MovementState {
+export function stepMovement(
+  state: MovementState,
+  input: MovementInput,
+  obstacles: readonly Obstacle[] = [],
+): MovementState {
   // Diagonal input must not be faster than straight input.
   const length = Math.hypot(input.moveX, input.moveZ);
   const scale = length > 1 ? 1 / length : 1;
@@ -61,11 +72,13 @@ export function stepMovement(state: MovementState, input: MovementInput): Moveme
   const sin = Math.sin(input.yaw);
   const cos = Math.cos(input.yaw);
 
+  const wanted = {
+    x: state.x + (right * cos + forward * sin) * speed * TICK_SECONDS,
+    z: state.z + (forward * cos - right * sin) * speed * TICK_SECONDS,
+  };
+  // Walls last, so nobody is ever pushed into one.
   const position = resolveCircle(
-    {
-      x: state.x + (right * cos + forward * sin) * speed * TICK_SECONDS,
-      z: state.z + (forward * cos - right * sin) * speed * TICK_SECONDS,
-    },
+    pushOut(pushOut(wanted, PLAYER_RADIUS, obstacles), PLAYER_RADIUS, obstacles),
     PLAYER_RADIUS,
     undefined,
     state.y,

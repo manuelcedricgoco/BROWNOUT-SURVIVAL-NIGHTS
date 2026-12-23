@@ -6,6 +6,7 @@ import {
   BUNKER,
   distanceToStructure,
   placeAt,
+  PLAZA,
   PLAZA_LAMPS,
   ROADS,
   PLACES,
@@ -59,8 +60,6 @@ interface District {
   readonly glow: MeshSketch;
   readonly plants: MeshSketch;
 }
-
-const PLAZA: Rectangle = { x: 0, z: 4, width: 26, depth: 26 };
 
 /** Muddy paddies between the houses, clear of roads and walls. */
 const PADDIES: readonly Rectangle[] = [

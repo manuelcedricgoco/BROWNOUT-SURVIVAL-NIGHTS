@@ -81,6 +81,30 @@ export function resolveCircle(
   return { x: clamp(x, -limit, limit), z: clamp(z, -limit, limit) };
 }
 
+/** Something round that people and vehicles go around, such as a part of a vehicle. */
+export interface Obstacle extends Point {
+  readonly radius: number;
+}
+
+/** Moves a circle out of round obstacles, however high its feet are. */
+export function pushOut(
+  position: Point,
+  radius: number,
+  obstacles: readonly Obstacle[],
+): { x: number; z: number } {
+  let { x, z } = position;
+  for (const obstacle of obstacles) {
+    const reach = radius + obstacle.radius;
+    const [dx, dz] = [x - obstacle.x, z - obstacle.z];
+    const squared = dx * dx + dz * dz;
+    if (squared >= reach * reach) continue;
+    const distance = Math.sqrt(squared);
+    x = obstacle.x + (distance > 1e-6 ? dx / distance : 1) * reach;
+    z = obstacle.z + (distance > 1e-6 ? dz / distance : 0) * reach;
+  }
+  return { x, z };
+}
+
 /** Height of the highest surface under a circle that its feet are at or above. */
 export function groundHeight(
   position: Point,
