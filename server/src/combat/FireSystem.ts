@@ -108,7 +108,18 @@ export class FireSystem {
       const { radius, hitRadius = radius, height } = ZOMBIES[state.kind];
       const reach = hitRadius + BOTTLE_RADIUS;
       if (distanceSquared(from, state) > (length + reach) ** 2) continue;
-      const hit = rayCylinder(from, direction, state, reach, height, floorHeight(state));
+      const floor = floorHeight(state);
+      const above = from.y - floor - height;
+      if (above > 0 && distanceSquared(from, state) <= reach ** 2) {
+        // Over its head, where a shot counts as touching. A bottle flies on unless it comes down on it.
+        const down = direction.y < 0 ? above / -direction.y : Infinity;
+        const top = { x: from.x + direction.x * down, z: from.z + direction.z * down };
+        if (down <= length && distanceSquared(top, state) <= reach ** 2) {
+          nearest = Math.min(nearest, down);
+        }
+        continue;
+      }
+      const hit = rayCylinder(from, direction, state, reach, height, floor);
       if (hit && hit.distance <= length) nearest = Math.min(nearest, hit.distance);
     }
     if (nearest === Infinity) return null;

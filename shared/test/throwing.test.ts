@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BUILDINGS,
   BUNKER,
   directionFromAngles,
   distanceToStructure,
@@ -11,6 +12,7 @@ import {
   PLAYER_RADIUS,
   PLAYER_SPAWNS,
   RAMP,
+  SAFEHOUSE,
   resolveCircle,
   stepFlight,
   throwFrom,
@@ -67,6 +69,46 @@ describe('a thrown bottle', () => {
     expect(fire.x).toBeLessThan(5.6);
     expect(fire.x).toBeGreaterThan(5.2);
   });
+
+  it.each([SAFEHOUSE, ...BUILDINGS].map((building, index) => [index, building] as const))(
+    'does not go through the roof of building %i, up or down',
+    (_, { x, z, width, depth, height }) => {
+      const isInside = (at: Point, room = 0): boolean =>
+        Math.abs(at.x - x) < width / 2 + room && Math.abs(at.z - z) < depth / 2 + room;
+      const inside = ITEM_SPAWNS.concat({ x, z }).filter((at) => isInside(at, -1));
+      let ceilings = 0;
+      let roofs = 0;
+      for (let turn = 0; turn < 16; turn += 1) {
+        const yaw = (turn / 8) * Math.PI;
+        for (const from of inside) {
+          for (const pitch of [-1.5, -1.3, -1.1]) {
+            const { hit, fire } = thrown(from, yaw, pitch);
+            expect(hit.y, JSON.stringify({ from, yaw, pitch })).toBeLessThanOrEqual(height + 1e-6);
+            if (hit.y < height - 1e-6) continue;
+            ceilings += 1;
+            expect(isInside(fire), JSON.stringify({ from, yaw, pitch, fire })).toBe(true);
+          }
+        }
+        // Three metres in front of the wall in this direction.
+        const away =
+          3 +
+          Math.min(
+            width / 2 / Math.max(1e-6, Math.abs(Math.sin(yaw))),
+            depth / 2 / Math.max(1e-6, Math.abs(Math.cos(yaw))),
+          );
+        const from = { x: x - Math.sin(yaw) * away, z: z - Math.cos(yaw) * away };
+        const free = resolveCircle(from, PLAYER_RADIUS, TOWN, floorHeight(from));
+        for (const pitch of [-0.5, -0.7, -0.9, -1.1]) {
+          const { hit, fire } = thrown(free, yaw, pitch);
+          if (!isInside(hit) || hit.y < height) continue;
+          roofs += 1;
+          expect(isInside(fire), JSON.stringify({ free, yaw, pitch, hit, fire })).toBe(false);
+        }
+      }
+      expect(ceilings).toBeGreaterThan(20);
+      expect(roofs).toBeGreaterThan(5);
+    },
+  );
 
   it('runs down in front of what it lands on', () => {
     // From the plaza onto the stall at 9, 2: a jeepney 2.4 metres high.

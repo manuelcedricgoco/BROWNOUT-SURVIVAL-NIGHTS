@@ -99,6 +99,28 @@ describe('throwing', () => {
     expect(Math.hypot(fire!.x - near.state.x, fire!.z - near.state.z)).toBeLessThan(1);
   });
 
+  it.each(['crawler', 'dog', 'walker', 'brute'] as const)('flies over a %s in front', (kind) => {
+    arm(ana, 1);
+    dummy({ x: 5, z: 5 }, 10_000, kind);
+    simulation.combat.attack(ana, { yaw: 0, pitch: -0.9 });
+    play(3);
+    // As far as without anyone there.
+    expect([...fires().values()][0]!.z).toBeGreaterThan(11);
+  });
+
+  it('breaks on a head it comes down on', () => {
+    arm(ana, 1);
+    // At this angle it comes back down to a height of 1.8 metres about 12.5 metres away.
+    dummy({ x: 5, z: 12.3 });
+    simulation.combat.attack(ana, { yaw: 0, pitch: -0.9 });
+    const bottle = vi.spyOn(simulation.fire, 'ignite');
+    play(3);
+    expect(bottle).toHaveBeenCalledOnce();
+    const { z } = [...fires().values()][0]!;
+    expect(z).toBeGreaterThan(11.6);
+    expect(z).toBeLessThan(12.9);
+  });
+
   it('goes over boards as bullets do', () => {
     for (const id of BARRICADE_IDS) {
       for (let board = 0; board < 3; board += 1) simulation.barricades.addPlank(id);

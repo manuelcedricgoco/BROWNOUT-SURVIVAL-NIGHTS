@@ -115,7 +115,7 @@ items at its end, so two players can use the same stash at once.
 
 **Fire.** `stepFlight` is for a thrown bottle what `stepMovement` is for walking. `FireSystem` on the server flies it, lights the fire
 and burns zombies; clients only draw the same flight from one message. `landingSpot` keeps a fire on the thrower's side
-of the wall it hit. `ZombieSystem.damage` counts kills, also for a thrower who has left.
+of the wall it hit. Roofs over the rooms one can enter exist only for bottles, in `throwing.ts`. `ZombieSystem.damage` counts kills, also for a thrower who has left.
 
 **Zombies.** `senses.ts` answers what a zombie can see and hear, `ZombieBrain` picks its state,
 `ZombieMover` walks it there, and `ZombieSystem` applies attacks. Each zombie thinks four times a

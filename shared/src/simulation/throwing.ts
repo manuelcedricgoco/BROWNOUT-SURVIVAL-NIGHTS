@@ -1,6 +1,7 @@
 import { MOLOTOV } from '../constants/fire.js';
 import { PLAYER_EYE_HEIGHT } from '../constants/player.js';
-import { WORLD_HALF_SIZE, type Point } from '../constants/world.js';
+import { BUILDINGS } from '../constants/places.js';
+import { SAFEHOUSE, WORLD_HALF_SIZE, type Point, type Structure } from '../constants/world.js';
 import {
   directionFromAngles,
   distanceSquared,
@@ -9,7 +10,7 @@ import {
   resolveCircle,
   type Vec3,
 } from './collision.js';
-import { TOWN } from './StructureSet.js';
+import { StructureSet, TOWN } from './StructureSet.js';
 
 /** A bottle in the air. */
 export interface Flight extends Vec3 {
@@ -22,6 +23,18 @@ export interface Flight extends Vec3 {
 const FIRE_ROOM = 0.3;
 /** How finely to look for that room, in metres. */
 const SEARCH_STEP = 0.1;
+
+/**
+ * Roofs over everything that can be entered. Only bottles get up there, so nothing else has to look for them.
+ * As wide as the walls, which stand half outside.
+ */
+const ROOFS = new StructureSet(
+  [SAFEHOUSE, ...BUILDINGS].map(({ x, z, width, depth, height }): Structure => ({
+    kind: 'buildingWall',
+    ...{ x, z, width: width + 0.4, depth: depth + 0.4 },
+    ...{ height: height + 0.25, base: height },
+  })),
+);
 
 /** `player` is where their feet are. */
 export function throwFrom({ x, y, z }: Vec3, yaw: number, pitch: number): Flight {
@@ -64,7 +77,7 @@ export function stepFlight(
 
   // Unlike bullets, it does not go through fences or over water.
   const direction = { x: dx / length, y: dy / length, z: dz / length };
-  const reached = raycastStructures(flight, direction, length, TOWN, () => false);
+  const reached = reachOf(flight, direction, length);
   if (reached < length) return { flight: next, hit: along(reached) };
 
   const floor = floorHeight(next);
@@ -98,5 +111,12 @@ function hasRoom(spot: Point, height: number): boolean {
   const drop = Math.max(0, height - floor);
   const down = { x: 0, y: -1, z: 0 };
   const top = { x: spot.x, y: floor + drop, z: spot.z };
-  return drop < 0.01 || raycastStructures(top, down, drop, TOWN, () => false) > drop - 0.01;
+  return drop < 0.01 || reachOf(top, down, drop) > drop - 0.01;
+}
+
+/** How far a bottle gets before it meets a wall, a roof or anything else that stands in town. */
+function reachOf(from: Vec3, direction: Vec3, length: number): number {
+  return Math.min(
+    ...[TOWN, ROOFS].map((set) => raycastStructures(from, direction, length, set, () => false)),
+  );
 }
