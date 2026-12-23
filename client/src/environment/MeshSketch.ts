@@ -17,6 +17,9 @@ export interface Placement {
   readonly rotateZ?: number;
 }
 
+/** How much brighter than its colour something glowing is. */
+const GLOW = 9;
+
 type Corner = readonly [number, number, number];
 
 /**
@@ -34,6 +37,14 @@ export class MeshSketch {
   /** x, y and z are the centre. */
   box(color: string, width: number, height: number, depth: number, at: Placement = {}): this {
     return this.add(CreateBoxVertexData({ width, height, depth }), color, at);
+  }
+
+  /**
+   * A box that shows in the dark. Its colours are brighter than white can be, so the little light
+   * its material gives off by itself is enough. Costs no extra material or draw call.
+   */
+  glow(color: string, width: number, height: number, depth: number, at: Placement = {}): this {
+    return this.add(CreateBoxVertexData({ width, height, depth }), color, at, GLOW);
   }
 
   cylinder(
@@ -117,7 +128,7 @@ export class MeshSketch {
     return mesh;
   }
 
-  private add(data: VertexData, color: string, at: Placement): this {
+  private add(data: VertexData, color: string, at: Placement, brightness = 1): this {
     data.uvs = null;
     data.transform(
       Matrix.Compose(
@@ -126,7 +137,7 @@ export class MeshSketch {
         new Vector3(at.x ?? 0, at.y ?? 0, at.z ?? 0),
       ),
     );
-    const { r, g, b } = Color3.FromHexString(color);
+    const { r, g, b } = Color3.FromHexString(color).scale(brightness);
     const count = (data.positions?.length ?? 0) / 3;
     const colors = new Float32Array(count * 4);
     for (let index = 0; index < count; index += 1) colors.set([r, g, b, 1], index * 4);

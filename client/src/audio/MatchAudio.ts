@@ -21,6 +21,9 @@ const VOICES: Readonly<Record<ZombieMode, number>> = {
   attack: 0.5,
   search: 0.18,
   return: 0.08,
+  aim: 0,
+  charge: 0.6,
+  recover: 0.3,
   dead: 0,
 };
 const EARSHOT = 26;

@@ -16,27 +16,7 @@ import { isWithin, smoothing, turnTowards } from '../environment/interpolation';
 import { MeshSketch } from '../environment/MeshSketch';
 import { createPaintedMaterial } from '../environment/materials';
 import type { SoftShadows } from '../environment/SoftShadows';
-
-interface Look {
-  readonly skin: string;
-  readonly shirt: string;
-  readonly trousers: string;
-}
-
-const LOOKS: Readonly<Record<ZombieKind, Look>> = {
-  walker: { skin: '#7d8a66', shirt: '#5a4a44', trousers: '#2f3540' },
-  runner: { skin: '#9a7a66', shirt: '#6a2f28', trousers: '#3a352c' },
-  brute: { skin: '#66705a', shirt: '#3d4a3a', trousers: '#2a2a2a' },
-  crawler: { skin: '#86806a', shirt: '#4a4438', trousers: '#33302c' },
-};
-
-/** Height of a standing body in metres. Crawlers are the size of a walker, lying down. */
-const BODY_HEIGHT: Readonly<Record<ZombieKind, number>> = {
-  walker: ZOMBIES.walker.height,
-  runner: ZOMBIES.runner.height,
-  brute: ZOMBIES.brute.height,
-  crawler: ZOMBIES.walker.height,
-};
+import { BODIES } from './zombieShapes';
 
 /** How far the arms are raised in each state: hanging, reaching or striking. */
 const ARMS: Readonly<Record<ZombieMode, number>> = {
@@ -48,7 +28,34 @@ const ARMS: Readonly<Record<ZombieMode, number>> = {
   attack: 1.7,
   search: 0.4,
   return: 0.15,
+  aim: 0.2,
+  charge: 1,
+  recover: 0.05,
   dead: 0.3,
+};
+
+/** How far a four-legged body lowers its head in each state. */
+const HEAD: Readonly<Record<ZombieMode, number>> = {
+  idle: 0.2,
+  patrol: 0.3,
+  investigate: 0.1,
+  detect: -0.25,
+  chase: 0,
+  attack: 0.1,
+  search: 0.55,
+  return: 0.3,
+  aim: 0.6,
+  charge: 0.45,
+  recover: 0.5,
+  dead: 0.2,
+};
+
+/** How far an upright body leans forward. The rest stand straight. */
+const LEAN: Partial<Record<ZombieMode, number>> = {
+  chase: 0.12,
+  aim: 0.42,
+  charge: 0.25,
+  recover: 0.15,
 };
 
 /** Longest and shortest time to spread one movement update over, in seconds. */
@@ -57,13 +64,13 @@ const GLIDE = { min: 0.05, max: 0.25 } as const;
 interface Templates {
   readonly torso: Mesh;
   readonly leg: Mesh;
-  readonly arms: Mesh;
+  readonly reach: Mesh;
 }
 
 interface ZombieView {
   readonly root: TransformNode;
   readonly torso: InstancedMesh;
-  readonly arms: InstancedMesh;
+  readonly reach: InstancedMesh;
   readonly legs: readonly InstancedMesh[];
   /** Offsets the animation so a horde does not walk in step. */
   readonly offset: number;
@@ -73,12 +80,13 @@ interface ZombieView {
   glide: number;
   sinceGoal: number;
   stride: number;
+  lean: number;
   /** 0 standing, 1 on the ground. */
   fallen: number;
 }
 
 /**
- * Draws zombies as four instanced parts each: torso, arms and two legs. A full horde costs a few
+ * Draws zombies as instanced parts: a torso, arms or a head, and two or four legs. A full horde costs a few
  * draw calls per kind. What they do comes from the replicated mode; nothing is decided here.
  */
 export class ZombieRenderer {
@@ -137,7 +145,10 @@ export class ZombieRenderer {
         view.goalZ = zombie.z;
         this.views.set(id, view);
       }
-      const { root, torso, arms, legs, offset } = view;
+      const { root, torso, reach, legs, offset } = view;
+      const { mode, kind } = zombie;
+      const { stance, legsAt } = BODIES[kind];
+      const { radius, hitRadius = radius } = ZOMBIES[kind];
       const { dx, dz } = glide(view, zombie, deltaSeconds);
       root.rotation.y = turnTowards(root.rotation.y, zombie.yaw, blend);
 
@@ -148,31 +159,42 @@ export class ZombieRenderer {
         root.position.x,
         0,
         root.position.z,
-        ZOMBIES[zombie.kind].radius * (zombie.kind === 'crawler' ? 2 : 1.5),
+        hitRadius * (stance === 'lying' ? 2 : 1.5),
       );
-      if (zombie.mode !== 'dead' && !isWithin(zombie, camera, options.animationDistance)) return;
+      if (mode !== 'dead' && !isWithin(zombie, camera, options.animationDistance)) return;
 
       // Legs move with the distance really covered, so feet do not slide.
       const speed = Math.min(6, Math.hypot(dx, dz) / Math.max(deltaSeconds, 1e-3));
-      view.stride += Math.hypot(dx, dz) * 2.6;
+      view.stride += (Math.hypot(dx, dz) * 2.1) / (legsAt[0]?.y ?? 1);
       const swing = Math.min(1, speed / 1.2) * 0.6;
-      const [left, right] = legs;
-      if (left) left.rotation.x = Math.sin(view.stride) * swing;
-      if (right) right.rotation.x = -Math.sin(view.stride) * swing;
+      legs.forEach((leg, index) => {
+        // Diagonal pairs: the left front leg goes with the right hind leg.
+        leg.rotation.x = Math.sin(view.stride) * (index % 3 === 0 ? swing : -swing);
+      });
 
-      const { mode, kind } = zombie;
+      const fourLegged = stance === 'fourLegged';
+      const [scraping] = legs;
+      if (fourLegged && mode === 'aim' && scraping) {
+        scraping.rotation.x = Math.max(0, Math.sin(time * 9)) * 0.6;
+      }
       const strike = mode === 'attack' ? Math.sin(time * 11 + offset) * 0.5 : 0;
-      const reach = -ARMS[mode] + strike + Math.sin(time * 1.7 + offset) * 0.06;
-      arms.rotation.x += (reach - arms.rotation.x) * smoothing(8, deltaSeconds);
+      const pose = fourLegged ? HEAD[mode] : -ARMS[mode];
+      const turn = pose + strike + Math.sin(time * 1.7 + offset) * 0.06;
+      reach.rotation.x += (turn - reach.rotation.x) * smoothing(8, deltaSeconds);
       torso.rotation.z = Math.sin(view.stride * 0.5 + offset) * 0.07;
       torso.rotation.y = mode === 'search' || mode === 'idle' ? Math.sin(time + offset) * 0.35 : 0;
 
       const dead = mode === 'dead';
       view.fallen = dead ? Math.min(1, view.fallen + deltaSeconds * 2.6) : 0;
-      if (kind === 'crawler') {
+      if (stance === 'lying') {
         root.position.y = dead ? 0.12 : 0.3 + Math.abs(Math.sin(view.stride)) * 0.05;
+      } else if (fourLegged) {
+        // Onto its side.
+        root.rotation.z = (Math.PI / 2) * view.fallen ** 2;
+        root.position.y = radius * 0.45 * view.fallen;
       } else {
-        root.rotation.x = -(Math.PI / 2) * view.fallen ** 2 + (mode === 'chase' ? 0.12 : 0);
+        view.lean += ((LEAN[mode] ?? 0) - view.lean) * smoothing(8, deltaSeconds);
+        root.rotation.x = -(Math.PI / 2) * view.fallen ** 2 + view.lean;
         root.position.y = 0.2 * view.fallen;
       }
     });
@@ -186,31 +208,33 @@ export class ZombieRenderer {
 
   private createView(id: string, kind: ZombieKind, offset: number): ZombieView {
     const template = this.templates[kind];
-    const height = BODY_HEIGHT[kind];
+    const { stance, torsoAt, reachAt, legsAt } = BODIES[kind];
+    const lying = stance === 'lying';
     const root = new TransformNode(`zombie-${id}`, this.scene);
-    if (kind === 'crawler') {
+    if (lying) {
       root.rotation.x = Math.PI / 2 - 0.12;
       root.position.y = 0.3;
     }
-    const attach = (mesh: Mesh, x: number, y: number): InstancedMesh => {
+    // Lying bodies are laid flat, so their middle has to sit over the position on the ground.
+    const middle = lying ? torsoAt : 0;
+    const attach = (mesh: Mesh, x: number, y: number, z: number): InstancedMesh => {
       const part = mesh.createInstance(`${mesh.name}-${id}`);
       part.parent = root;
-      // Crawlers are laid flat, so their middle has to sit over the position on the ground.
-      part.position.set(x, y - (kind === 'crawler' ? height / 2 : 0), 0);
+      part.position.set(x, y - middle, z);
       return part;
     };
-    const hip = height * 0.47;
     return {
       root,
-      torso: attach(template.torso, 0, hip),
-      arms: attach(template.arms, 0, height * 0.79),
-      legs: [attach(template.leg, -height * 0.075, hip), attach(template.leg, height * 0.075, hip)],
+      torso: attach(template.torso, 0, torsoAt, 0),
+      reach: attach(template.reach, 0, reachAt.y, reachAt.z),
+      legs: legsAt.map(({ x, y, z }) => attach(template.leg, x, y, z)),
       offset,
       goalX: 0,
       goalZ: 0,
       glide: GLIDE.min,
       sinceGoal: 0,
       stride: offset,
+      lean: 0,
       fallen: 0,
     };
   }
@@ -239,49 +263,14 @@ function glide(view: ZombieView, to: Point, deltaSeconds: number): { dx: number;
   return { dx, dz };
 }
 
-/** Every part is drawn around the joint it turns on. */
 function buildTemplates(scene: Scene, kind: ZombieKind, material: Material): Templates {
-  const { skin, shirt, trousers } = LOOKS[kind];
-  const height = BODY_HEIGHT[kind];
-  const wide = kind === 'brute' ? 1.5 : 1;
-  const unit = height / 1.75;
-  const hide = (sketch: MeshSketch, name: string): Mesh => {
-    const mesh = sketch.build(`zombie-${kind}-${name}`, scene, material);
+  const { torso, reach, leg } = BODIES[kind];
+  const build = (part: string, draw: (sketch: MeshSketch) => void): Mesh => {
+    const sketch = new MeshSketch();
+    draw(sketch);
+    const mesh = sketch.build(`zombie-${kind}-${part}`, scene, material);
     mesh.isVisible = false;
     return mesh;
   };
-
-  const headY = height * 0.43;
-  const torso = new MeshSketch()
-    .box(shirt, 0.42 * unit * wide, 0.58 * unit, 0.24 * unit * wide, { y: 0.29 * unit })
-    .box('#5a1512', 0.2 * unit, 0.24 * unit, 0.25 * unit * wide, { x: 0.08, y: 0.32 * unit })
-    .box(skin, 0.13 * unit, 0.12 * unit, 0.13 * unit, { y: 0.62 * unit })
-    .blob(skin, 0.27 * unit, 0.32 * unit, { y: headY, z: 0.03 })
-    .box('#1a120e', 0.13 * unit, 0.05 * unit, 0.05, { y: headY - 0.07 * unit, z: 0.14 * unit });
-  for (const side of [-1, 1]) {
-    torso.box('#e8dfa0', 0.035 * unit, 0.03 * unit, 0.04, {
-      x: side * 0.055 * unit,
-      y: headY + 0.03 * unit,
-      z: 0.135 * unit,
-    });
-  }
-
-  const arms = new MeshSketch();
-  for (const side of [-1, 1]) {
-    const x = side * 0.27 * unit * wide;
-    // One arm is torn and shorter, which makes the silhouette less regular.
-    const length = (side > 0 ? 0.62 : 0.52) * unit;
-    arms.box(shirt, 0.13 * unit * wide, 0.24 * unit, 0.13 * unit * wide, { x, y: -0.1 * unit });
-    arms.box(skin, 0.09 * unit * wide, length, 0.09 * unit * wide, { x, y: -length / 2 });
-  }
-
-  const legLength = height * 0.47;
-  const leg = new MeshSketch()
-    .box(trousers, 0.15 * unit * wide, legLength, 0.17 * unit * wide, { y: -legLength / 2 })
-    .box('#1c1a18', 0.15 * unit * wide, 0.08 * unit, 0.26 * unit, {
-      y: -legLength + 0.04 * unit,
-      z: 0.05 * unit,
-    });
-
-  return { torso: hide(torso, 'torso'), leg: hide(leg, 'leg'), arms: hide(arms, 'arms') };
+  return { torso: build('torso', torso), reach: build('reach', reach), leg: build('leg', leg) };
 }
