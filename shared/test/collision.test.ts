@@ -3,6 +3,7 @@ import {
   directionFromAngles,
   distanceToStructure,
   hasLineOfSight,
+  isWayClear,
   PLAYER_RADIUS,
   raycastStructures,
   rayCylinder,
@@ -138,5 +139,20 @@ describe('structure grid', () => {
     expect(resolveCircle({ x: 0, z: 0.3 }, 0.4, roof, 0).z).toBeCloseTo(0.6);
     const below = { x: 0, y: -1.35, z: -3 };
     expect(raycastStructures(below, { x: 0, y: 0, z: 1 }, 6, roof)).toBe(6);
+  });
+
+  it('sees and reaches whoever stands on something, but not whoever is behind it', () => {
+    const crate = new StructureSet([{ ...board, depth: 2 }]);
+    const onTop = { x: 0, y: 2, z: 0 };
+    expect(hasLineOfSight(south, onTop, 1, crate)).toBe(true);
+    expect(hasLineOfSight(onTop, north, 1, crate)).toBe(true);
+    expect(hasLineOfSight(south, { ...onTop, y: 0 }, 1, crate)).toBe(false);
+    expect(hasLineOfSight(south, { ...north, y: 2 }, 1, crate)).toBe(false);
+  });
+
+  it('finds no way straight through a fence', () => {
+    const fence = new StructureSet([{ ...board, seeThrough: true }]);
+    expect(isWayClear(south, north, fence)).toBe(false);
+    expect(isWayClear(south, { x: 5, z: -3 }, fence)).toBe(true);
   });
 });

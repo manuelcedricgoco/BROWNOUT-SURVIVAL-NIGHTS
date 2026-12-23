@@ -212,23 +212,23 @@ town. On top come 3 random finds in town, 6 at the farms and houses around it, a
 with better gear on later nights. A gun lies there with ammunition, and guns the team owns get ammunition every
 day. The table is for what lies in town.
 
-| Item                           | Mostly found at               |
-| ------------------------------ | ----------------------------- |
-| Canned food                    | Market, homes, farms          |
-| Water                          | Market, church, school, homes |
-| MRE rations                    | Plaza, market                 |
-| Energy drinks                  | Market, homes                 |
-| Medicine                       | Clinic, school, church        |
-| Blades                         | Farms, garage, homes          |
-| Guns, their ammunition, vests  | Plaza, garage, farms          |
-| Farm shotgun and its shells    | Farms, homes                  |
-| Pistol rounds                  | Plaza, homes, market          |
-| Clothing                       | Homes, market                 |
-| Backpacks                      | School, homes                 |
-| Batteries                      | School, plaza, homes          |
-| Wood, to board up openings     | Farms, homes, church          |
-| Scrap, to repair the generator | Garage, school, market        |
-| Fuel can, for the generator    | Garage, farms, market         |
+| Item                           | Mostly found at       |
+| ------------------------------ | --------------------- |
+| Canned food                    | Homes, farms, church  |
+| Water                          | Church, homes         |
+| MRE rations                    | Plaza, homes          |
+| Energy drinks                  | Homes                 |
+| Medicine                       | Clinic, church, homes |
+| Blades                         | Farms, garage, homes  |
+| Guns, their ammunition, vests  | Plaza, garage, farms  |
+| Farm shotgun and its shells    | Farms, homes          |
+| Pistol rounds                  | Plaza, homes, garage  |
+| Clothing                       | Homes                 |
+| Backpacks                      | Homes                 |
+| Batteries                      | Plaza, homes, garage  |
+| Wood, to board up openings     | Farms, homes, church  |
+| Scrap, to repair the generator | Garage, plaza, homes  |
+| Fuel can, for the generator    | Garage, farms, plaza  |
 
 ## Survival
 

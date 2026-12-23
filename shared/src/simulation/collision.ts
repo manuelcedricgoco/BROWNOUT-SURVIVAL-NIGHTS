@@ -1,4 +1,5 @@
 import { BUNKER, RAMP } from '../constants/bunker.js';
+import { PLAYER_RADIUS } from '../constants/player.js';
 import { WORLD_HALF_SIZE, type Point, type Structure } from '../constants/world.js';
 import { SQUARE_SIZE, TOWN, type StructureSet } from './StructureSet.js';
 
@@ -12,6 +13,8 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
+/** Low enough for everything that stops walking. In metres above the floor. */
+const ANKLE_HEIGHT = 0.3;
 /** Lets feet resting on a surface count as above it despite rounding. */
 const STEP_TOLERANCE = 0.01;
 
@@ -105,12 +108,18 @@ export function directionFromAngles(yaw: number, pitch: number): Vec3 {
   };
 }
 
-/** Distance along the ray to the first structure, or `maxDistance` when nothing is in the way. */
+const isSeeThrough = (box: Structure): boolean => box.seeThrough === true;
+
+/**
+ * Distance along the ray to the first structure, or `maxDistance` when nothing is in the way. Structures
+ * that `passes` accepts are no obstacle; without it, only those one can see through.
+ */
 export function raycastStructures(
   origin: Vec3,
   direction: Vec3,
   maxDistance: number,
   structures: StructureSet = TOWN,
+  passes: (box: Structure) => boolean = isSeeThrough,
 ): number {
   let nearest = maxDistance;
   // From square to square, until something was hit before the end of the square.
@@ -121,7 +130,7 @@ export function raycastStructures(
     const x = origin.x + direction.x * inside;
     const z = origin.z + direction.z * inside;
     for (const box of structures.at(x, z)) {
-      if (box.seeThrough) continue;
+      if (passes(box)) continue;
       const distance = rayBox(origin, direction, box);
       if (distance !== null && distance < nearest) nearest = distance;
     }
@@ -207,23 +216,58 @@ export function rayCylinder(
   return { distance: down, height: clamp(above - (direction.y * b) / a, 0, height) };
 }
 
-/** Whether nothing stands between two points, both at the given height above the floor there. */
+/** A player, whose feet can be on top of something, or anything that is always on the floor. */
+export type Standing = Point & { readonly y?: number };
+
+function isOnTop({ x, y, z }: Standing, box: Structure): boolean {
+  return (
+    y !== undefined &&
+    y >= box.height - STEP_TOLERANCE &&
+    distanceToStructure({ x, z }, box) < PLAYER_RADIUS
+  );
+}
+
+/**
+ * Whether nothing stands between two points, both at the given height above the floor there. What someone
+ * stands on is not in the way, or nobody could reach them up there.
+ */
 export function hasLineOfSight(
+  from: Standing,
+  to: Standing,
+  height: number,
+  structures: StructureSet = TOWN,
+): boolean {
+  return !isBlocked(
+    from,
+    to,
+    height,
+    structures,
+    (box) => isSeeThrough(box) || isOnTop(from, box) || isOnTop(to, box),
+  );
+}
+
+function isBlocked(
   from: Point,
   to: Point,
   height: number,
-  structures: StructureSet = TOWN,
+  structures: StructureSet,
+  passes: (box: Structure) => boolean,
 ): boolean {
   const dx = to.x - from.x;
   const dz = to.z - from.z;
   const floor = floorHeight(from);
   const dy = floorHeight(to) - floor;
   const distance = Math.hypot(dx, dy, dz);
-  if (distance < 1e-6) return true;
+  if (distance < 1e-6) return false;
   const direction = { x: dx / distance, y: dy / distance, z: dz / distance };
   // Not a spread: room state objects keep their fields on the prototype.
   const origin = { x: from.x, y: floor + height, z: from.z };
-  return raycastStructures(origin, direction, distance, structures) >= distance;
+  return raycastStructures(origin, direction, distance, structures, passes) < distance;
+}
+
+/** Whether one can walk straight from one point to another. Fences and water count here. */
+export function isWayClear(from: Point, to: Point, structures: StructureSet = TOWN): boolean {
+  return !isBlocked(from, to, ANKLE_HEIGHT, structures, () => false);
 }
 
 export function distanceSquared(a: Point, b: Point): number {

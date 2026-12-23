@@ -4,7 +4,7 @@ import {
   distanceSquared,
   distanceToStructure,
   floorHeight,
-  hasLineOfSight,
+  isWayClear,
   StructureSet,
   TOWN,
   WORLD_HALF_SIZE,
@@ -85,7 +85,7 @@ function cellsAround(target: Point): number[] {
     for (let dx = -2; dx <= 2; dx += 1) {
       const index = cellIndex({ x: target.x + dx, z: target.z + dz });
       const centre = cellCentre(index);
-      if (BLOCKED[index] || !hasLineOfSight(target, centre, 0.3, others)) continue;
+      if (BLOCKED[index] || !isWayClear(target, centre, others)) continue;
       cells.set(index, distanceSquared(target, centre));
     }
   }

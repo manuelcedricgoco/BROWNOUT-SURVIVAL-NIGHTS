@@ -12,7 +12,12 @@ import {
   type Structure,
 } from '../constants/world.js';
 import type { PlayerStatus } from '../types/game.js';
-import { distanceSquared, distanceToStructure, hasLineOfSight } from './collision.js';
+import {
+  distanceSquared,
+  distanceToStructure,
+  hasLineOfSight,
+  type Standing,
+} from './collision.js';
 import { canPickUp, countOf, type Outfit } from './slots.js';
 
 /** Hands reach over anything lower than this, but not through walls. In metres above the floor. */
@@ -38,7 +43,7 @@ interface InteractionState {
   readonly scrapDelivered: number;
   readonly scrapRequired: number;
   readonly generatorFuel: number;
-  readonly players: ReadableMap<Point & { readonly status: PlayerStatus }>;
+  readonly players: ReadableMap<Standing & { readonly status: PlayerStatus }>;
   readonly items: ReadableMap<Point & { readonly kind: ItemKind }>;
   readonly barricades: ReadableMap<number>;
 }
@@ -54,13 +59,13 @@ interface ReadableMap<T> {
  */
 export function findInteraction(
   state: InteractionState,
-  player: Point & Outfit,
+  player: Standing & Outfit,
   sessionId: string,
 ): Interaction | null {
   const range = INTERACT_RANGE ** 2;
   let unavailable: Interaction | null = null;
 
-  const reachable = (at: Point): boolean => hasLineOfSight(player, at, REACH_HEIGHT);
+  const reachable = (at: Standing): boolean => hasLineOfSight(player, at, REACH_HEIGHT);
 
   const downed = nearest(state.players, player, range, (other, id) => {
     return id !== sessionId && other.status === 'downed' && reachable(other);

@@ -13,8 +13,11 @@ import {
   TOWN,
   WATER_SOURCES,
   WORLD_HALF_SIZE,
+  hasLineOfSight,
   ZOMBIE_SPAWNS,
+  ZOMBIES,
   type Point,
+  type Structure,
 } from '@brownout/shared';
 import { FlowField } from '../src/zombies/FlowField.js';
 
@@ -27,6 +30,28 @@ function follow(field: FlowField, from: Point): Point {
   let at = from;
   for (let next = field.nextWaypoint(at); next; next = field.nextWaypoint(at)) at = next;
   return at;
+}
+
+/** Everything a player can get on top of, from the ground or by jumping from one thing to the next. */
+function climbable(): Structure[] {
+  const found = new Set<Structure>();
+  const solid = TOWN.all.filter((box) => !box.walkOver);
+  const gap = (a: Structure, b: Structure): number =>
+    Math.hypot(
+      Math.max(0, Math.abs(a.x - b.x) - (a.width + b.width) / 2),
+      Math.max(0, Math.abs(a.z - b.z) - (a.depth + b.depth) / 2),
+    );
+  for (let before = -1; before !== found.size;) {
+    before = found.size;
+    for (const box of solid) {
+      const fromGround = box.height <= floorHeight(box) + CLIMBABLE;
+      const fromOther = [...found].some(
+        (other) => box.height <= other.height + CLIMBABLE && gap(box, other) < 3,
+      );
+      if (fromGround || fromOther) found.add(box);
+    }
+  }
+  return [...found];
 }
 
 const apart = (a: Point, b: Point): number => Math.sqrt(distanceSquared(a, b));
@@ -112,5 +137,32 @@ describe('paths', () => {
     }
     expect(checked).toBeGreaterThan(500);
     expect(missed).toEqual([]);
+  });
+
+  it('leave nobody out of reach on top of something', () => {
+    const { attackRange, radius } = ZOMBIES.walker;
+    const tops = climbable();
+    const safe = new Set<string>();
+    for (const box of tops) {
+      for (let x = box.x - box.width / 2; x <= box.x + box.width / 2; x += 0.3) {
+        for (let z = box.z - box.depth / 2; z <= box.z + box.depth / 2; z += 0.3) {
+          const player = { x, y: box.height, z };
+          const settled = resolveCircle(player, PLAYER_RADIUS, undefined, box.height);
+          if (distanceSquared(settled, player) > 1e-6) continue;
+          const bitten = Array.from({ length: 24 }, (_, index) => (index / 24) * Math.PI * 2).some(
+            (angle) => {
+              const reach = attackRange + PLAYER_RADIUS;
+              const at = { x: x + Math.sin(angle) * reach, z: z + Math.cos(angle) * reach };
+              const stands =
+                distanceSquared(resolveCircle(at, radius, undefined, floorHeight(at)), at) < 1e-6;
+              return stands && hasLineOfSight(at, player, 1);
+            },
+          );
+          if (!bitten) safe.add(`${box.kind} ${box.height} at ${box.x}, ${box.z}`);
+        }
+      }
+    }
+    expect(tops.length).toBeGreaterThan(50);
+    expect([...safe]).toEqual([]);
   });
 });

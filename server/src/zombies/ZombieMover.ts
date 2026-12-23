@@ -1,9 +1,9 @@
 import {
   distanceSquared,
   floorHeight,
-  hasLineOfSight,
   isGeneratorRunning,
   isUnderground,
+  isWayClear,
   LIT_AREA,
   LIT_AREA_SPEED_FACTOR,
   resolveCircle,
@@ -45,7 +45,7 @@ export class ZombieMover {
     const { radius } = ZOMBIES[state.kind];
     const direct =
       distanceSquared(state, goal) < DIRECT_DISTANCE ** 2 &&
-      hasLineOfSight(state, goal, 0.3, this.barricades.colliders);
+      isWayClear(state, goal, this.barricades.colliders);
     const next = direct ? goal : (this.fieldTo(goal, state).nextWaypoint(state) ?? goal);
 
     const blocking = this.barricades.findBlocking(state, next, radius + 0.35);

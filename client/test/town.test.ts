@@ -16,7 +16,7 @@ import {
   type StructureKind,
   type SurvivalState,
 } from '@brownout/shared';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ItemRenderer } from '../src/environment/ItemRenderer';
 import { Lighting } from '../src/environment/Lighting';
 import { MeshSketch } from '../src/environment/MeshSketch';
@@ -223,14 +223,16 @@ describe('underground', () => {
   it('blood falls to the floor', () => {
     const particles = new Particles(scene, 'drops', { color: '#ffffff', emissive: '#000000' });
     particles.setLimit(1);
+    // The slowest there are. Faster ones can disappear before they land.
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0);
     particles.burst(HALL.x, BUNKER.floor + 1, HALL.z, 1);
+    random.mockRestore();
     let lowest = Infinity;
     for (let step = 0; step < 60; step += 1) {
       particles.update(0.01);
       lowest = Math.min(lowest, scene.getMeshByName('drops-0')?.position.y ?? Infinity);
     }
-    expect(lowest).toBeGreaterThanOrEqual(BUNKER.floor);
-    expect(lowest).toBeLessThan(BUNKER.floor + 0.9);
+    expect(lowest).toBeCloseTo(BUNKER.floor + 0.05);
   });
 
   it('spectators stay in the room of whom they follow', () => {

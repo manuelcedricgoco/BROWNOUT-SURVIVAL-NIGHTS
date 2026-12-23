@@ -3,6 +3,7 @@ import {
   BUNKER,
   distanceSquared,
   floorHeight,
+  GENERATOR,
   isUnderground,
   PLAYER_EYE_HEIGHT,
   RAMP,
@@ -166,5 +167,20 @@ describe('dropping something', () => {
     const [item] = [...simulation.world.state.items.values()];
     expect(item && isUnderground(item)).toBe(true);
     expect(Math.abs((item?.z ?? 0) - (EDGE - 0.45))).toBeLessThan(0.5);
+  });
+});
+
+describe('no safe spots', () => {
+  it('bites whoever stands on the generator', () => {
+    place(ana, GENERATOR);
+    ana.state.y = GENERATOR.height;
+    const walker = spawnAt('walker', { x: GENERATOR.x, z: GENERATOR.z + 6 });
+    expect(untilHurt(walker, 20).seconds).not.toBeNull();
+  });
+
+  it('walks round a fence to a player close behind it', () => {
+    place(ana, { x: 100, z: 64.2 });
+    const walker = spawnAt('walker', { x: 100, z: 60.8 });
+    expect(untilHurt(walker, 90).seconds).not.toBeNull();
   });
 });

@@ -134,8 +134,8 @@ export const BUILDINGS: readonly Building[] = [
 
 type Box = readonly [x: number, z: number, width: number, depth: number];
 
-/** Furniture is either too high to climb, or small enough to be reached by zombies when stood on. */
-const HEIGHTS = { bed: 0.6, desk: 0.8, counter: 0.95, faucet: 0.95, shelf: 1.9 } as const;
+/** Too high to climb, also from a counter, or small enough for zombies to reach whoever stands on it. */
+const HEIGHTS = { bed: 0.6, desk: 0.8, counter: 0.95, faucet: 0.95, shelf: 2.3 } as const;
 
 function furnish(kind: keyof typeof HEIGHTS, boxes: readonly Box[], floor = 0): Structure[] {
   return boxes.map(([x, z, width, depth]) => {
