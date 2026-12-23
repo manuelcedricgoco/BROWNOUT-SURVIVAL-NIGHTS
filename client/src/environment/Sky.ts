@@ -1,7 +1,7 @@
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
-import { Color3 } from '@babylonjs/core/Maths/math.color';
-import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { Color3 } from '@babylonjs/core/Maths/math.color';
+import type { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
 import type { Scene } from '@babylonjs/core/scene';
@@ -34,7 +34,9 @@ void main() {
   vec3 look = normalize(way);
   float up = max(look.y, 0.0);
   vec2 at = vec2(atan(look.z, look.x) * 0.1591549, asin(min(up, 1.0)) * 0.6366198);
-  vec2 seen = texture2D(picture, vec2(at.x, clamp(at.y, 0.004, 0.996)), -16.0).rg;
+  // The lower half of the picture has the clouds and the upper half the stars.
+  vec2 place = vec2(at.x, clamp(at.y, 0.004, 0.996) * 0.5);
+  vec2 seen = vec2(texture2D(picture, place, -16.0).r, texture2D(picture, place + vec2(0.0, 0.5), -16.0).r);
   float clear = smoothstep(0.05, 0.5, up);
   float clouds = seen.r * smoothstep(0.04, 0.3, up);
   float near = max(dot(look, source), 0.0);

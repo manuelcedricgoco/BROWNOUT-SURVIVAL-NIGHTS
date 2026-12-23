@@ -102,7 +102,7 @@ def piece(rectangle):
 
 
 def draw():
-    house = Building({"walls": (2.6, 2.6), "roof": (1.25, 2.6), "fittings": (1.4, 1.4), "power-light": (1, 1)})
+    house = Building({"walls": (5.2, 5.2), "roof": (1.25, 2.6), "fittings": (1.4, 1.4), "power-light": (1, 1)})
     foot, bright, under = 0.58, 1.0, 0.66
 
     def shade(y):

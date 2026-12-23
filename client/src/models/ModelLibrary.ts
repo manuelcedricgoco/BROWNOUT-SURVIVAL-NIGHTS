@@ -1,8 +1,3 @@
-import '@babylonjs/loaders/glTF/2.0/glTFLoader';
-import '@babylonjs/loaders/glTF/2.0/Extensions/EXT_texture_webp';
-import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
-import { GLTFLoaderAnimationStartMode } from '@babylonjs/loaders/glTF/glTFFileLoader';
-import type { AssetContainer } from '@babylonjs/core/assetContainer';
 import type { AnimationGroup } from '@babylonjs/core/Animations/animationGroup';
 import type { Skeleton } from '@babylonjs/core/Bones/skeleton';
 import type { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
@@ -31,7 +26,6 @@ export interface Model {
   readonly clips: ReadonlyMap<string, Clip>;
 }
 
-const FRAME_RATE = 30;
 /** Materials with such a name shine by themselves. */
 const GLOWS = 'glow-';
 /** The loader turns models around and mirrors them, because Babylon.js counts z the other way. */
@@ -71,7 +65,11 @@ export class ModelLibrary {
   }
 
   private async read(id: ModelId): Promise<Model> {
-    const file = await this.download(MODEL_URLS[id]);
+    // The loader is large, and a match can start without it.
+    const [file, { FRAME_RATE, loadContainer }] = await Promise.all([
+      this.download(MODEL_URLS[id]),
+      import('./gltf'),
+    ]);
     const looks = readMaterials(file);
     const container = await loadContainer(file, this.scene);
     if (this.scene.isDisposed) throw new Error('The match is over');
@@ -83,7 +81,7 @@ export class ModelLibrary {
     if (skeleton) {
       const [skinned] = container.meshes.filter((mesh) => mesh.skeleton);
       for (const group of container.animationGroups) {
-        if (skinned) clips.set(group.name, bakeClip(group, skeleton));
+        if (skinned) clips.set(group.name, bakeClip(group, skeleton, FRAME_RATE));
       }
     }
     const parts: ModelPart[] = [];
@@ -154,19 +152,6 @@ async function fetchFile(url: string): Promise<ArrayBuffer> {
   return response.arrayBuffer();
 }
 
-async function loadContainer(file: ArrayBuffer, scene: Scene): Promise<AssetContainer> {
-  return LoadAssetContainerAsync(new Uint8Array(file), scene, {
-    pluginExtension: '.glb',
-    pluginOptions: {
-      gltf: {
-        skipMaterials: true,
-        targetFps: FRAME_RATE,
-        animationStartMode: GLTFLoaderAnimationStartMode.NONE,
-      },
-    },
-  });
-}
-
 /** Objects with several materials arrive as "house_primitive2". */
 function partOf(
   mesh: Mesh,
@@ -193,7 +178,7 @@ function settle(mesh: Mesh, skinned: boolean): void {
 }
 
 /** Plays a clip once and writes down where it puts every bone. */
-function bakeClip(group: AnimationGroup, skeleton: Skeleton): Clip {
+function bakeClip(group: AnimationGroup, skeleton: Skeleton, rate: number): Clip {
   const frames = Math.round(group.to - group.from) + 1;
   const size = skeleton.bones.length * BONE_SIZE;
   const matrices = new Float32Array(frames * size);
@@ -203,12 +188,12 @@ function bakeClip(group: AnimationGroup, skeleton: Skeleton): Clip {
     group.goToFrame(group.from + frame);
     for (const bone of skeleton.bones) bone.getTransformNode()?.computeWorldMatrix(true);
     skeleton.prepare(true);
-    const pose = skeleton.getTransformMatrices(null as never);
+    const pose = skeleton.getTransformMatrices(null);
     for (let index = 0; index < size; index += 1) {
       const mirrored = (MIRROR[index % 4] ?? 1) * (MIRROR[Math.floor(index / 4) % 4] ?? 1);
       matrices[frame * size + index] = (pose[index] ?? 0) * mirrored;
     }
   }
   group.stop();
-  return { name: group.name, frames, rate: FRAME_RATE, matrices };
+  return { name: group.name, frames, rate, matrices };
 }

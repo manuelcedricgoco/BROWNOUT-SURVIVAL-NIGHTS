@@ -74,26 +74,26 @@ def save(image, path, quality=80):
     print(f"wrote {path}: {os.path.getsize(target) // 1024} KB")
 
 
-def plaster(size=512):
+def plaster(size=1024):
     """Old painted plaster over hollow blocks. Pale, so that every house gives it a colour of its own."""
-    broad, fine, grain = field(size, 3, 1), field(size, 14, 2), field(size, 96, 3, 2)
+    broad, fine, grain = field(size, 5, 1), field(size, 28, 2), field(size, 192, 3, 2)
     color = np.ones((size, size, 3), dtype=np.float32) * rgb("#d6d1c4")
     color *= (1 + 0.16 * broad + 0.09 * fine + 0.08 * grain)[..., None]
     height = 0.35 * fine + 0.25 * grain
     # Damp that ran down, and mildew.
-    streaks = rise(field(size, (3, 40), 4), 0.1, 1.1)
+    streaks = rise(field(size, (4, 80), 4), 0.1, 1.1)
     color = blend(color, rgb("#7e796c"), streaks * 0.55)
-    color = blend(color, rgb("#5f6353"), rise(field(size, 5, 5), 0.35, 1.2) * 0.6)
+    color = blend(color, rgb("#5f6353"), rise(field(size, 6, 5), 0.35, 1.2) * 0.45)
     # Cracks.
-    crack = np.clip(1 - np.abs(field(size, 4, 6)) * 55, 0, 1) * rise(field(size, 3, 7), -0.1, 0.5)
+    crack = np.clip(1 - np.abs(field(size, 6, 6)) * 40, 0, 1) * rise(field(size, 4, 7), 0.0, 0.6)
     color = blend(color, rgb("#2f2b25"), crack * 0.8)
     height -= crack * 1.6
     # Where the plaster fell off, the blocks show.
-    gone = rise(field(size, 4, 8) + 0.12 * fine, 0.72, 0.78)
+    gone = rise(field(size, 5, 8) + 0.2 * fine, 0.86, 0.91)
     y, x = np.mgrid[0:size, 0:size] / size
-    row = np.floor(y * 12)
-    joint = np.minimum(np.abs((y * 12) % 1 - 0.5), 9) > 0.44
-    joint |= np.abs((x * 6 + (row % 2) * 0.5) % 1 - 0.5) > 0.47
+    row = np.floor(y * 24)
+    joint = np.minimum(np.abs((y * 24) % 1 - 0.5), 9) > 0.44
+    joint |= np.abs((x * 12 + (row % 2) * 0.5) % 1 - 0.5) > 0.47
     blocks = np.where(joint[..., None], rgb("#6d675c"), rgb("#85817a")) * (1 + 0.2 * grain + 0.15 * fine)[..., None]
     color = color * (1 - gone[..., None]) + blocks * gone[..., None]
     height = height * (1 - gone) + gone * (-2.2 - joint * 1.2 + 0.5 * grain)
@@ -149,7 +149,10 @@ def grime(size=512):
 
 
 def heavens(width=1024, height=512):
-    """Clouds in red, stars in green, for the sky from the horizon (bottom) to straight above (top)."""
+    """The sky from the horizon to straight above, bottom to top: clouds, and above them in the picture the stars.
+
+    They are not two colours of one picture, because compression lets colours run into each other.
+    """
     random = np.random.default_rng(41)
     v, u = np.mgrid[0:height, 0:width]
     turn, up = u / width * np.pi * 2, (v + 0.5) / height * np.pi / 2
@@ -176,4 +179,4 @@ def heavens(width=1024, height=512):
         # Evenly over the dome, so fewer rows near the top have as many.
         row = int(np.arcsin(random.uniform(0.05, 1)) / (np.pi / 2) * (height - 1))
         stars[row, random.integers(width)] = random.uniform(0.12, 1) ** 2.2
-    return np.stack([clouds, stars, np.zeros_like(clouds)], axis=-1)
+    return np.repeat(np.concatenate([clouds, stars])[..., None], 3, axis=-1)

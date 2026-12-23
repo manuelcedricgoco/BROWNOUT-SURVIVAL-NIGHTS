@@ -7,6 +7,9 @@ import house from '../assets/buildings/house.glb?url';
 import bolo from '../assets/weapons/bolo.glb?url';
 import pistol from '../assets/weapons/pistol.glb?url';
 import shotgun from '../assets/weapons/shotgun.glb?url';
+import brute from '../assets/zombies/brute.glb?url';
+import crawler from '../assets/zombies/crawler.glb?url';
+import runner from '../assets/zombies/runner.glb?url';
 import walker from '../assets/zombies/walker.glb?url';
 
 /**
@@ -15,6 +18,9 @@ import walker from '../assets/zombies/walker.glb?url';
  */
 export const MODEL_URLS = {
   walker,
+  runner,
+  brute,
+  crawler,
   house,
   pistol,
   bolo,

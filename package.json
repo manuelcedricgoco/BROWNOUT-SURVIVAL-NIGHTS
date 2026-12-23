@@ -17,6 +17,7 @@
     "dev:shared": "npm run dev -w @brownout/shared",
     "dev:server": "npm run dev -w @brownout/server",
     "dev:client": "npm run dev -w @brownout/client",
+    "assets": "node scripts/assets.mjs",
     "emulators": "npx -y firebase-tools@16.0.1 emulators:start --project demo-brownout --only auth,firestore",
     "build": "npm run build:shared && npm run build:server && npm run build:client",
     "build:shared": "npm run build -w @brownout/shared",

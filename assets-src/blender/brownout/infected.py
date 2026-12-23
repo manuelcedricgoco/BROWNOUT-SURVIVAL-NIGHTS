@@ -40,12 +40,12 @@ def glowing_eyes():
     return eyes
 
 
-def moving(near, far, eyes, crippled=False):
+def moving(near, far, eyes, crippled=False, running=False):
     skeleton = rig.skeleton()
     for mesh in (near, far):
         rig.bind(mesh, skeleton)
     rig.bind(eyes, skeleton, to="head")
-    lying = rig.clips(skeleton)
+    lying = rig.clips(skeleton, running)
     if crippled:
         for name in list(bpy.data.actions.keys()):
             bpy.data.actions.remove(bpy.data.actions[name])
@@ -53,6 +53,16 @@ def moving(near, far, eyes, crippled=False):
             rig.record(skeleton, name, seconds, pose)
     rig.rest(skeleton)
     return skeleton
+
+
+def build(look, running=False, size=768, views=None):
+    """Everything for one kind, from its looks to its file."""
+    studio.start()
+    near, far = modelled(look, size=size)
+    eyes = glowing_eyes()
+    skeleton = moving(near, far, eyes, look.crippled, running)
+    studio.export(f"zombies/{look.name}.glb", (skeleton, near, far, eyes), clips=True)
+    pictures(look.name, skeleton, near, far, **({"views": views} if views else {}))
 
 
 def pictures(name, skeleton, near, far, views=(("walk", 0.25), ("chase", 0.1), ("attack", 0.2), ("attack", 0.4), ("death", 0.5), ("death", 1.0))):

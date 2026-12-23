@@ -15,7 +15,7 @@ import type { InfectedBody, Motion } from './body';
 import { BODIES } from './zombieShapes';
 
 /** Kinds with a model. Every other kind keeps its simple shapes. */
-export const MODELLED: readonly (ZombieKind & ModelId)[] = ['walker'];
+export const MODELLED: readonly (ZombieKind & ModelId)[] = ['walker', 'runner', 'brute', 'crawler'];
 
 /** More bodies of one kind than this get simple shapes. */
 const CROWD = 96;
@@ -23,6 +23,8 @@ const DETAIL_DISTANCE = 14;
 const SETTINGS = 'bakedVertexAnimationSettingsInstanced';
 /** Metres covered by one round of a clip, for a body of 1.75 m. Feet slide when these are wrong. */
 const STRIDES: Readonly<Record<string, number>> = { walk: 0.85, chase: 1.45, crawl: 0.75 };
+/** Who runs takes longer steps than who lurches. */
+const RUNNING_STRIDE = 2.6;
 const MODEL_HEIGHT = 1.75;
 /** Slower than this, in m/s, someone stands. */
 const STANDING = 0.12;
@@ -42,7 +44,13 @@ export function clipFor(mode: ZombieMode, speed: number, has: (clip: string) => 
     case 'chase':
     case 'charge':
       return speed > STANDING ? first('chase', 'crawl') : first('idle', 'crawl');
-    default:
+    case 'idle':
+    case 'patrol':
+    case 'investigate':
+    case 'search':
+    case 'return':
+    case 'aim':
+    case 'recover':
       if (speed > STANDING) return first('walk', 'crawl');
       return mode === 'search' ? first('search', 'crawl') : first('idle', 'crawl');
   }
@@ -117,7 +125,7 @@ class ModelBody implements InfectedBody {
     // Who crawls is as long as others are tall.
     const size = BODIES[kind].stance === 'lying' ? 1 : height / MODEL_HEIGHT;
     this.scale = size * (0.96 + variety * 0.08);
-    const shade = 0.78 + looped(offset * 0.291) * 0.3;
+    const shade = 0.9 + looped(offset * 0.291) * 0.3;
     const tint = new Color4(
       shade,
       shade * (0.94 + variety * 0.08),
@@ -146,7 +154,7 @@ class ModelBody implements InfectedBody {
     const name = clipFor(mode, speed, (wanted) => clips.has(wanted));
     const clip = clips.get(name);
     if (!clip) return 0;
-    const stride = STRIDES[name];
+    const stride = this.kind === 'runner' && name === 'chase' ? RUNNING_STRIDE : STRIDES[name];
     if (name !== this.clip) {
       this.clip = name;
       if (stride === undefined && !isLoop(name)) this.share = 0;

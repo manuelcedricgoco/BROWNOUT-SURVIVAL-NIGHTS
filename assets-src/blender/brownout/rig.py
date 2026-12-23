@@ -131,6 +131,32 @@ class Pose:
         self.set()
 
 
+    def reach(self, end, ahead, high):
+        """Bends one arm until its hand is this far ahead (y) and this high (z)."""
+        bones = ("upperArm" + end, "foreArm" + end)
+
+        def missed():
+            self.set()
+            bpy.context.view_layer.update()
+            hand = self.rig.pose.bones["hand" + end].tail
+            return (hand.y - ahead) ** 2 + (hand.z - high) ** 2
+
+        best, step = missed(), 24.0
+        while step > 0.6 and best > 1e-5:
+            better = False
+            for bone in bones:
+                for change in (step, -step):
+                    before = self.turns.get(bone, Matrix.Identity(3))
+                    self.turn(bone, x=change)
+                    now = missed()
+                    if now < best:
+                        best, better = now, True
+                    else:
+                        self.turns[bone] = before
+            if not better:
+                step /= 2
+
+
 def record(rig, name, seconds, pose_at):
     """One clip. `pose_at(share, pose)` sets the pose at a share of the clip from 0 to 1."""
     action = bpy.data.actions.new(name)
@@ -197,7 +223,7 @@ def legs(pose, share, swing, lift, bend=8.0, drag=0.0):
         pose.turn("foot" + end, x=-(thigh + knee) * 0.75 + 10 * max(0.0, -forward) * stiff)
 
 
-def clips(rig):
+def clips(rig, running=False):
     """Every clip the game plays for the infected who walk upright. Names are what the game looks for."""
 
     def idle(share, pose):
@@ -227,6 +253,19 @@ def clips(rig):
         arms(pose, 14, bent=24, uneven=6)
         pose.turn("upperArm.L", x=9 * wave(share)).turn("upperArm.R", x=-6 * wave(share))
         pose.ground()
+
+    def run(share, pose):
+        # Flat out: long leaps, the body thrown ahead of the legs.
+        legs(pose, share, 44, 84, bend=20)
+        pose.turn("hips", z=13 * wave(share), y=3 * wave(share, 0.25))
+        stand(pose, 36 + 4 * wave(share, 0.1, 2), head=-8)
+        pose.turn("spine", z=-15 * wave(share))
+        pose.turn("head", y=5 * wave(share, 0.3), z=5 * wave(share, 0.4))
+        arms(pose, 38, spread=8, bent=58)
+        pose.turn("upperArm.L", x=42 * wave(share)).turn("upperArm.R", x=-42 * wave(share))
+        pose.ground()
+        # Both feet leave the ground between two steps.
+        pose.move.z += 0.07 * max(0.0, -wave(share, 0.125, 2))
 
     def chase(share, pose):
         legs(pose, share, 27, 46, bend=14, drag=0.22)
@@ -272,36 +311,39 @@ def clips(rig):
         pose.ground()
         pose.turn("hips", x=-88 * fall)
         high = pose.move.z
-        pose.move = Vector((0, 0.5 * fall, high * (1 - fall) + (0.135 - 0.93) * fall + 0.03 * rest))
+        pose.move = Vector((0, 0.5 * fall, high * (1 - fall) + (0.165 - 0.93) * fall + 0.14 * math.sin(math.pi * fall) + 0.03 * rest))
 
-    def crawl(share, pose):
-        # Flat on the belly, pulled along by the arms.
-        pose.turn("hips", x=78, z=6 * wave(share))
-        pose.turn("spine", x=-10, z=-9 * wave(share)).turn("chest", x=-16, z=-6 * wave(share))
+    def crawl(share, pose, hands=None):
+        # Flat on the belly, pulled along by the arms: one hand reaches out while the other pulls.
+        pose.turn("hips", x=84, z=5 * wave(share))
+        pose.turn("spine", x=-10, z=-8 * wave(share)).turn("chest", x=-14, z=-6 * wave(share))
         pose.turn("neck", x=-22).turn("head", x=-30, z=8 * wave(share, 0.2), y=6)
+        pose.move = Vector((0, -0.05, 0.13 + 0.015 * abs(wave(share)) - 0.93))
         for side, end in ((1, ".L"), (-1, ".R")):
-            pull = wave(share, 0 if side > 0 else 0.5)
-            pose.turn("upperArm" + end, y=side * 14, x=-118 - 34 * pull)
-            pose.turn("foreArm" + end, x=-34 + 26 * pull, z=side * 14)
-            pose.turn("hand" + end, x=34)
-            pose.turn("thigh" + end, x=8 - 6 * pull, y=-side * (6 + 4 * pull)).turn("shin" + end, x=10 + 8 * pull)
-        pose.move = Vector((0, -0.05, 0.165 + 0.02 * abs(wave(share)) - 0.93))
+            phase = share + (0 if side > 0 else 0.5)
+            pull = wave(phase)
+            pose.turn("thigh" + end, x=4 - 3 * pull, y=-side * (6 + 4 * pull)).turn("shin" + end, x=2 + 4 * max(0.0, pull))
+            pose.turn("upperArm" + end, y=side * 14, x=-128)
+            pose.turn("hand" + end, x=20)
+            ahead, high = (hands or {}).get(end, (-0.72 - 0.17 * pull, 0.035 + 0.09 * max(0.0, wave(phase, 0.25))))
+            pose.reach(end, ahead, high)
 
     def crawl_attack(share, pose):
         strike = ease(share, 0.1, 0.4) - ease(share, 0.5, 1)
-        crawl(0.25 * strike, pose)
-        pose.turn("chest", x=-12 * strike).turn("upperArm.R", x=-30 * strike).turn("foreArm.R", x=22 * strike)
+        raised = ease(share, 0, 0.2) - ease(share, 0.25, 0.4)
+        crawl(0, pose, {".L": (-0.72, 0.035), ".R": (-0.72 - 0.24 * strike, 0.035 + 0.3 * raised)})
+        pose.turn("head", x=-8 * strike)
 
     def crawl_death(share, pose):
         flat = ease(share, 0, 0.6)
-        crawl(0, pose)
-        pose.turn("chest", x=16 * flat).turn("neck", x=20 * flat).turn("head", x=26 * flat, z=30 * flat)
-        pose.move.z -= 0.035 * flat
+        crawl(0, pose, {end: (-0.72 - 0.06 * flat, 0.035) for end in (".L", ".R")})
+        pose.turn("neck", x=12 * flat).turn("head", x=18 * flat, z=34 * flat)
+        pose.move.z -= 0.02 * flat
 
     record(rig, "idle", 4, idle)
     record(rig, "search", 4, search)
     record(rig, "walk", 1.4, walk)
-    record(rig, "chase", 0.8, chase)
+    record(rig, "chase", 0.6 if running else 0.8, run if running else chase)
     record(rig, "attack", 1, attack)
     record(rig, "notice", 1.2, notice)
     record(rig, "death", 1.1, death)

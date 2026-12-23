@@ -57,6 +57,7 @@ it runs exactly the server's code, so that code needs a shared home.
 | ---------------------------------- | ---------------------------------------------------- |
 | `game/`                            | `App` (screens), `GameSession` (one match), settings |
 | `scenes/`, `environment/`          | Babylon.js engine, town, lighting, items             |
+| `models/`, `assets/`               | Loading of GLB models and their clips, and the files |
 | `player/`                          | Prediction, interpolation for teammates, spectating  |
 | `zombies/`, `combat/`              | Zombie rendering, first-person weapon, fire          |
 | `vehicles/`                        | Drawn poses of vehicles, their shapes and headlights |
@@ -191,9 +192,12 @@ such as an origin with a path or `ws://` on an HTTPS page, and say which one it 
 
 ## Rendering
 
-Everything is procedural, with colours in the vertices, so there are no model or texture files to
-download. `MeshSketch` merges coloured shapes into few meshes, and zombies, items and
-weapons are drawn as instances. `ItemIcons` paints the pictures in the bag from the same shapes. WebGL is enough;
+Everything has simple shapes made in code, with colours in the vertices. `MeshSketch` merges them into few meshes, and
+zombies, items and weapons are drawn as instances. Where a model exists, `ModelLibrary` downloads it after the match has
+started and it takes the place of those shapes; without it they stay. [ASSETS.md](ASSETS.md) describes the models, how
+Blender scripts make them and which are missing. `InfectedCrowd` draws all bodies of one kind together: it writes their
+poses into one texture on every frame, so movements flow into each other. `Sky` is a dome in the colour of the fog at the
+horizon. `ItemIcons` paints the pictures in the bag from the same shapes. WebGL is enough;
 WebGPU is not used. Only the flashlight and a
 few lamps are real lights; street lamps and fires just glow. Every character has a soft spot of shadow, all in one
 draw call. The town is drawn in districts, and those beyond the view distance are switched off. Under the ground
