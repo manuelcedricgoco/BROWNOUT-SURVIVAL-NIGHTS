@@ -59,8 +59,8 @@ export class PlayerSystem {
     state.infected = false;
     state.bandaged = false;
     state.boosted = false;
-    session.bandagedUntil = 0;
-    session.boostedUntil = 0;
+    session.bandageSeconds = 0;
+    session.boostSeconds = 0;
   }
 
   /** Puts a player who left back as they were, so rejoining cannot heal, cure, revive or restock. */
@@ -74,8 +74,8 @@ export class PlayerSystem {
     state.hunger = before.hunger;
     state.thirst = before.thirst;
     state.infected = before.infected;
-    session.bandagedUntil = previous.bandagedUntil;
-    session.boostedUntil = previous.boostedUntil;
+    session.bandageSeconds = previous.bandageSeconds;
+    session.boostSeconds = previous.boostSeconds;
     state.activeSlot = before.activeSlot;
     state.backpack = before.backpack;
     state.vest = before.vest;

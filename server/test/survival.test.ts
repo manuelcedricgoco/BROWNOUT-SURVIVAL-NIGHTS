@@ -156,12 +156,51 @@ describe('infection', () => {
     use(ana, 'bandage');
     run(60);
     simulation.removePlayer('a');
+    run(90);
     const back = simulation.addPlayer({ sessionId: 'a2', uid: 'uid-ana', displayName: 'Ana' });
     expect(back.state.infected).toBe(true);
     run(50);
     expect(back.state.bandaged).toBe(true);
     run(12);
     expect(back.state.bandaged).toBe(false);
+  });
+});
+
+describe('time left on a bandage and an energy drink', () => {
+  beforeEach(() => {
+    infect(ana);
+    use(ana, 'bandage');
+    use(ana, 'energyDrink');
+    run(30);
+  });
+
+  it.each([
+    [
+      'without a connection',
+      () => {
+        simulation.setConnected('a', false);
+        run(130);
+        simulation.setConnected('a', true);
+      },
+    ],
+    [
+      'down',
+      () => {
+        for (let times = 0; times < 6; times += 1) {
+          simulation.survival.damage(ana, 999);
+          run(BLEEDOUT_SECONDS - 5);
+          simulation.survival.restore(ana, REVIVE_HEALTH);
+        }
+      },
+    ],
+  ])('waits while the player is %s', (_name, away) => {
+    away();
+    run(10);
+    expect(ana.state).toMatchObject({ bandaged: true, boosted: true });
+    run(6);
+    expect(ana.state).toMatchObject({ bandaged: true, boosted: false });
+    run(75);
+    expect(ana.state.bandaged).toBe(false);
   });
 });
 

@@ -208,6 +208,12 @@ describe('weapons in slots', () => {
     ['moving it away', () => simulation.inventory.move(ana, 1, 10), 10],
     ['holding something else', () => simulation.inventory.use(ana, 0), 1],
     ['swapping it for another', () => (put(ana, 9, 'knife'), simulation.inventory.use(ana, 9)), 9],
+    ['holding its twin', () => (put(ana, 9, 'pistol'), simulation.inventory.use(ana, 9)), 9],
+    [
+      'moving its twin here',
+      () => (put(ana, 9, 'pistol'), simulation.inventory.move(ana, 9, 1)),
+      9,
+    ],
   ])('cancels a reload by %s, without losing rounds', (_name, action, slot) => {
     put(ana, 1, 'pistol', 1, 2);
     simulation.inventory.use(ana, 1);
@@ -219,6 +225,18 @@ describe('weapons in slots', () => {
     expect(ana.state.reloading).toBe(false);
     expect(ana.state.slots[slot]).toMatchObject({ kind: 'pistol', loaded: 2 });
     expect(countOf(ana.state, 'pistolAmmo')).toBe(24);
+  });
+
+  it('does not finish a reload in a gun from the stash', () => {
+    goToStash(ana);
+    simulation.world.state.stash.set('pistol', 1);
+    put(ana, 1, 'pistol', 1, 2);
+    simulation.inventory.use(ana, 1);
+    simulation.combat.reload(ana);
+    simulation.inventory.store(ana, 1);
+    simulation.inventory.take(ana, 'pistol');
+    run(WEAPONS.pistol.reloadMs / 1000 + 0.5);
+    expect(ana.state.slots[1]).toMatchObject({ kind: 'pistol', loaded: 0 });
   });
 
   it('can be dropped during a reload, with the rounds still inside', () => {

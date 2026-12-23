@@ -52,11 +52,17 @@ export interface PlayerSession {
   /** Simulation times in milliseconds. */
   nextAttackAt: number;
   nextPickUpAt: number;
-  /** When a bandage stops slowing the infection, and an energy drink stops helping. */
-  bandagedUntil: number;
-  boostedUntil: number;
+  /** Seconds left. They only pass while the player is on their feet and connected. */
+  bandageSeconds: number;
+  boostSeconds: number;
   /** The gun being reloaded. Reloading stops when it is no longer the one in hand. */
   reload: { readonly slot: number; readonly weapon: WeaponId; readonly doneAt: number } | null;
+}
+
+/** The rounds are still in the bag, so nothing is lost. */
+export function stopReload(session: PlayerSession): void {
+  session.reload = null;
+  session.state.reloading = false;
 }
 
 export function createSession(options: {
@@ -82,8 +88,8 @@ export function createSession(options: {
     work: null,
     nextAttackAt: 0,
     nextPickUpAt: 0,
-    bandagedUntil: 0,
-    boostedUntil: 0,
+    bandageSeconds: 0,
+    boostSeconds: 0,
     reload: null,
   };
 }

@@ -45,10 +45,15 @@ export class SurvivalSystem {
   update(dt: number): void {
     for (const session of this.world.sessions.values()) {
       const { state } = session;
-      state.bandaged = state.infected && this.world.now < session.bandagedUntil;
-      state.boosted = this.world.now < session.boostedUntil;
-      // Someone who lost their connection should not come back starving.
-      if (state.status === 'alive' && state.connected) this.updateNeeds(session, dt);
+      // Someone who lost their connection should not come back starving, or with a used up bandage.
+      const active = state.status === 'alive' && state.connected;
+      if (active) {
+        session.bandageSeconds = Math.max(0, session.bandageSeconds - dt);
+        session.boostSeconds = Math.max(0, session.boostSeconds - dt);
+      }
+      state.bandaged = state.infected && session.bandageSeconds > 0;
+      state.boosted = session.boostSeconds > 0;
+      if (active) this.updateNeeds(session, dt);
 
       // Bleeding pauses during a revive so a save at the last second works.
       if (state.status === 'downed' && !this.beingRevived.has(session.sessionId)) {
@@ -73,7 +78,7 @@ export class SurvivalSystem {
     const chance = infectionChance * (clothing?.infectionFactor ?? 1);
     if (!state.infected && this.world.random() < chance) {
       state.infected = true;
-      session.bandagedUntil = 0;
+      session.bandageSeconds = 0;
     }
     this.damage(
       session,
@@ -121,24 +126,21 @@ export class SurvivalSystem {
   /** Applies one unit of an item. False when it would do nothing, so it is kept. */
   consume(session: PlayerSession, kind: ConsumableKind): boolean {
     const { state } = session;
-    const { now } = this.world;
     const effect = CONSUMABLES[kind];
-    const bandagedUntil = now + (state.infected ? (effect.bandageSeconds ?? 0) * 1000 : 0);
-    const boostedUntil = now + (effect.boostSeconds ?? 0) * 1000;
-    const longer = (until: number, before: number): boolean =>
-      until - Math.max(now, before) >= MIN_BENEFIT * 1000;
+    const bandageSeconds = state.infected ? (effect.bandageSeconds ?? 0) : 0;
+    const boostSeconds = effect.boostSeconds ?? 0;
     let helped =
       (effect.cures === true && state.infected) ||
-      longer(bandagedUntil, session.bandagedUntil) ||
-      longer(boostedUntil, session.boostedUntil);
+      bandageSeconds - session.bandageSeconds >= MIN_BENEFIT ||
+      boostSeconds - session.boostSeconds >= MIN_BENEFIT;
     for (const stat of ['hunger', 'thirst', 'health', 'battery'] as const) {
       const amount = effect[stat] ?? 0;
       if (Math.min(amount, REFILLS[stat] - state[stat]) >= MIN_BENEFIT) helped = true;
     }
     if (!helped) return false;
     if (effect.cures) state.infected = false;
-    session.bandagedUntil = Math.max(session.bandagedUntil, bandagedUntil);
-    session.boostedUntil = Math.max(session.boostedUntil, boostedUntil);
+    session.bandageSeconds = Math.max(session.bandageSeconds, bandageSeconds);
+    session.boostSeconds = Math.max(session.boostSeconds, boostSeconds);
     for (const stat of ['hunger', 'thirst', 'health', 'battery'] as const) {
       state[stat] = Math.min(REFILLS[stat], state[stat] + (effect[stat] ?? 0));
     }

@@ -26,7 +26,7 @@ import {
   type RemovablePlace,
   type Slot,
 } from '@brownout/shared';
-import type { PlayerSession } from '../players/PlayerSession.js';
+import { stopReload, type PlayerSession } from '../players/PlayerSession.js';
 import type { World } from '../rooms/World.js';
 import type { SurvivalSystem } from '../survival/SurvivalSystem.js';
 import { addItem, clearSlot, moveSlot, takeFromSlot, usableSlot } from './bag.js';
@@ -98,7 +98,7 @@ export class InventorySystem {
     const { kind } = slot;
     if (isWeaponItem(kind)) {
       if (index < QUICK_SLOTS) state.activeSlot = index;
-      else moveSlot(state, index, state.activeSlot);
+      else if (moveSlot(state, index, state.activeSlot)) stopReload(session);
     } else if (isConsumable(kind)) {
       if (this.survival.consume(session, kind)) takeFromSlot(slot, 1);
     } else if (isBackpack(kind) || isVest(kind) || isClothing(kind)) {
@@ -114,7 +114,9 @@ export class InventorySystem {
     if (!this.slotOf(session, from)) return;
     const { activeSlot } = state;
     const armed = heldWeapon(state) !== 'fists';
-    if (!moveSlot(state, from, to) || !armed) return;
+    if (!moveSlot(state, from, to)) return;
+    if (from === activeSlot || to === activeSlot) stopReload(session);
+    if (!armed) return;
     // Rearranging quick slots does not put away the weapon in hand.
     if (from === activeSlot && to < QUICK_SLOTS) state.activeSlot = to;
     if (to === activeSlot && from < QUICK_SLOTS) state.activeSlot = from;
@@ -133,6 +135,7 @@ export class InventorySystem {
       0.3,
     );
     this.putDown(point, kind, quantity, loaded);
+    if (index === state.activeSlot) stopReload(session);
   }
 
   /** Moves a whole slot into the safehouse stash. The rounds in a gun go in as ammunition. */
@@ -143,6 +146,7 @@ export class InventorySystem {
     const ammo = ammoFor(slot.kind);
     if (ammo && slot.loaded > 0) this.addToStash(ammo, slot.loaded);
     clearSlot(slot);
+    if (index === session.state.activeSlot) stopReload(session);
   }
 
   /** Takes one bundle out of the safehouse stash. */
