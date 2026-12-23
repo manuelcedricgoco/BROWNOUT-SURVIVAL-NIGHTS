@@ -1,3 +1,4 @@
+import { BUNKER } from '../constants/bunker.js';
 import { TICK_SECONDS } from '../constants/game.js';
 import {
   BOOST_FACTOR,
@@ -15,7 +16,12 @@ import {
   WEAKENED_REGEN_FACTOR,
 } from '../constants/player.js';
 import type { PlayerInput } from '../schemas/messages.js';
-import { groundHeight, resolveCircle } from './collision.js';
+import { floorHeight, groundHeight, isUnderground, resolveCircle } from './collision.js';
+
+/** The ground may drop this much in a tick, as on the ramp, before a player loses touch with it. */
+const STEP_DOWN = 0.3;
+/** Highest the feet get below the bunker's ceiling, so nobody looks through it. */
+const HIGHEST_UNDERGROUND = BUNKER.ceiling - 1.75;
 
 /** Everything player movement depends on. The server replicates it so clients can predict. */
 export interface MovementState {
@@ -66,10 +72,18 @@ export function stepMovement(state: MovementState, input: MovementInput): Moveme
   );
 
   const ground = groundHeight(position, PLAYER_RADIUS, state.y);
-  const grounded = state.y <= ground + 1e-6 && state.velocityY <= 0;
+  // Walking down the ramp is not falling.
+  const follows =
+    state.y <= floorHeight(state) + 1e-6 && state.y - ground <= STEP_DOWN && state.velocityY <= 0;
+  const feet = follows ? Math.min(state.y, ground) : state.y;
+  const grounded = feet <= ground + 1e-6 && state.velocityY <= 0;
   const jumping = grounded && input.jump && !state.exhausted && state.stamina >= JUMP_STAMINA;
   let velocityY = jumping ? JUMP_SPEED : grounded ? 0 : state.velocityY - GRAVITY * TICK_SECONDS;
-  let y = state.y + velocityY * TICK_SECONDS;
+  let y = feet + velocityY * TICK_SECONDS;
+  if (y > HIGHEST_UNDERGROUND && isUnderground(position)) {
+    y = HIGHEST_UNDERGROUND;
+    velocityY = Math.min(0, velocityY);
+  }
   if (y <= ground) {
     y = ground;
     velocityY = 0;

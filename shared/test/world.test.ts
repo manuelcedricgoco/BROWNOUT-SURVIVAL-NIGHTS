@@ -76,7 +76,8 @@ describe('world data', () => {
   it('does not overlap structures or block a barricade', () => {
     const overlaps = (a: Structure, b: Structure): boolean =>
       Math.abs(a.x - b.x) < (a.width + b.width) / 2 - 0.45 &&
-      Math.abs(a.z - b.z) < (a.depth + b.depth) / 2 - 0.45;
+      Math.abs(a.z - b.z) < (a.depth + b.depth) / 2 - 0.45 &&
+      Math.max(a.base ?? 0, b.base ?? 0) < Math.min(a.height, b.height);
     STRUCTURES.forEach((a, index) => {
       for (const b of STRUCTURES.slice(index + 1)) {
         expect(overlaps(a, b), `${JSON.stringify(a)} overlaps ${JSON.stringify(b)}`).toBe(false);

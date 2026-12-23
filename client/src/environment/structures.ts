@@ -120,7 +120,15 @@ function vehicle(
   };
 }
 
+const plain =
+  (color: string): Painter =>
+  (sketch, _glow, { x, z, width, depth, height, base = 0 }) => {
+    sketch.box(color, width, height - base, depth, { x, y: (height + base) / 2, z });
+  };
+
 export const PAINTERS: Readonly<Record<StructureKind, Painter>> = {
+  bunkerWall: plain('#6b6d66'),
+  earth: plain('#3c4a2c'),
   church: (sketch, glow, box) => {
     const { x, z, width, depth, height } = box;
     walls(sketch, '#9a8f7a', box);

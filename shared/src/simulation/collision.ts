@@ -1,3 +1,4 @@
+import { BUNKER, RAMP } from '../constants/bunker.js';
 import { WORLD_HALF_SIZE, type Point, type Structure } from '../constants/world.js';
 import { SQUARE_SIZE, TOWN, type StructureSet } from './StructureSet.js';
 
@@ -13,8 +14,26 @@ function clamp(value: number, min: number, max: number): number {
 
 /** Lets feet resting on a surface count as above it despite rounding. */
 const STEP_TOLERANCE = 0.01;
-/** Room a body needs to pass below something. */
-const HEADROOM = 1.8;
+
+/**
+ * Height of the ground: zero, down the ramp, or the floor of the bunker. Every position has only one, so
+ * the heights of zombies and items follow from where they are and are never sent.
+ */
+export function floorHeight({ x, z }: Point): number {
+  if (x > RAMP.fromX) return 0;
+  if (x > RAMP.toX) {
+    if (Math.abs(z - RAMP.z) > RAMP.width / 2) return 0;
+    return (BUNKER.floor * (RAMP.fromX - x)) / (RAMP.fromX - RAMP.toX);
+  }
+  const inside =
+    Math.abs(x - BUNKER.x) <= BUNKER.width / 2 && Math.abs(z - BUNKER.z) <= BUNKER.depth / 2;
+  return inside ? BUNKER.floor : 0;
+}
+
+/** Whether there is earth overhead. On the ramp there is sky. */
+export function isUnderground(point: Point): boolean {
+  return point.x <= RAMP.toX && floorHeight(point) < 0;
+}
 
 /**
  * Moves a circle out of every structure it overlaps and keeps it inside the world. Structures no
@@ -31,7 +50,7 @@ export function resolveCircle(
   // Two passes settle the corner case of being pushed from one box into its neighbour.
   for (let pass = 0; pass < 2; pass += 1) {
     for (const box of structures.at(x, z)) {
-      if (box.height <= feet + STEP_TOLERANCE || (box.base ?? 0) >= feet + HEADROOM) continue;
+      if (box.height <= feet + STEP_TOLERANCE || (box.base ?? 0) > feet) continue;
       const halfWidth = box.width / 2;
       const halfDepth = box.depth / 2;
       const nearestX = clamp(x, box.x - halfWidth, box.x + halfWidth);
@@ -66,9 +85,9 @@ export function groundHeight(
   feet: number,
   structures: StructureSet = TOWN,
 ): number {
+  let ground = floorHeight(position);
   // By far the most common case: standing on the ground, where nothing can be underneath.
-  if (feet <= 0) return 0;
-  let ground = 0;
+  if (feet <= ground) return ground;
   for (const box of structures.at(position.x, position.z)) {
     if (box.height > feet + STEP_TOLERANCE || box.height <= ground) continue;
     if (distanceToStructure(position, box) < radius) ground = box.height;

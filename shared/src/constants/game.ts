@@ -2,7 +2,7 @@ export const GAME_TITLE = 'BROWNOUT: SURVIVAL NIGHTS';
 export const GAME_TAGLINE = 'When the lights go out, the dead come alive.';
 
 /** Bump whenever the messages, room state or shared simulation change incompatibly. */
-export const PROTOCOL_VERSION = 5;
+export const PROTOCOL_VERSION = 6;
 
 export const MAX_PLAYERS_PER_ROOM = 8;
 export const TOTAL_NIGHTS = 7;

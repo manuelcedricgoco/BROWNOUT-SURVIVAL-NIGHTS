@@ -1,10 +1,12 @@
+import { BUNKER_STRUCTURES } from './bunker.js';
+
 /**
  * San Dalisay, a fictional rural town. Units are metres, the plaza is the origin, +x is east and
  * +z is north. Client and server build from this same data, so what a player sees is exactly what
  * the server collides against. shared/test/world.test.ts checks that nothing overlaps.
  */
 export const TOWN_NAME = 'San Dalisay';
-export const WORLD_HALF_SIZE = 60;
+export const WORLD_HALF_SIZE = 120;
 
 export type StructureKind =
   | 'church'
@@ -25,6 +27,8 @@ export type StructureKind =
   | 'truck'
   | 'wall'
   | 'crate'
+  | 'bunkerWall'
+  | 'earth'
   | 'tree';
 
 /** An axis-aligned box standing on the ground. x and z are its centre. */
@@ -166,6 +170,7 @@ export const STRUCTURES: readonly Structure[] = [
   box('crate', 19.5, 16, 1, 1, 0.8),
   box('crate', -21.5, 3, 1, 1, 0.8),
   box('crate', 23.5, -13, 1, 1, 0.8),
+  ...BUNKER_STRUCTURES,
   ...TREES.map(({ x, z }) => box('tree', x, z, 0.6, 0.6, 7)),
 ];
 
