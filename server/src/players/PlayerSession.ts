@@ -55,6 +55,7 @@ export interface PlayerSession {
   /** Seconds left. They only pass while the player is on their feet and connected. */
   bandageSeconds: number;
   boostSeconds: number;
+  slowSeconds: number;
   /** The gun being reloaded. Reloading stops when it is no longer the one in hand. */
   reload: { readonly slot: number; readonly weapon: WeaponId; readonly doneAt: number } | null;
 }
@@ -90,6 +91,7 @@ export function createSession(options: {
     nextPickUpAt: 0,
     bandageSeconds: 0,
     boostSeconds: 0,
+    slowSeconds: 0,
     reload: null,
   };
 }

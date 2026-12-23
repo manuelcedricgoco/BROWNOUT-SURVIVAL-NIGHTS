@@ -4,6 +4,8 @@ import {
   BLEEDOUT_SECONDS,
   CLOTHING,
   CONSUMABLES,
+  distanceSquared,
+  hasLineOfSight,
   HUNGER_DRAIN_PER_SECOND,
   INFECTION_DAMAGE_PER_SECOND,
   MAX_BATTERY,
@@ -19,6 +21,8 @@ import {
   WORK_SECONDS,
   ZOMBIES,
   type ConsumableKind,
+  type PlayerState,
+  type Point,
   type ZombieKind,
 } from '@brownout/shared';
 import type { PlayerSession } from '../players/PlayerSession.js';
@@ -34,6 +38,8 @@ const REFILLS = {
 
 /** An item is kept when it would restore less than this, or add fewer seconds than this. */
 const MIN_BENEFIT = 5;
+/** Height at which spores spread, in metres. */
+const SPORE_HEIGHT = 1;
 
 /** Health, infection, hunger, thirst, bleeding out, reviving and flashlight batteries. */
 export class SurvivalSystem {
@@ -50,9 +56,11 @@ export class SurvivalSystem {
       if (active) {
         session.bandageSeconds = Math.max(0, session.bandageSeconds - dt);
         session.boostSeconds = Math.max(0, session.boostSeconds - dt);
+        session.slowSeconds = Math.max(0, session.slowSeconds - dt);
       }
       state.bandaged = state.infected && session.bandageSeconds > 0;
       state.boosted = session.boostSeconds > 0;
+      state.slowed = session.slowSeconds > 0;
       if (active) this.updateNeeds(session, dt);
 
       // Bleeding pauses during a revive so a save at the last second works.
@@ -72,18 +80,21 @@ export class SurvivalSystem {
   bite(session: PlayerSession, kind: ZombieKind): void {
     const { state } = session;
     if (state.status !== 'alive') return;
-    const vest = state.vest === '' ? null : VESTS[state.vest];
-    const clothing = state.clothing === '' ? null : CLOTHING[state.clothing];
-    const { damage, infectionChance } = ZOMBIES[kind];
-    const chance = infectionChance * (clothing?.infectionFactor ?? 1);
-    if (!state.infected && this.world.random() < chance) {
-      state.infected = true;
-      session.bandageSeconds = 0;
+    const { damage, infectionChance, slowSeconds = 0 } = ZOMBIES[kind];
+    this.expose(session, infectionChance);
+    session.slowSeconds = Math.max(session.slowSeconds, slowSeconds);
+    this.damage(session, damage * unprotected(state));
+  }
+
+  /** What a killed zombie leaves in the air may infect everyone around it. */
+  releaseSpores(at: Point, kind: ZombieKind): void {
+    const { spores } = ZOMBIES[kind];
+    if (!spores) return;
+    for (const session of this.world.activeSessions()) {
+      const { state } = session;
+      if (distanceSquared(at, state) > spores.radius ** 2) continue;
+      if (hasLineOfSight(at, state, SPORE_HEIGHT)) this.expose(session, spores.infectionChance);
     }
-    this.damage(
-      session,
-      damage * (1 - (vest?.protection ?? 0)) * (1 - (clothing?.protection ?? 0)),
-    );
   }
 
   damage(session: PlayerSession, amount: number): void {
@@ -153,6 +164,15 @@ export class SurvivalSystem {
     state.flashlightOn = !state.flashlightOn && state.battery > 0;
   }
 
+  /** Infects by chance. Clothing makes it less likely. */
+  private expose(session: PlayerSession, chance: number): void {
+    const { state } = session;
+    const factor = state.clothing === '' ? 1 : CLOTHING[state.clothing].infectionFactor;
+    if (state.infected || this.world.random() >= chance * factor) return;
+    state.infected = true;
+    session.bandageSeconds = 0;
+  }
+
   /** Lowers health without the signs of being hit, and brings the player down at zero. */
   private loseHealth(session: PlayerSession, amount: number): void {
     const { state } = session;
@@ -188,4 +208,12 @@ export class SurvivalSystem {
       this.loseHealth(session, INFECTION_DAMAGE_PER_SECOND * factor * dt);
     }
   }
+}
+
+/** The share of a hit that gets through a vest and clothing. */
+function unprotected({ vest, clothing }: PlayerState): number {
+  return (
+    (1 - (vest === '' ? 0 : VESTS[vest].protection)) *
+    (1 - (clothing === '' ? 0 : CLOTHING[clothing].protection))
+  );
 }

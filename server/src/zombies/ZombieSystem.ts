@@ -35,7 +35,7 @@ export class ZombieSystem {
 
   constructor(
     private readonly world: World,
-    survival: SurvivalSystem,
+    private readonly survival: SurvivalSystem,
     barricades: BarricadeSystem,
   ) {
     const mover = new ZombieMover(world, barricades);
@@ -88,6 +88,7 @@ export class ZombieSystem {
     publish(zombie);
     world.zombies.delete(zombie.id);
     this.brain.forget(zombie.id);
+    this.survival.releaseSpores(zombie.state, zombie.state.kind);
     this.corpses.push({ id: zombie.id, removeAt: world.now + CORPSE_MS });
     world.emit({
       type: ServerMessage.ZombieDied,
