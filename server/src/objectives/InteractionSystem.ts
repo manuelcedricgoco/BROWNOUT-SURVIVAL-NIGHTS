@@ -81,8 +81,9 @@ export class InteractionSystem {
         return this.work(session, `mend ${interaction.id}`, WORK_SECONDS.mend, dt, () =>
           vehicles.mend(session, interaction.id),
         );
-      // The stash is a menu on the client; its transfers arrive as messages.
+      // Menus on the client; what is chosen there arrives as messages.
       case 'stash':
+      case 'table':
       case 'trunk':
       case 'unavailable':
         return 0;

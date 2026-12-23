@@ -60,6 +60,29 @@ const WEAPON_SHAPES: Readonly<Record<WeaponId, (sketch: MeshSketch) => void>> = 
     sketch.box('#3a2a20', 0.028, 0.034, 0.15, { z: -0.065 });
     sketch.blob('#a8843c', 0.05, 0.05, { z: -0.155 });
   },
+  // A piece of wood with nails through its thick end.
+  spikedBat: (sketch) => {
+    tube(sketch, '#8a6a40', 0.055, 0.3, 0, 0.42);
+    tube(sketch, '#7c5d37', 0.036, 0.4, 0, 0.12);
+    tube(sketch, '#3a3330', 0.042, 0.13, 0, -0.07);
+    for (const [z, turn] of [
+      [0.34, 0],
+      [0.42, Math.PI / 2],
+      [0.5, Math.PI / 4],
+      [0.54, -Math.PI / 4],
+    ] as const) {
+      sketch.box(EDGE, 0.13, 0.008, 0.008, { z, rotateZ: turn });
+    }
+  },
+  // A bottle, neck up, with a burning rag in it.
+  molotov: (sketch) => {
+    sketch.cylinder('#5f8a4f', { height: 0.16, bottom: 0.075, sides: 8 }, { y: 0.02 });
+    sketch.cylinder('#c98a2e', { height: 0.09, bottom: 0.078, sides: 8 }, { y: -0.01 });
+    sketch.cylinder('#5f8a4f', { height: 0.05, bottom: 0.075, top: 0.03, sides: 8 }, { y: 0.125 });
+    sketch.cylinder('#5f8a4f', { height: 0.05, bottom: 0.03, sides: 6 }, { y: 0.17 });
+    sketch.box('#e6dfca', 0.026, 0.05, 0.026, { y: 0.21, rotateZ: 0.2 });
+    sketch.glow('#ff9a2e', 0.03, 0.045, 0.03, { y: 0.25, rotateY: 0.6 });
+  },
   pistol: (sketch) => {
     sketch.box(GUNMETAL, 0.03, 0.04, 0.19, { y: 0.03, z: 0.03 });
     sketch.box(DARK, 0.028, 0.03, 0.15, { z: 0.04 });
@@ -132,6 +155,8 @@ export function drawHands(id: WeaponId, sketch: MeshSketch): void {
     case 'bolo':
     case 'machete':
     case 'sword':
+    case 'spikedBat':
+    case 'molotov':
       sketch.box(HAND, 0.055, 0.07, 0.08, { z: -0.07 });
       sketch.box(SLEEVE, 0.07, 0.08, 0.2, { y: -0.03, z: -0.2, rotateX: 0.2 });
       return;
@@ -157,6 +182,8 @@ export const MUZZLE_Z: Readonly<Record<WeaponId, number>> = {
   bolo: 0,
   machete: 0,
   sword: 0,
+  spikedBat: 0,
+  molotov: 0,
   pistol: 0.15,
   shotgun: 0.47,
   semiAuto: 0.55,

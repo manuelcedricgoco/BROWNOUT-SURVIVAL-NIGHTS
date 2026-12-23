@@ -18,15 +18,16 @@ import {
   STASH,
   type BarricadeId,
   type Point,
-  type Structure,
 } from '../constants/world.js';
 import type { GamePhase, PlayerStatus } from '../types/game.js';
 import {
   distanceSquared,
   distanceToStructure,
   hasLineOfSight,
+  nearestEdge,
   type Standing,
 } from './collision.js';
+import { atTable } from './crafting.js';
 import { bodyOf, toVehicle } from './driving.js';
 import { canPickUp, countOf, type Outfit } from './slots.js';
 import { freeSeat, type ReadableMap, type Rider, type VehicleView } from './vehicles.js';
@@ -43,6 +44,7 @@ export type Interaction =
   | { type: 'refill' }
   | { type: 'barricade'; id: BarricadeId }
   | { type: 'stash' }
+  | { type: 'table' }
   | { type: 'unlock' | 'enter' | 'mend' | 'trunk'; id: VehicleKind }
   | { type: 'exit' }
   /** Something is in reach, but the player lacks what it needs. Only used for prompts. */
@@ -101,7 +103,8 @@ export function findInteraction(
 
   const atWater = WATER_SOURCES.some((source) => {
     return (
-      distanceToStructure(player, source) <= INTERACT_RANGE && reachable(edgeOf(source, player))
+      distanceToStructure(player, source) <= INTERACT_RANGE &&
+      reachable(nearestEdge(source, player))
     );
   });
   if (atWater && countOf(player, 'emptyBottle') > 0) return { type: 'refill' };
@@ -121,6 +124,8 @@ export function findInteraction(
     if (countOf(player, 'wood') > 0) return { type: 'barricade', id };
     unavailable ??= { type: 'unavailable', reason: 'needsWood' };
   }
+
+  if (atTable(player)) return { type: 'table' };
 
   if (nearest(state.items, player, range, reachable) !== null) {
     unavailable ??= { type: 'unavailable', reason: 'noRoom' };
@@ -228,15 +233,6 @@ function useVehicle(
   if (wreck) return { type: 'unavailable', reason: 'wrecked', id };
   if (freeSeat(players, id) === null) return { type: 'unavailable', reason: 'noSeat', id };
   return { type: 'enter', id };
-}
-
-/** The point of a structure closest to someone, just outside it, so it is not in its own way. */
-function edgeOf(box: Structure, from: Point): Point {
-  const clamp = (value: number, middle: number, size: number): number => {
-    const reach = size / 2 + 0.01;
-    return Math.min(middle + reach, Math.max(middle - reach, value));
-  };
-  return { x: clamp(from.x, box.x, box.width), z: clamp(from.z, box.z, box.depth) };
 }
 
 function nearest<T extends Point>(

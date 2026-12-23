@@ -1,6 +1,6 @@
 import { wallAlong, wallsAround, type Rectangle } from './buildings.js';
 import { BUNKER } from './bunker.js';
-import type { ItemKind } from './items.js';
+import { MATERIAL_KINDS, type ItemKind } from './items.js';
 import type { Point, Structure, StructureKind } from './world.js';
 
 /** Places worth a walk. Players and zombies can enter all of them. */
@@ -18,6 +18,8 @@ export interface Place extends Rectangle {
   /** Zombies waiting there by day, before night and team size add to them. */
   readonly residents: number;
   readonly loot: readonly Loot[];
+  /** Piles for crafting, the same for teams of every size. */
+  readonly materials: readonly Loot[];
 }
 
 const MEDICINE = ['cure', 'bandage', 'firstAidKit', 'pills'] as const;
@@ -54,6 +56,10 @@ export const PLACES: Readonly<Record<PlaceId, Place>> = {
       { kinds: MEDICINE, count: 3 },
       { kinds: [...FOOD, ...DRINKS], count: 1 },
     ],
+    materials: [
+      { kinds: ['cloth'], count: 1 },
+      { kinds: ['tape'], count: 1 },
+    ],
   },
   school: {
     name: 'San Dalisay Elementary School',
@@ -63,18 +69,27 @@ export const PLACES: Readonly<Record<PlaceId, Place>> = {
       { kinds: BACKPACKS, count: 1 },
       { kinds: [...CLOTHES, 'battery'], count: 2 },
     ],
+    materials: [
+      { kinds: ['cloth'], count: 1 },
+      { kinds: ['tape'], count: 1 },
+    ],
   },
   market: {
     name: 'Public Market',
     ...{ x: 30, z: 10, width: 18, depth: 14 },
     residents: 1,
     loot: [{ kinds: [...FOOD, ...DRINKS, ...CLOTHES], count: 2 }],
+    materials: [
+      { kinds: ['cloth'], count: 1 },
+      { kinds: ['nails'], count: 1 },
+    ],
   },
   stores: {
     name: 'Highway Stores',
     ...{ x: 96, z: -6, width: 9, depth: 27 },
     residents: 2,
     loot: [{ kinds: ALL_BUT_GUNS, count: 4 }],
+    materials: [{ kinds: MATERIAL_KINDS, count: 2 }],
   },
   base: {
     name: 'Camp Dalisay',
@@ -84,6 +99,7 @@ export const PLACES: Readonly<Record<PlaceId, Place>> = {
       { kinds: [...GUNS, ...VESTS], count: 2 },
       { kinds: AMMUNITION, count: 2 },
     ],
+    materials: [{ kinds: ['gunpowder'], count: 2 }],
   },
   bunker: {
     name: 'The Bunker',
@@ -95,12 +111,28 @@ export const PLACES: Readonly<Record<PlaceId, Place>> = {
       { kinds: ['cure'], count: 1 },
       { kinds: [...GUNS, ...VESTS], count: 1 },
     ],
+    materials: [{ kinds: ['gunpowder'], count: 1 }],
   },
 };
+
+/** Piles for crafting around the plaza. */
+export const TOWN_MATERIALS: readonly Loot[] = [
+  { kinds: ['cloth'], count: 1 },
+  { kinds: ['tape'], count: 1 },
+  { kinds: ['nails'], count: 1 },
+  { kinds: ['gunpowder'], count: 1 },
+];
 
 /** Found on the farms and at the houses between the places. */
 export const OUTSKIRTS_LOOT: readonly Loot[] = [
   { kinds: [...BLADES, ...FOOD, ...CLOTHES, 'energyDrink', 'bandage'], count: 6 },
+];
+
+/** With scrap and wood, so that crafting does not take what the night needs. */
+export const OUTSKIRTS_MATERIALS: readonly Loot[] = [
+  { kinds: ['nails'], count: 2 },
+  { kinds: ['scrap'], count: 2 },
+  { kinds: ['wood'], count: 2 },
 ];
 
 /** The place a point lies in, if any. */

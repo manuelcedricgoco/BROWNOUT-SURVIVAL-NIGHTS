@@ -324,3 +324,12 @@ export function distanceToStructure(point: Point, box: Structure): number {
   const dz = Math.max(0, Math.abs(point.z - box.z) - box.depth / 2);
   return Math.hypot(dx, dz);
 }
+
+/** The point of a structure closest to someone, just outside it, so it is not in its own way. */
+export function nearestEdge(box: Structure, from: Point): Point {
+  const clamp = (value: number, middle: number, size: number): number => {
+    const reach = size / 2 + 0.01;
+    return Math.min(middle + reach, Math.max(middle - reach, value));
+  };
+  return { x: clamp(from.x, box.x, box.width), z: clamp(from.z, box.z, box.depth) };
+}

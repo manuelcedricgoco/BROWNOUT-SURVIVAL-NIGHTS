@@ -108,6 +108,8 @@ function describe(
       return 'Hold to refill bottles';
     case 'stash':
       return 'Open the team stash';
+    case 'table':
+      return 'Use the crafting table';
     case 'unlock':
       return `Hold to unlock the ${VEHICLES[interaction.id].name}`;
     case 'enter': {

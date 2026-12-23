@@ -259,4 +259,48 @@ export const ITEM_SHAPES: Readonly<Record<ItemKind, Draw>> = {
     sketch.box('#8e2a1b', 0.22, 0.06, 0.08, { y: 0.32 });
     sketch.cylinder('#2a2a2a', { height: 0.12, bottom: 0.09 }, { x: 0.14, y: 0.3 });
   },
+
+  // Folded, with the end of the last fold showing.
+  cloth: (sketch) => {
+    sketch.box('#7f9db5', 0.44, 0.07, 0.34, { y: -0.07 });
+    sketch.box('#93afc4', 0.43, 0.06, 0.33, { x: 0.01 });
+    sketch.box('#7f9db5', 0.42, 0.06, 0.32, { y: 0.065 });
+    for (const x of [-0.12, 0.1]) sketch.box('#c9553f', 0.04, 0.005, 0.325, { x, y: 0.097 });
+  },
+  tape: (sketch) => {
+    const lying = { rotateX: Math.PI / 2 - 0.5 };
+    sketch.cylinder('#a9b0b4', { height: 0.12, bottom: 0.36, sides: 14 }, lying);
+    sketch.cylinder('#c9a878', { height: 0.13, bottom: 0.2, sides: 12 }, lying);
+    sketch.cylinder('#2a2622', { height: 0.135, bottom: 0.16, sides: 12 }, lying);
+  },
+  nails: (sketch) => {
+    sketch.box('#a07a4a', 0.34, 0.14, 0.24, { y: -0.08 });
+    for (const [x, z, lean] of [
+      [-0.11, -0.05, 0.25],
+      [-0.04, 0.05, -0.2],
+      [0.03, -0.04, 0.1],
+      [0.11, 0.03, -0.3],
+    ] as const) {
+      sketch.cylinder('#aab2b7', { height: 0.24, bottom: 0.022 }, { x, y: 0.07, z, rotateZ: lean });
+      sketch.cylinder(
+        '#d0d6d9',
+        { height: 0.02, bottom: 0.06, sides: 8 },
+        { x: x - Math.sin(lean) * 0.12, y: 0.07 + Math.cos(lean) * 0.12, z, rotateZ: lean },
+      );
+    }
+  },
+  gunpowder: (sketch) => {
+    sketch.cylinder('#3b3f44', { height: 0.3, bottom: 0.26, sides: 10 });
+    sketch.cylinder('#d8a23a', { height: 0.11, bottom: 0.265, sides: 10 }, { y: -0.01 });
+    sketch.cylinder('#22252a', { height: 0.06, bottom: 0.2, sides: 10 }, { y: 0.17 });
+  },
+  steelPlate: (sketch) => {
+    const leaning = { rotateX: 0.25 };
+    sketch.box('#8b959b', 0.6, 0.44, 0.03, leaning);
+    for (const x of [-0.25, 0.25]) {
+      for (const y of [-0.17, 0.17]) {
+        sketch.box('#d0d6d9', 0.05, 0.05, 0.05, { ...leaning, x, y, z: y * 0.25 });
+      }
+    }
+  },
 };

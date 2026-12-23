@@ -238,6 +238,16 @@ export const PAINTERS: Readonly<Record<StructureKind, Painter>> = {
       sketch.box('#23281c', 0.1, height + 0.02, depth + 0.1, { x: x + side, y: height / 2, z });
     }
   },
+  craftingTable: (sketch, _glow, { x, z, width, depth, height }) => {
+    sketch.box('#8a6a40', width, 0.09, depth, { x, y: height - 0.045, z });
+    sketch.box('#6b4f2e', width - 0.1, 0.06, depth - 0.16, { x, y: 0.25, z });
+    for (const side of [-1, 1]) {
+      for (const end of [-1, 1]) {
+        const at = { x: x + side * (width / 2 - 0.06), z: z + end * (depth / 2 - 0.06) };
+        sketch.box('#6b4f2e', 0.1, height - 0.09, 0.1, { ...at, y: (height - 0.09) / 2 });
+      }
+    }
+  },
   generator: (sketch, _glow, { x, z, width, depth, height }) => {
     sketch.box('#b5662a', width, height * 0.72, depth, { x, y: 0.15 + height * 0.36, z });
     sketch.box('#2a2a2a', width + 0.1, 0.2, depth + 0.1, { x, y: 0.1, z });

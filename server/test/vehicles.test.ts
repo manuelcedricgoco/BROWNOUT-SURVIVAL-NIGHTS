@@ -214,8 +214,8 @@ describe('seats', () => {
     press(ana);
     expect(ana.state.vehicle).toBe('');
     // Against the outside of the safehouse's east wall.
-    Object.assign(vehicle('tricycle'), { x: 7.2, z: -17, yaw: 0 });
-    Object.assign(ana.state, { x: 5.3, z: -17 });
+    Object.assign(vehicle('tricycle'), { x: 7.2, z: -13.6, yaw: 0 });
+    Object.assign(ana.state, { x: 5.3, z: -13.6 });
     press(ana);
     expect(ana.state.vehicle).toBe('');
   });

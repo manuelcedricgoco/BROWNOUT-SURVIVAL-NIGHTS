@@ -4,6 +4,8 @@ export const WEAPON_IDS = [
   'bolo',
   'machete',
   'sword',
+  'spikedBat',
+  'molotov',
   'pistol',
   'shotgun',
   'semiAuto',
@@ -39,6 +41,8 @@ export interface WeaponDefinition {
   readonly reloadMs: number;
   /** How far away an attack can be heard, in metres. */
   readonly noise: number;
+  /** Leaves the hand and is used up. What it does then is in constants/fire.ts. */
+  readonly thrown?: true;
 }
 
 function melee(
@@ -64,6 +68,11 @@ export const WEAPONS: Readonly<Record<WeaponId, WeaponDefinition>> = {
   bolo: melee('Bolo', { damage: 45, range: 2.4, cooldownMs: 600, noise: 7 }),
   machete: melee('Machete', { damage: 55, range: 2.4, cooldownMs: 600, noise: 7 }),
   sword: melee('Sword', { damage: 70, range: 2.8, cooldownMs: 750, noise: 7 }),
+  spikedBat: melee('Spiked bat', { damage: 62, range: 2.5, cooldownMs: 700, noise: 7 }),
+  molotov: {
+    ...melee('Molotov cocktail', { damage: 0, range: 0, cooldownMs: 1000, noise: 4 }),
+    thrown: true,
+  },
   pistol: {
     name: 'Service pistol',
     damage: 34,

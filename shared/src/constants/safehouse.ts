@@ -11,6 +11,9 @@ export const WORK_SECONDS = {
   refill: 1.5,
   unlock: 1.5,
   mend: 1.5,
+  plate: 1.5,
+  /** At the table, without holding the button. */
+  craft: 2,
   /** The driver pours, with the reload button. */
   pour: 2,
 } as const;

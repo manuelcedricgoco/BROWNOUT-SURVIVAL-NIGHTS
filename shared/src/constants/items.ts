@@ -37,6 +37,10 @@ export type BackpackKind = (typeof BACKPACK_KINDS)[number];
 export const KEY_KINDS = ['tricycleKey', 'motorcycleKey', 'policeKey', 'sportsKey'] as const;
 export type KeyKind = (typeof KEY_KINDS)[number];
 
+/** Only good for making something else; see RECIPES. */
+export const MATERIAL_KINDS = ['cloth', 'tape', 'nails', 'gunpowder'] as const;
+export type MaterialKind = (typeof MATERIAL_KINDS)[number];
+
 export const ITEM_KINDS = [
   ...WEAPON_ITEMS,
   ...AMMO_KINDS,
@@ -50,6 +54,9 @@ export const ITEM_KINDS = [
   'wood',
   'scrap',
   'fuel',
+  ...MATERIAL_KINDS,
+  /** Bolted over a barricade's boards. */
+  'steelPlate',
 ] as const;
 export type ItemKind = (typeof ITEM_KINDS)[number];
 
@@ -92,6 +99,9 @@ export const ITEMS: Readonly<Record<ItemKind, ItemDefinition>> = {
   bolo: single(WEAPONS.bolo.name, BLADE_AREAS),
   machete: single(WEAPONS.machete.name, BLADE_AREAS, find(3, 1)),
   sword: single(WEAPONS.sword.name, BLADE_AREAS, find(1, 2)),
+  // These two are only ever made; see RECIPES.
+  spikedBat: single(WEAPONS.spikedBat.name, []),
+  molotov: { name: WEAPONS.molotov.name, stack: 3, bundle: 1, areas: [] },
   pistol: single(WEAPONS.pistol.name, GUN_AREAS, find(1, 1)),
   shotgun: single(WEAPONS.shotgun.name, ['farm', 'home'], find(2, 2)),
   semiAuto: single(WEAPONS.semiAuto.name, GUN_AREAS, find(2, 3)),
@@ -148,6 +158,12 @@ export const ITEMS: Readonly<Record<ItemKind, ItemDefinition>> = {
   scrap: { name: 'Scrap', stack: 10, bundle: 1, areas: ['garage', 'plaza', 'home'] },
   // One can to a slot and three to a player, so that fetching fuel stays work for the team.
   fuel: single('Fuel can', ['garage', 'farm', 'plaza'], { limit: 3 }),
+
+  cloth: { name: 'Cloth', stack: 10, bundle: 2, areas: ['home'] },
+  tape: { name: 'Tape', stack: 10, bundle: 1, areas: ['garage'] },
+  nails: { name: 'Nails', stack: 10, bundle: 2, areas: ['garage'] },
+  gunpowder: { name: 'Gunpowder', stack: 10, bundle: 1, areas: ['plaza'] },
+  steelPlate: { name: 'Steel plate', stack: 3, bundle: 1, areas: [] },
 };
 
 /** What one unit does to whoever uses it. */
@@ -229,3 +245,4 @@ export const isClothing = isOneOf(CLOTHING_KINDS);
 export const isVest = isOneOf(VEST_KINDS);
 export const isKey = isOneOf(KEY_KINDS);
 export const isBackpack = isOneOf(BACKPACK_KINDS);
+export const isMaterial = isOneOf(MATERIAL_KINDS);

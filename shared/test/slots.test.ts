@@ -113,9 +113,11 @@ describe('items', () => {
   it('never hands out more at once than fits in one slot', () => {
     for (const kind of ITEM_KINDS) {
       expect(ITEMS[kind].bundle, kind).toBeLessThanOrEqual(ITEMS[kind].stack);
-      // An empty bottle is only what is left of a full one, and keys have places of their own.
-      if (kind !== 'emptyBottle' && !isKey(kind))
-        expect(ITEMS[kind].areas.length, kind).toBeGreaterThan(0);
+      // Keys have places of their own.
+      if (isKey(kind)) continue;
+      const onlyMade = ['emptyBottle', 'spikedBat', 'molotov', 'steelPlate'].includes(kind);
+      if (onlyMade) expect(ITEMS[kind].areas, kind).toEqual([]);
+      else expect(ITEMS[kind].areas.length, kind).toBeGreaterThan(0);
     }
   });
 

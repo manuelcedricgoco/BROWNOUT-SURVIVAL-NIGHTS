@@ -4,8 +4,10 @@ import {
   ITEM_KINDS,
   ITEMS,
   OUTSKIRTS_LOOT,
+  OUTSKIRTS_MATERIALS,
   PLACE_IDS,
   PLACES,
+  TOWN_MATERIALS,
   WEAPON_ITEMS,
   WEAPONS,
   type AmmoKind,
@@ -97,6 +99,19 @@ export function planSupplies(
   search(OUTSKIRTS_LOOT, 'outskirts');
   // For vehicles, on top of what the generator needs.
   supplies.push({ kind: 'fuel', quantity: 1, place: 'outskirts' });
+
+  // What crafting takes comes last, because it is the easiest to do without.
+  const layMaterials = (materials: readonly Loot[], place: Supply['place']): void => {
+    for (const { kinds, count } of materials) {
+      for (let left = count; left > 0; left -= 1) {
+        const kind = kinds[Math.floor(random() * kinds.length)];
+        if (kind) supplies.push({ kind, quantity: pile * ITEMS[kind].bundle, place });
+      }
+    }
+  };
+  layMaterials(TOWN_MATERIALS, 'town');
+  for (const id of PLACE_IDS) layMaterials(PLACES[id].materials, id);
+  layMaterials(OUTSKIRTS_MATERIALS, 'outskirts');
   return supplies;
 }
 

@@ -51,6 +51,8 @@ export function weaponSound(id: WeaponId): SoundName {
     case 'bolo':
     case 'machete':
     case 'sword':
+    case 'spikedBat':
+    case 'molotov':
       return 'bolo';
     case 'pistol':
     case 'shotgun':

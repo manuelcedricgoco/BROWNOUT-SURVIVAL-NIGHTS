@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   AMMO_KINDS,
+  isMaterial,
   isWeaponItem,
   ITEMS,
   NIGHTS,
@@ -8,6 +9,8 @@ import {
   PLACE_IDS,
   placeAt,
   PLACES,
+  RECIPE_IDS,
+  RECIPES,
   WEAPON_ITEMS,
   WEAPONS,
   type ItemKind,
@@ -46,8 +49,8 @@ describe('supplies', () => {
       const counted: Partial<Record<ItemKind, number>> = {};
       for (const { kind, quantity, x, z } of items.values()) {
         if (Math.hypot(x, z) > 65 || placeAt({ x, z })) {
-          // One can for the vehicles is meant to be there.
-          const spare = kind === 'fuel' && !placeAt({ x, z });
+          // A can for the vehicles is meant to be there, and what crafting takes.
+          const spare = !placeAt({ x, z });
           if (essentials.includes(kind) && !spare) throw new Error(`${kind} at ${x}, ${z}`);
           continue;
         }
@@ -83,7 +86,12 @@ describe('supplies', () => {
     const random = seeded(players);
     for (let day = 0; day < 50; day += 1) {
       const night = NIGHTS[day % NIGHTS.length]!;
-      const supplies = planSupplies(night, players, new Set(), random);
+      const planned = planSupplies(night, players, new Set(), random);
+      // Materials come last. Their own test is below.
+      const supplies = planned.slice(
+        0,
+        planned.findIndex(({ kind }) => isMaterial(kind)),
+      );
       const from = (place: Supply['place']) => supplies.filter((supply) => supply.place === place);
       for (const id of PLACE_IDS) check(from(id), PLACES[id].loot, Math.floor(players / 3), id);
       const outskirts = from('outskirts');
@@ -119,12 +127,57 @@ describe('supplies', () => {
       const expected = PLACES[id].loot.reduce((sum, { count }) => sum + count, 2);
       expect(found.get(id), id).toBeGreaterThanOrEqual(expected);
     }
-    // Six finds and a can of fuel.
-    expect(found.get('outskirts')).toBe(7);
+    // Six finds, a can of fuel, and two piles each of nails, scrap and wood.
+    expect(found.get('outskirts')).toBe(13);
   });
 
-  it('drops nothing for lack of room', () => {
+  it.each([1, 4, 5, 8])('lays out materials where they make sense for %i players', (players) => {
+    const random = seeded(players);
+    const size = players > 4 ? 2 : 1;
+    for (let day = 0; day < 50; day += 1) {
+      const planned = planSupplies(NIGHTS[day % NIGHTS.length]!, players, EVERY_GUN, random);
+      const materials = planned.slice(planned.findIndex(({ kind }) => isMaterial(kind)));
+      const piles = (place: Supply['place']): string =>
+        materials
+          .filter((supply) => supply.place === place)
+          .map(({ kind, quantity }) => `${quantity / size} ${kind}`)
+          .sort()
+          .join(', ');
+      expect(piles('town')).toBe('1 gunpowder, 1 tape, 2 cloth, 2 nails');
+      expect(piles('hospital')).toBe('1 tape, 2 cloth');
+      expect(piles('school')).toBe('1 tape, 2 cloth');
+      expect(piles('market')).toBe('2 cloth, 2 nails');
+      expect(piles('base')).toBe('1 gunpowder, 1 gunpowder');
+      expect(piles('bunker')).toBe('1 gunpowder');
+      expect(piles('outskirts')).toBe('1 scrap, 1 scrap, 1 wood, 1 wood, 2 nails, 2 nails');
+      const stores = materials.filter(({ place }) => place === 'stores');
+      expect(stores).toHaveLength(2);
+      for (const { kind } of stores) expect(isMaterial(kind), kind).toBe(true);
+    }
+  });
+
+  it('hold everything that recipes need, and nothing that is only ever made', () => {
+    const found = new Set<ItemKind>();
+    const random = seeded(5);
+    for (let day = 0; day < 200; day += 1) {
+      const night = NIGHTS[day % NIGHTS.length]!;
+      for (const { kind } of planSupplies(night, 1 + (day % 8), EVERY_GUN, random)) found.add(kind);
+    }
+    for (const kind of ['spikedBat', 'molotov', 'steelPlate'] as const) {
+      expect(found.has(kind), kind).toBe(false);
+    }
+    // Empty bottles are what is left after drinking.
+    const had = new Set<ItemKind>([...found, ...RECIPE_IDS, 'emptyBottle']);
+    for (const id of RECIPE_IDS) {
+      for (const { kind } of RECIPES[id].needs)
+        expect(had.has(kind), `${kind} for ${id}`).toBe(true);
+    }
+  });
+
+  it('drops nothing but materials for lack of room, and those rarely', () => {
     const night = NIGHTS[6]!;
+    let dropped = 0;
+    let days = 0;
     for (let players = 1; players <= 8; players += 1) {
       const { inventory, world } = laidOut(1, players, players);
       const random = seeded(players);
@@ -132,8 +185,17 @@ describe('supplies', () => {
         const supplies = planSupplies(night, players, EVERY_GUN, random);
         world.state.items.clear();
         inventory.layOut(supplies);
-        expect(world.state.items.size, `${players} players`).toBe(supplies.length);
+        const lying = new Map<string, number>();
+        const count = (kind: ItemKind, by: number) => lying.set(kind, (lying.get(kind) ?? 0) + by);
+        for (const { kind } of world.state.items.values()) count(kind, 1);
+        for (const { kind } of supplies) count(kind, -1);
+        for (const [kind, difference] of lying) {
+          if (difference !== 0) expect(isMaterial(kind), `${kind}`).toBe(true);
+        }
+        dropped += supplies.length - world.state.items.size;
+        days += 1;
       }
     }
+    expect(dropped / days).toBeLessThan(1);
   });
 });

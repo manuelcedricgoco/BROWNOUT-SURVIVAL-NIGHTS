@@ -303,13 +303,13 @@ describe('findInteraction', () => {
   it('does not reach through walls, but over a counter', () => {
     // On both sides of the safehouse's east wall.
     const [inside, outside] = [
-      { x: 5.2, z: -17 },
-      { x: 6.8, z: -17 },
+      { x: 5.2, z: -13.4 },
+      { x: 6.8, z: -13.4 },
     ];
     const items = new Map([['i', { ...outside, kind: 'sardines' as const }]]);
     const players = new Map([['b', { ...outside, status: 'downed' as const }]]);
     expect(findInteraction({ ...state, items, players }, carrying(inside), 'a')).toBeNull();
-    const beside = carrying({ x: 6.8, z: -15.5 });
+    const beside = carrying({ x: 6.8, z: -14.9 });
     expect(findInteraction({ ...state, items }, beside, 'a')).toEqual({ type: 'pickUp', id: 'i' });
     expect(findInteraction({ ...state, players }, beside, 'a')).toEqual({
       type: 'revive',

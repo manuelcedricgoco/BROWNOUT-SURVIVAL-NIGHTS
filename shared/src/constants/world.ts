@@ -20,6 +20,7 @@ export type StructureKind =
   | 'garage'
   | 'safehouseWall'
   | 'stash'
+  | 'craftingTable'
   | 'generator'
   | 'jeepney'
   | 'car'
@@ -110,6 +111,8 @@ const SAFEHOUSE_WALLS: readonly Structure[] = [
 
 /** Shared storage inside the safehouse. */
 export const STASH: Structure = box('stash', -4.4, -20.8, 1.8, 0.8, 0.9);
+/** Where things are made, inside the safehouse opposite the broken wall. */
+export const TABLE: Structure = box('craftingTable', 5.3, -17, 0.9, 2, 0.9);
 
 export const GENERATOR: Structure = box('generator', 0, 6, 2.4, 1.6, 1.5);
 
@@ -347,6 +350,7 @@ const OUTSKIRTS: readonly Structure[] = [
 export const STRUCTURES: readonly Structure[] = [
   GENERATOR,
   STASH,
+  TABLE,
   ...SAFEHOUSE_WALLS,
   box('church', 0, 36, 16, 24, 9),
   box('municipalHall', -30, 8, 14, 18, 8),
