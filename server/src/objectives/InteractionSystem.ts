@@ -35,7 +35,7 @@ export class InteractionSystem {
       if (progress === 0) session.work = null;
       // A press counts for whatever was in reach right then.
       session.pressed = false;
-      session.state.workProgress = progress;
+      session.state.workProgress = progress || this.systems.vehicles.pourProgress(session);
     }
   }
 
@@ -78,7 +78,9 @@ export class InteractionSystem {
         if (session.pressed) vehicles.exit(session);
         return 0;
       case 'mend':
-        return 0;
+        return this.work(session, `mend ${interaction.id}`, WORK_SECONDS.mend, dt, () =>
+          vehicles.mend(session, interaction.id),
+        );
       // The stash is a menu on the client; its transfers arrive as messages.
       case 'stash':
       case 'trunk':

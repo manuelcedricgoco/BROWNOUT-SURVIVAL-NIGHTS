@@ -60,12 +60,15 @@ export function isPaved({ x, z }: Point): boolean {
   );
 }
 
+/** Where the circles of a body are along its length, as a share of the furthest one. */
+const PLACES_ALONG = [1, 0, -1] as const;
+
 /** The shape of a vehicle: circles as wide as it is, from its front to its back. */
 export function bodyOf(kind: VehicleKind, { x, z, yaw }: Pose): Obstacle[] {
   const { length, width } = VEHICLES[kind];
   const radius = width / 2;
   const ends = length / 2 - radius;
-  return [1, 0, -1].map((place) => ({
+  return PLACES_ALONG.map((place) => ({
     x: x + Math.sin(yaw) * ends * place,
     z: z + Math.cos(yaw) * ends * place,
     radius,
@@ -93,12 +96,17 @@ export function seatPosition(kind: VehicleKind, pose: Pose, seat: number): Vec3 
 /** Moves a vehicle out of what it overlaps, or returns null when there is no room for it. */
 function settle(kind: VehicleKind, pose: Pose, others: readonly Obstacle[]): Pose | null {
   let { x, z } = pose;
+  // Drivers predict many of these at once, so this creates few objects.
+  const { length, width } = VEHICLES[kind];
+  const radius = width / 2;
+  const alongX = Math.sin(pose.yaw) * (length / 2 - radius);
+  const alongZ = Math.cos(pose.yaw) * (length / 2 - radius);
   for (let pass = 0; pass < 5; pass += 1) {
     let moved = 0;
-    for (let index = 0; index < 3; index += 1) {
-      const circle = bodyOf(kind, { x, z, yaw: pose.yaw })[index];
-      if (!circle) continue;
-      const free = pushOut(resolveCircle(circle, circle.radius, DRIVABLE), circle.radius, others);
+    for (const place of PLACES_ALONG) {
+      const circle = { x: x + alongX * place, z: z + alongZ * place };
+      let free: Point = resolveCircle(circle, radius, DRIVABLE);
+      if (others.length > 0) free = pushOut(free, radius, others);
       const [dx, dz] = [free.x - circle.x, free.z - circle.z];
       x += dx;
       z += dz;

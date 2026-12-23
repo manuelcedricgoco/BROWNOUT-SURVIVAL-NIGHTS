@@ -10,6 +10,7 @@ import {
   WALK_SPEED,
   WEAPONS,
   floorHeight,
+  VEHICLE_KINDS,
   ZOMBIE_KINDS,
   type ItemKind,
   type PlayerInput,
@@ -562,11 +563,12 @@ describe('leaving and rejoining', () => {
 describe('a full room', () => {
   const corners = [-1, 1].flatMap((x) => [-1, 1].map((z) => ({ x: x * 112, z: z * 112 })));
   it.each([
-    ['together', []],
-    ['spread over the map', [...corners, { x: -93, z: -81 }, { x: 0, z: 100 }]],
+    ['together', [], false],
+    ['spread over the map', [...corners, { x: -93, z: -81 }, { x: 0, z: 100 }], false],
+    ['driving four vehicles', [], true],
   ] as const)(
     'simulates eight players and the largest horde well within a tick, %s',
-    (name, places) => {
+    (name, places, driving) => {
       const full = new Simulation();
       const sessions = Array.from({ length: 8 }, (_, index) =>
         full.addPlayer({ sessionId: `${index}`, uid: `u${index}`, displayName: 'Player' }),
@@ -578,6 +580,12 @@ describe('a full room', () => {
       places.forEach((at, index) => {
         Object.assign(sessions[index]?.state ?? {}, at, { y: floorHeight(at) });
       });
+      if (driving) {
+        sessions.forEach(({ state }, index) => {
+          state.vehicle = VEHICLE_KINDS[index % 4]!;
+          state.seat = Math.floor(index / 4);
+        });
+      }
       const night = getNight(7);
       for (let index = 0; index < 90; index += 1) {
         full.zombies.spawn(
@@ -595,8 +603,15 @@ describe('a full room', () => {
         for (const [index, session] of sessions.entries()) {
           session.state.health = 100;
           const yaw = ((tick / 60 + index) % 6) - 3;
-          full.players.queueInput(session, input(seq, { moveZ: 1, sprint: true, yaw }));
+          // Only drivers' vehicles turn; everyone else walks where they look.
+          const moveX = driving ? Math.sin(tick / 25) : 0;
+          const moveZ = driving && tick % 200 >= 160 ? -1 : 1;
+          full.players.queueInput(session, input(seq, { moveX, moveZ, sprint: true, yaw }));
         }
+        full.world.state.vehicles.forEach((vehicle) => {
+          vehicle.health = 500;
+          vehicle.fuel = 60;
+        });
         full.step();
       }
       const { user, system } = process.cpuUsage(before);

@@ -127,7 +127,7 @@ export class SurvivalRoom extends Room<{ state: SurvivalState; client: SurvivalC
       },
     ),
     [ClientMessage.Reload]: (client: Client) => {
-      this.withSession(client, (session) => this.simulation.combat.reload(session));
+      this.withSession(client, (session) => this.simulation.reload(session));
     },
     [ClientMessage.ToggleFlashlight]: (client: Client) => {
       this.withSession(client, (session) => this.simulation.survival.toggleFlashlight(session));

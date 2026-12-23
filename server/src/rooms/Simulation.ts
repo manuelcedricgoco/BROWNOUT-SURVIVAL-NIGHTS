@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
+  isDriver,
   TICK_MS,
   TICK_SECONDS,
   type MatchOutcome,
@@ -17,6 +18,7 @@ import { PlayerSystem } from '../players/PlayerSystem.js';
 import { SurvivalSystem } from '../survival/SurvivalSystem.js';
 import { SpawnDirector } from '../zombies/SpawnDirector.js';
 import { ZombieSystem } from '../zombies/ZombieSystem.js';
+import { RammingSystem } from '../vehicles/RammingSystem.js';
 import { VehicleSystem } from '../vehicles/VehicleSystem.js';
 import { World } from './World.js';
 
@@ -36,6 +38,7 @@ export class Simulation {
   readonly vehicles: VehicleSystem;
   readonly director: NightDirector;
   private readonly interactions: InteractionSystem;
+  private readonly ramming: RammingSystem;
   private readonly spawner: SpawnDirector;
   private readonly timeScale: number;
   private readonly matchId = randomUUID();
@@ -45,9 +48,10 @@ export class Simulation {
     this.world = new World(options.random);
     this.vehicles = new VehicleSystem(this.world);
     this.players = new PlayerSystem(this.world, this.vehicles);
-    this.survival = new SurvivalSystem(this.world);
+    this.survival = new SurvivalSystem(this.world, this.vehicles);
     this.barricades = new BarricadeSystem(this.world);
-    this.zombies = new ZombieSystem(this.world, this.survival, this.barricades);
+    this.zombies = new ZombieSystem(this.world, this.survival, this.barricades, this.vehicles);
+    this.ramming = new RammingSystem(this.world, this.vehicles, this.zombies);
     this.spawner = new SpawnDirector(this.world, this.zombies);
     this.combat = new CombatSystem(this.world, this.zombies);
     this.inventory = new InventorySystem(this.world, this.survival);
@@ -123,6 +127,12 @@ export class Simulation {
     this.director.start(startNight);
   }
 
+  /** The reload button: a driver pours in fuel instead. */
+  reload(session: PlayerSession): void {
+    if (isDriver(session.state)) this.vehicles.pour(session);
+    else this.combat.reload(session);
+  }
+
   /** Advances the game by one fixed tick. */
   step(): void {
     const { world } = this;
@@ -133,6 +143,7 @@ export class Simulation {
       return;
     }
 
+    this.ramming.update();
     this.combat.update();
     this.interactions.update(TICK_SECONDS);
     this.zombies.update(TICK_SECONDS);

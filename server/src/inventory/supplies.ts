@@ -95,6 +95,8 @@ export function planSupplies(
   search([{ kinds: GEAR, count: TOWN_FINDS }], 'town');
   for (const id of PLACE_IDS) search(PLACES[id].loot, id, Math.floor(players / 3));
   search(OUTSKIRTS_LOOT, 'outskirts');
+  // For vehicles, on top of what the generator needs.
+  supplies.push({ kind: 'fuel', quantity: 1, place: 'outskirts' });
   return supplies;
 }
 

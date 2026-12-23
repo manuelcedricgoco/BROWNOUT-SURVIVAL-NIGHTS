@@ -60,6 +60,8 @@ export interface PlayerSession {
   slowSeconds: number;
   /** The gun being reloaded. Reloading stops when it is no longer the one in hand. */
   reload: { readonly slot: number; readonly weapon: WeaponId; readonly doneAt: number } | null;
+  /** When the can this driver is pouring into the tank will be empty. */
+  pouringUntil: number | null;
 }
 
 /** The rounds are still in the bag, so nothing is lost. */
@@ -96,5 +98,6 @@ export function createSession(options: {
     boostSeconds: 0,
     slowSeconds: 0,
     reload: null,
+    pouringUntil: null,
   };
 }

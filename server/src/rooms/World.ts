@@ -47,6 +47,9 @@ export interface ZombieEntity {
   nextAttackAt: number;
   strikeAt: number;
   nextChargeAt: number;
+  /** Seconds a vehicle has been in its way, and where it stood when that began. */
+  blockedFor: number;
+  blockedFrom: Point;
 }
 
 /** A sound that zombies in range walk towards. */

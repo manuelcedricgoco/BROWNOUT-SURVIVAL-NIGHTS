@@ -5,7 +5,6 @@ import {
   distanceSquared,
   distanceToStructure,
   DRIVABLE,
-  fromVehicle,
   ITEM_SPAWNS,
   ItemState,
   isTownArea,
@@ -17,103 +16,34 @@ import {
   seatPosition,
   STASH,
   stepVehicle,
-  TICK_RATE,
   VEHICLE_KINDS,
   VEHICLES,
   WORLD_HALF_SIZE,
   type ItemKind,
-  type PlayerInput,
   type VehicleKind,
   type VehicleMotion,
-  type VehicleState,
 } from '@brownout/shared';
 import { addItem, removeItem } from '../src/inventory/bag.js';
-import type { PlayerSession } from '../src/players/PlayerSession.js';
 import { Simulation } from '../src/rooms/Simulation.js';
 import { FlowField } from '../src/zombies/FlowField.js';
+import {
+  ana,
+  ben,
+  board,
+  join,
+  newMatch,
+  play,
+  press,
+  seeded,
+  send,
+  simulation,
+  standAt,
+  vehicle,
+} from './garage.js';
 
-let simulation: Simulation;
-let ana: PlayerSession;
-let ben: PlayerSession;
 const KEYS: readonly ItemKind[] = VEHICLE_KINDS.map((kind) => VEHICLES[kind].key);
 
-function seeded(seed: number): () => number {
-  return () => {
-    seed = (seed * 16807) % 2147483647;
-    return seed / 2147483647;
-  };
-}
-
-function join(target: Simulation, id: string): PlayerSession {
-  return target.addPlayer({ sessionId: id, uid: `uid-${id}`, displayName: `Player ${id}` });
-}
-
-beforeEach(() => {
-  simulation = new Simulation({ random: seeded(7) });
-  ana = join(simulation, 'a');
-  ben = join(simulation, 'b');
-  simulation.director.start(1);
-  simulation.world.state.items.clear();
-  simulation.zombies.clear();
-});
-
-const vehicle = (kind: VehicleKind): VehicleState => simulation.world.state.vehicles.get(kind)!;
-
-function send(session: PlayerSession, input: Partial<PlayerInput> = {}): void {
-  simulation.players.queueInput(session, {
-    seq: session.receivedSeq + 1,
-    moveX: 0,
-    moveZ: 0,
-    yaw: session.state.yaw,
-    pitch: 0,
-    sprint: false,
-    jump: false,
-    interact: false,
-    ...input,
-  });
-}
-
-/** Runs the game while these players hold these controls. */
-function play(
-  seconds: number,
-  ...controls: readonly (readonly [PlayerSession, Partial<PlayerInput>])[]
-): void {
-  for (let tick = 0; tick < Math.round(seconds * TICK_RATE); tick += 1) {
-    for (const [session, input] of controls) send(session, input);
-    simulation.step();
-  }
-}
-
-/** Presses the interact button once. */
-function press(...sessions: PlayerSession[]): void {
-  for (const session of sessions) send(session, { interact: true });
-  simulation.step();
-  for (const session of sessions) send(session);
-  simulation.step();
-}
-
-function standAt(
-  session: PlayerSession,
-  kind: VehicleKind,
-  where: 'side' | 'back' | 'front' = 'side',
-): void {
-  const { length, width } = VEHICLES[kind];
-  const at = {
-    side: { x: -width / 2 - 0.8, z: 0 },
-    back: { x: 0, z: -length / 2 - 0.8 },
-    front: { x: 0, z: length / 2 + 0.8 },
-  }[where];
-  Object.assign(session.state, fromVehicle(vehicle(kind), at));
-}
-
-function board(kind: VehicleKind, ...sessions: PlayerSession[]): void {
-  vehicle(kind).locked = false;
-  for (const session of sessions) {
-    standAt(session, kind);
-    press(session);
-    expect(session.state.vehicle).toBe(kind);
-  }
-}
+beforeEach(newMatch);
 
 function keysOnGround(): ItemKind[] {
   return [...simulation.world.state.items.values()]

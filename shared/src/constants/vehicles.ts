@@ -140,6 +140,25 @@ export const VEHICLE_REACH = 1.6;
 /** A tank holds this many seconds of a running engine. That is less than the shortest night. */
 export const TANK_SECONDS = 90;
 export const STARTING_FUEL = 45;
+/** Health that one unit of scrap restores. */
+export const MEND_HEALTH = 100;
+
+/** Hitting zombies. Below `from` metres per second they are only pushed aside. */
+export const RAMMING = {
+  from: 4,
+  /** Before the same zombie can be hit again. */
+  intervalMs: 500,
+  /** What a hit costs the vehicle: this share of the zombie's full health, but at least `leastCost`. */
+  cost: 1 / 20,
+  leastCost: 4,
+  /** Speed that is left after a hit. Zombies with at least `heavy` health stop it more. */
+  speedLeft: 0.94,
+  heavy: 300,
+  speedLeftHeavy: 0.5,
+} as const;
+
+/** Hitting a wall costs `damage` for each metre per second above `from`. */
+export const CRASHING = { from: 5, damage: 6 } as const;
 
 export function isVehicleKind(id: string): id is VehicleKind {
   return (VEHICLE_KINDS as readonly string[]).includes(id);

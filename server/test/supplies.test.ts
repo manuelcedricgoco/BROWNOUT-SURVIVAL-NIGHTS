@@ -46,7 +46,9 @@ describe('supplies', () => {
       const counted: Partial<Record<ItemKind, number>> = {};
       for (const { kind, quantity, x, z } of items.values()) {
         if (Math.hypot(x, z) > 65 || placeAt({ x, z })) {
-          if (essentials.includes(kind)) throw new Error(`${kind} at ${x}, ${z}`);
+          // One can for the vehicles is meant to be there.
+          const spare = kind === 'fuel' && !placeAt({ x, z });
+          if (essentials.includes(kind) && !spare) throw new Error(`${kind} at ${x}, ${z}`);
           continue;
         }
         counted[kind] = (counted[kind] ?? 0) + quantity;
@@ -84,7 +86,14 @@ describe('supplies', () => {
       const supplies = planSupplies(night, players, new Set(), random);
       const from = (place: Supply['place']) => supplies.filter((supply) => supply.place === place);
       for (const id of PLACE_IDS) check(from(id), PLACES[id].loot, Math.floor(players / 3), id);
-      check(from('outskirts'), OUTSKIRTS_LOOT, 0, 'the outskirts');
+      const outskirts = from('outskirts');
+      check(
+        outskirts.filter(({ kind }) => kind !== 'fuel'),
+        OUTSKIRTS_LOOT,
+        0,
+        'the outskirts',
+      );
+      expect(outskirts.filter(({ kind }) => kind === 'fuel')).toHaveLength(1);
       for (const { kind } of supplies) {
         expect(kind).not.toBe('emptyBottle');
         expect(ITEMS[kind].find?.fromNight ?? 0, kind).toBeLessThanOrEqual(night.night);
@@ -110,7 +119,8 @@ describe('supplies', () => {
       const expected = PLACES[id].loot.reduce((sum, { count }) => sum + count, 2);
       expect(found.get(id), id).toBeGreaterThanOrEqual(expected);
     }
-    expect(found.get('outskirts')).toBe(6);
+    // Six finds and a can of fuel.
+    expect(found.get('outskirts')).toBe(7);
   });
 
   it('drops nothing for lack of room', () => {

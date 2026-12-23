@@ -11,6 +11,7 @@ import type { BarricadeSystem } from '../objectives/BarricadeSystem.js';
 import type { PlayerSession } from '../players/PlayerSession.js';
 import type { World, ZombieEntity } from '../rooms/World.js';
 import type { SurvivalSystem } from '../survival/SurvivalSystem.js';
+import type { VehicleSystem } from '../vehicles/VehicleSystem.js';
 import { ZombieBrain } from './ZombieBrain.js';
 import { ZombieMover } from './ZombieMover.js';
 
@@ -37,9 +38,10 @@ export class ZombieSystem {
     private readonly world: World,
     private readonly survival: SurvivalSystem,
     barricades: BarricadeSystem,
+    vehicles: VehicleSystem,
   ) {
-    const mover = new ZombieMover(world, barricades);
-    this.brain = new ZombieBrain(world, mover, barricades, survival);
+    const mover = new ZombieMover(world, barricades, vehicles);
+    this.brain = new ZombieBrain(world, mover, { barricades, survival, vehicles });
   }
 
   spawn(kind: ZombieKind, point: Point, healthMultiplier: number): ZombieEntity {
@@ -64,6 +66,8 @@ export class ZombieSystem {
       nextAttackAt: 0,
       strikeAt: 0,
       nextChargeAt: 0,
+      blockedFor: 0,
+      blockedFrom: at,
     };
     world.zombies.set(id, zombie);
     world.state.zombies.set(id, replica);

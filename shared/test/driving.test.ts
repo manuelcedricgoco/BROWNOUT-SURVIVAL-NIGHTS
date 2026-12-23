@@ -40,17 +40,17 @@ function randomFrom(seed: number): () => number {
   };
 }
 
+/** How deep a vehicle stands in something, or how far it is from anything when negative. */
 function overlap(kind: VehicleKind, motion: VehicleMotion): number {
-  return Math.max(
-    ...bodyOf(kind, motion).flatMap(({ x, z, radius }) =>
-      DRIVABLE.at(x, z)
-        .filter((box) => !box.walkOver && (box.base ?? 0) <= 0)
-        .map((box) => radius - distanceToStructure({ x, z }, box)),
-    ),
-    ...bodyOf(kind, motion).map(
-      ({ x, z, radius }) => Math.max(Math.abs(x), Math.abs(z)) + radius - WORLD_HALF_SIZE,
-    ),
-  );
+  let deepest = -Infinity;
+  for (const { x, z, radius } of bodyOf(kind, motion)) {
+    deepest = Math.max(deepest, Math.max(Math.abs(x), Math.abs(z)) + radius - WORLD_HALF_SIZE);
+    for (const box of DRIVABLE.at(x, z)) {
+      if (box.walkOver || (box.base ?? 0) > 0) continue;
+      deepest = Math.max(deepest, radius - distanceToStructure({ x, z }, box));
+    }
+  }
+  return deepest;
 }
 
 /** Wild driving from places all over the map. */
@@ -175,7 +175,8 @@ describe.each(VEHICLE_KINDS)('a %s', (kind) => {
         if (overlap(kind, motion) > 0) continue;
         for (let tick = 0; tick < 100; tick += 1) {
           motion = stepVehicle(kind, motion, straight, alone).motion;
-          expect(floorHeight(motion)).toBe(0);
+          if (floorHeight(motion) !== 0)
+            throw new Error(`Below ground at ${motion.x}, ${motion.z}`);
         }
         for (const building of [...BUILDINGS, SAFEHOUSE]) {
           for (const circle of bodyOf(kind, motion)) {

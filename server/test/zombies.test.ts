@@ -39,6 +39,8 @@ beforeEach(() => {
   simulation.director.start(1);
   simulation.world.state.items.clear();
   simulation.zombies.clear();
+  // They stand where the charges go.
+  simulation.world.state.vehicles.clear();
   // Out of everyone's way.
   place(ben, 44, -56);
 });

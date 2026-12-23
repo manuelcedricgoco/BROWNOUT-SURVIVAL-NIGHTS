@@ -10,4 +10,7 @@ export const WORK_SECONDS = {
   refuel: 1.5,
   refill: 1.5,
   unlock: 1.5,
+  mend: 1.5,
+  /** The driver pours, with the reload button. */
+  pour: 2,
 } as const;

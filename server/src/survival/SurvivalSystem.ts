@@ -27,6 +27,7 @@ import {
 } from '@brownout/shared';
 import type { PlayerSession } from '../players/PlayerSession.js';
 import type { World } from '../rooms/World.js';
+import type { VehicleSystem } from '../vehicles/VehicleSystem.js';
 
 /** What items can refill, and up to where. */
 const REFILLS = {
@@ -46,7 +47,10 @@ export class SurvivalSystem {
   /** Downed players someone worked on during this tick. */
   private readonly beingRevived = new Set<string>();
 
-  constructor(private readonly world: World) {}
+  constructor(
+    private readonly world: World,
+    private readonly vehicles: VehicleSystem,
+  ) {}
 
   update(dt: number): void {
     for (const session of this.world.sessions.values()) {
@@ -76,11 +80,19 @@ export class SurvivalSystem {
     this.beingRevived.clear();
   }
 
-  /** A zombie's hit. Vests and clothing soften it, and clothing makes an infection less likely. */
+  /**
+   * A zombie's hit. Vests and clothing soften it, and clothing makes an infection less likely. Around
+   * someone in a closed vehicle it lands on that instead.
+   */
   bite(session: PlayerSession, kind: ZombieKind): void {
     const { state } = session;
     if (state.status !== 'alive') return;
-    const { damage, infectionChance, slowSeconds = 0 } = ZOMBIES[kind];
+    const { damage, infectionChance, barricadeDamage, slowSeconds = 0 } = ZOMBIES[kind];
+    const shelter = this.vehicles.shelterOf(state);
+    if (shelter) {
+      this.vehicles.damage(shelter, barricadeDamage);
+      return;
+    }
     this.expose(session, infectionChance);
     session.slowSeconds = Math.max(session.slowSeconds, slowSeconds);
     this.damage(session, damage * unprotected(state));
@@ -88,7 +100,10 @@ export class SurvivalSystem {
 
   /** Being run over. It is no bite, so it does not infect. */
   ram(session: PlayerSession, kind: ZombieKind): void {
-    this.damage(session, (ZOMBIES[kind].charge?.damage ?? 0) * unprotected(session.state));
+    const { damage = 0, barricadeDamage = 0 } = ZOMBIES[kind].charge ?? {};
+    const shelter = this.vehicles.shelterOf(session.state);
+    if (shelter) this.vehicles.damage(shelter, barricadeDamage);
+    else this.damage(session, damage * unprotected(session.state));
   }
 
   /** What a killed zombie leaves in the air may infect everyone around it. */
@@ -97,6 +112,7 @@ export class SurvivalSystem {
     if (!spores) return;
     for (const session of this.world.activeSessions()) {
       const { state } = session;
+      if (this.vehicles.shelterOf(state)) continue;
       if (distanceSquared(at, state) > spores.radius ** 2) continue;
       if (hasLineOfSight(at, state, SPORE_HEIGHT)) this.expose(session, spores.infectionChance);
     }
@@ -166,7 +182,7 @@ export class SurvivalSystem {
   toggleFlashlight(session: PlayerSession): void {
     const { state } = session;
     if (state.status !== 'alive') return;
-    state.flashlightOn = !state.flashlightOn && state.battery > 0;
+    state.flashlightOn = !state.flashlightOn && (state.battery > 0 || this.vehicles.powers(state));
   }
 
   /** Infects by chance. Clothing makes it less likely. */
@@ -194,7 +210,8 @@ export class SurvivalSystem {
 
   private updateNeeds(session: PlayerSession, dt: number): void {
     const { state } = session;
-    if (state.flashlightOn) {
+    // Headlights run on the engine.
+    if (state.flashlightOn && !this.vehicles.powers(state)) {
       state.battery = Math.max(0, state.battery - BATTERY_DRAIN_PER_SECOND * dt);
       if (state.battery === 0) state.flashlightOn = false;
     }

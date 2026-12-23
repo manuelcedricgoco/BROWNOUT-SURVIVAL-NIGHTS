@@ -5,7 +5,6 @@ import {
   placeAt,
   PLAYER_RADIUS,
   ZOMBIES,
-  type BarricadeId,
   type Point,
   type ZombieMode,
 } from '@brownout/shared';
@@ -13,8 +12,9 @@ import type { BarricadeSystem } from '../objectives/BarricadeSystem.js';
 import type { PlayerSession } from '../players/PlayerSession.js';
 import type { World, ZombieEntity } from '../rooms/World.js';
 import type { SurvivalSystem } from '../survival/SurvivalSystem.js';
+import type { VehicleSystem } from '../vehicles/VehicleSystem.js';
 import { findVisiblePlayer } from './senses.js';
-import type { ZombieMover } from './ZombieMover.js';
+import type { Blocker, ZombieMover } from './ZombieMover.js';
 
 /** Zombies look around four times a second. Spawn times spread this over different ticks. */
 const THINK_MS = 250;
@@ -30,6 +30,14 @@ const PATROL_RADIUS = 22;
 const ARRIVED = 1.2;
 /** A charge hits players this much further away than touching, in metres. */
 const RAM_MARGIN = 0.15;
+/** Arms reach a rider from anywhere this close to the vehicle, in metres from touching it. */
+const VEHICLE_MARGIN = 0.3;
+
+interface BrainSystems {
+  readonly barricades: BarricadeSystem;
+  readonly survival: SurvivalSystem;
+  readonly vehicles: VehicleSystem;
+}
 
 /** Fraction of full speed in each state that walks. */
 const PACE = { patrol: 0.4, investigate: 0.75, chase: 1, search: 0.55, return: 0.5 } as const;
@@ -44,18 +52,17 @@ const COMMITTED: ReadonlySet<ZombieMode> = new Set(['aim', 'charge', 'recover'])
  *   hears something:        investigate -> search -> return -> idle
  *   sees someone:           detect -> chase <-> attack
  *   loses them:             chase -> search -> return -> idle
- *   a barricade in the way: attack it, then carry on
+ *   a barricade or vehicle in the way: attack it, then carry on
  *   some kinds, from afar:  chase -> aim -> charge -> recover -> chase
  */
 export class ZombieBrain {
-  /** Barricade each attacking zombie is hitting, and what it was doing before. */
-  private readonly breaking = new Map<string, { id: BarricadeId; resume: ZombieMode }>();
+  /** What each attacking zombie is breaking, and what it was doing before. */
+  private readonly breaking = new Map<string, { blocker: Blocker; resume: ZombieMode }>();
 
   constructor(
     private readonly world: World,
     private readonly mover: ZombieMover,
-    private readonly barricades: BarricadeSystem,
-    private readonly survival: SurvivalSystem,
+    private readonly systems: BrainSystems,
   ) {}
 
   update(zombie: ZombieEntity, players: readonly PlayerSession[], dt: number): void {
@@ -197,21 +204,22 @@ export class ZombieBrain {
     if (!charge) return;
     const obstacle = this.mover.charge(zombie, charge.speed, dt);
     const victim = players.find((session) => this.runsInto(zombie, session));
-    if (victim) this.survival.ram(victim, kind);
-    else if (obstacle?.barricade) {
-      this.barricades.damage(obstacle.barricade, charge.barricadeDamage);
-    } else if (!obstacle && this.world.now < zombie.modeUntil) return;
+    if (victim) this.systems.survival.ram(victim, kind);
+    else if (obstacle && obstacle !== 'wall') this.break(obstacle, charge.barricadeDamage);
+    else if (!obstacle && this.world.now < zombie.modeUntil) return;
     this.enter(zombie, 'recover', charge.recoverMs);
   }
 
   private runsInto({ state }: ZombieEntity, { state: player }: PlayerSession): boolean {
-    const reach = ZOMBIES[state.kind].radius + PLAYER_RADIUS + RAM_MARGIN;
+    const { radius } = ZOMBIES[state.kind];
+    if (this.systems.vehicles.isRiderNear(player, state, radius + RAM_MARGIN)) return true;
+    const reach = radius + PLAYER_RADIUS + RAM_MARGIN;
     const ahead =
       Math.sin(state.yaw) * (player.x - state.x) + Math.cos(state.yaw) * (player.z - state.z);
     return (
       ahead > 0 &&
       distanceSquared(state, player) <= reach * reach &&
-      hasLineOfSight(state, player, 1, this.barricades.colliders)
+      hasLineOfSight(state, player, 1, this.systems.barricades.colliders)
     );
   }
 
@@ -233,13 +241,19 @@ export class ZombieBrain {
     zombie.nextAttackAt = now + attackCooldownMs;
     if (breaking) {
       this.breaking.delete(zombie.id);
-      this.barricades.damage(breaking.id, barricadeDamage);
+      this.break(breaking.blocker, barricadeDamage);
       this.enter(zombie, breaking.resume, WALK_TIMEOUT_MS);
       return;
     }
     // The wind-up gives the player time to step back.
-    if (target && this.canReach(zombie, target)) this.survival.bite(target, kind);
+    if (target && this.canReach(zombie, target)) this.systems.survival.bite(target, kind);
     this.enter(zombie, 'chase', GIVE_UP_CHASE_MS);
+  }
+
+  private break(blocker: Blocker, damage: number): void {
+    const { barricades, vehicles } = this.systems;
+    if (blocker.type === 'barricade') barricades.damage(blocker.id, damage);
+    else vehicles.damage(blocker.id, damage);
   }
 
   private search(zombie: ZombieEntity, dt: number): void {
@@ -263,7 +277,7 @@ export class ZombieBrain {
     const { state } = zombie;
     const blocking = this.mover.walk(zombie, pace, dt);
     if (blocking === null || this.world.now < zombie.nextAttackAt) return;
-    this.breaking.set(zombie.id, { id: blocking, resume: state.mode });
+    this.breaking.set(zombie.id, { blocker: blocking, resume: state.mode });
     this.startAttack(zombie);
   }
 
@@ -309,10 +323,13 @@ export class ZombieBrain {
   }
 
   private canReach({ state }: ZombieEntity, target: PlayerSession): boolean {
-    const reach = ZOMBIES[state.kind].attackRange + PLAYER_RADIUS;
+    const { attackRange, radius } = ZOMBIES[state.kind];
+    const { barricades, vehicles } = this.systems;
+    const reach = attackRange + PLAYER_RADIUS;
     return (
-      distanceSquared(state, target.state) <= reach * reach &&
-      hasLineOfSight(state, target.state, 1, this.barricades.colliders)
+      (distanceSquared(state, target.state) <= reach * reach ||
+        vehicles.isRiderNear(target.state, state, radius + VEHICLE_MARGIN)) &&
+      hasLineOfSight(state, target.state, 1, barricades.colliders)
     );
   }
 
