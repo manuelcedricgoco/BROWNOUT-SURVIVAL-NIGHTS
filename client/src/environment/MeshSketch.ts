@@ -90,6 +90,22 @@ export class MeshSketch {
     return this.add(polygons(faces, [0, height * 0.3, 0]), color, at);
   }
 
+  /** Adds everything another function draws, moved and scaled as a whole. */
+  include(
+    draw: (sketch: MeshSketch) => void,
+    { x = 0, y = 0, z = 0, scale = 1 }: { x?: number; y?: number; z?: number; scale?: number } = {},
+  ): this {
+    const sketch = new MeshSketch();
+    draw(sketch);
+    const place = Matrix.Compose(
+      new Vector3(scale, scale, scale),
+      Quaternion.Identity(),
+      new Vector3(x, y, z),
+    );
+    for (const part of sketch.parts) this.parts.push(part.transform(place));
+    return this;
+  }
+
   build(name: string, scene: Scene, material: Material): Mesh {
     const [first, ...rest] = this.parts;
     if (!first) throw new Error(`${name} has no parts`);

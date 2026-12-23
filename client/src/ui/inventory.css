@@ -9,7 +9,8 @@
   padding: 0;
   border: 1px solid rgb(255 255 255 / 25%);
   border-radius: 5px;
-  background: rgb(57 65 74 / 72%);
+  /* Light enough to show dark guns. */
+  background: rgb(88 99 111 / 72%);
   line-height: 1;
   text-shadow:
     0 1px 2px #000,
@@ -21,12 +22,18 @@
   cursor: default;
 }
 
-.slot.active {
+.slot:hover:not(:disabled) {
+  border-color: rgb(255 255 255 / 65%);
+}
+
+.slot.active,
+.slot.active:hover {
   border-color: var(--lamp);
   box-shadow: inset 0 0 0 1px var(--lamp);
 }
 
-.slot.selected {
+.slot.selected,
+.slot.selected:hover {
   border-color: #fff;
   background: rgb(255 179 71 / 45%);
   box-shadow: inset 0 0 0 1px #fff;
@@ -149,6 +156,7 @@
 .slot-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, var(--slot));
+  justify-content: space-between;
   gap: var(--gap);
 }
 

@@ -317,7 +317,7 @@ function describeSupplies(player: PlayerState): string {
     .map((kind) => [ITEMS[kind].name, countOf(player, kind)] as const)
     .filter(([, count]) => count > 0)
     .map(([name, count]) => `${name} ${count}`)
-    .join('  ');
+    .join(', ');
 }
 
 function describePerformance({

@@ -40,6 +40,18 @@ describe('item shapes', () => {
   });
 });
 
+describe('sketches', () => {
+  it('take in another drawing, moved and scaled', () => {
+    const mesh = new MeshSketch()
+      .box('#ffffff', 1, 1, 1)
+      .include((sketch) => sketch.box('#ff0000', 1, 1, 1, { z: 1 }), { x: 5, scale: 2 })
+      .build('both', scene, material);
+    const { minimum, maximum } = mesh.getBoundingInfo().boundingBox;
+    expect(minimum.asArray()).toEqual([-0.5, -1, -0.5]);
+    expect(maximum.asArray()).toEqual([6, 1, 3]);
+  });
+});
+
 describe('item icons', () => {
   const SIZE = 64;
 

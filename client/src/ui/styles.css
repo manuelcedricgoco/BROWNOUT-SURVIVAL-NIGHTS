@@ -931,8 +931,9 @@ input[type='range'] {
 }
 
 .touch-actions .touch-swap {
-  --x: 2.98;
-  --y: 1.2;
+  /* Clear of the quick bar, which fills the space between the thumbs. */
+  --x: 1.93;
+  --y: 2.68;
 }
 
 .touch button.held,
