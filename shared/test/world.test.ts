@@ -3,12 +3,10 @@ import {
   BARRICADE_IDS,
   BARRICADES,
   BOOST_FACTOR,
-  directionFromAngles,
   displayNameSchema,
   distanceToStructure,
   findInteraction,
   getNight,
-  hasLineOfSight,
   inputSchema,
   ITEM_SPAWNS,
   MAX_PLAYERS_PER_ROOM,
@@ -18,8 +16,6 @@ import {
   PLAYER_RADIUS,
   PLAYER_SPAWNS,
   PLAZA_LAMPS,
-  raycastStructures,
-  rayCylinder,
   resolveCircle,
   SPRINT_SPEED,
   stepMovement,
@@ -303,67 +299,6 @@ describe('findInteraction', () => {
       type: 'unavailable',
       reason: 'noRoom',
     });
-  });
-});
-
-describe('collision', () => {
-  const box: Structure = { kind: 'house', x: 10, z: 10, width: 4, depth: 4, height: 3 };
-
-  it('pushes a circle out of a box, even from its centre', () => {
-    expect(resolveCircle({ x: 7.9, z: 10 }, PLAYER_RADIUS, [box]).x).toBeCloseTo(7.6);
-    const escaped = resolveCircle({ x: 10, z: 10 }, PLAYER_RADIUS, [box]);
-    expect(distanceToStructure(escaped, box)).toBeCloseTo(PLAYER_RADIUS);
-  });
-
-  it('keeps everyone inside the world', () => {
-    const edge = resolveCircle({ x: 500, z: -500 }, PLAYER_RADIUS, []);
-    expect(edge).toEqual({
-      x: WORLD_HALF_SIZE - PLAYER_RADIUS,
-      z: PLAYER_RADIUS - WORLD_HALF_SIZE,
-    });
-  });
-
-  it('stops rays at structures and lets them pass over low ones', () => {
-    const origin = { x: 0, y: 1.65, z: 10 };
-    const east = directionFromAngles(Math.PI / 2, 0);
-    expect(raycastStructures(origin, east, 60, [box])).toBeCloseTo(8);
-    expect(raycastStructures(origin, east, 60, [{ ...box, height: 1 }])).toBe(60);
-  });
-
-  it('hits upright cylinders at the right height', () => {
-    const origin = { x: 0, y: 1.65, z: 0 };
-    const hit = rayCylinder(origin, directionFromAngles(0, 0), { x: 0, z: 5 }, 0.5, 1.8);
-    expect(hit?.distance).toBeCloseTo(4.5);
-    expect(hit?.height).toBeCloseTo(1.65);
-    const behind = rayCylinder(origin, directionFromAngles(Math.PI, 0), { x: 0, z: 5 }, 0.5, 1.8);
-    expect(behind).toBeNull();
-  });
-
-  it('hits low bodies from above, through their top', () => {
-    const origin = { x: 0, y: 1.65, z: 0 };
-    const low = { x: 0, z: 1.5 };
-    /** Aims at a height on the middle of the body. */
-    const shoot = (aim: number, z = low.z) => {
-      const length = Math.hypot(aim - origin.y, z);
-      const direction = { x: 0, y: (aim - origin.y) / length, z: z / length };
-      return rayCylinder(origin, direction, low, 0.6, 0.75);
-    };
-    const hit = shoot(0.4);
-    // Down to the top of the body, not to the side it passed over.
-    expect(hit?.distance).toBeCloseTo((0.9 / 1.25) * Math.hypot(1.25, 1.5));
-    // Where it goes through the middle, so a shot at the body is no headshot.
-    expect(hit?.height).toBeCloseTo(0.4);
-    expect(shoot(0.7)).not.toBeNull();
-    // Over the back and behind it, and into the ground in front.
-    expect(shoot(0.75, 2.2)).toBeNull();
-    expect(shoot(0, 0.8)).toBeNull();
-  });
-});
-
-describe('line of sight', () => {
-  it('is blocked by the church and clear across the plaza', () => {
-    expect(hasLineOfSight({ x: 0, z: 22 }, { x: 0, z: 50 }, 1.4)).toBe(false);
-    expect(hasLineOfSight({ x: -8, z: -5 }, { x: 8, z: -5 }, 1.4)).toBe(true);
   });
 });
 

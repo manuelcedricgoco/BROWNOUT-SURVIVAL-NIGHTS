@@ -4,7 +4,8 @@ import {
   distanceSquared,
   distanceToStructure,
   hasLineOfSight,
-  STRUCTURES,
+  StructureSet,
+  TOWN,
   WORLD_HALF_SIZE,
   type BarricadeId,
   type Point,
@@ -50,7 +51,9 @@ function cellCentre(index: number): Point {
 /** Cells too close to a structure to walk through. The town is static, so this is built once. */
 const BLOCKED: readonly boolean[] = Array.from({ length: CELL_COUNT }, (_, index) => {
   const point = cellCentre(index);
-  return STRUCTURES.some((structure) => distanceToStructure(point, structure) < CLEARANCE);
+  return TOWN.at(point.x, point.z).some(
+    (structure) => distanceToStructure(point, structure) < CLEARANCE,
+  );
 });
 
 const BARRICADE_CELLS: ReadonlyMap<number, BarricadeId> = new Map(
@@ -67,7 +70,9 @@ const queue = new Uint16Array(CELL_COUNT);
 
 /** Free cells to start from when the target itself hugs a wall or stands on something. */
 function cellsAround(target: Point): number[] {
-  const others = STRUCTURES.filter((structure) => distanceToStructure(target, structure) > 0);
+  const others = new StructureSet(
+    TOWN.at(target.x, target.z).filter((structure) => distanceToStructure(target, structure) > 0),
+  );
   const cells = new Map<number, number>();
   for (let dz = -2; dz <= 2; dz += 1) {
     for (let dx = -2; dx <= 2; dx += 1) {

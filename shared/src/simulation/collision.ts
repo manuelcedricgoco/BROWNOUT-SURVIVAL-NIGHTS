@@ -1,4 +1,5 @@
-import { STRUCTURES, WORLD_HALF_SIZE, type Point, type Structure } from '../constants/world.js';
+import { WORLD_HALF_SIZE, type Point, type Structure } from '../constants/world.js';
+import { SQUARE_SIZE, TOWN, type StructureSet } from './StructureSet.js';
 
 export interface Vec3 {
   x: number;
@@ -12,23 +13,25 @@ function clamp(value: number, min: number, max: number): number {
 
 /** Lets feet resting on a surface count as above it despite rounding. */
 const STEP_TOLERANCE = 0.01;
+/** Room a body needs to pass below something. */
+const HEADROOM = 1.8;
 
 /**
  * Moves a circle out of every structure it overlaps and keeps it inside the world. Structures no
- * higher than `feet` are ignored, because the circle is on top of them.
+ * higher than `feet` are ignored, because the circle is on top of them, and so is what is overhead.
  */
 export function resolveCircle(
   position: Point,
   radius: number,
-  structures: readonly Structure[] = STRUCTURES,
+  structures: StructureSet = TOWN,
   feet = 0,
 ): { x: number; z: number } {
   let { x, z } = position;
 
   // Two passes settle the corner case of being pushed from one box into its neighbour.
   for (let pass = 0; pass < 2; pass += 1) {
-    for (const box of structures) {
-      if (box.height <= feet + STEP_TOLERANCE) continue;
+    for (const box of structures.at(x, z)) {
+      if (box.height <= feet + STEP_TOLERANCE || (box.base ?? 0) >= feet + HEADROOM) continue;
       const halfWidth = box.width / 2;
       const halfDepth = box.depth / 2;
       const nearestX = clamp(x, box.x - halfWidth, box.x + halfWidth);
@@ -61,12 +64,12 @@ export function groundHeight(
   position: Point,
   radius: number,
   feet: number,
-  structures: readonly Structure[] = STRUCTURES,
+  structures: StructureSet = TOWN,
 ): number {
   // By far the most common case: standing on the ground, where nothing can be underneath.
   if (feet <= 0) return 0;
   let ground = 0;
-  for (const box of structures) {
+  for (const box of structures.at(position.x, position.z)) {
     if (box.height > feet + STEP_TOLERANCE || box.height <= ground) continue;
     if (distanceToStructure(position, box) < radius) ground = box.height;
   }
@@ -88,14 +91,30 @@ export function raycastStructures(
   origin: Vec3,
   direction: Vec3,
   maxDistance: number,
-  structures: readonly Structure[] = STRUCTURES,
+  structures: StructureSet = TOWN,
 ): number {
   let nearest = maxDistance;
-  for (const box of structures) {
-    const distance = rayBox(origin, direction, box);
-    if (distance !== null && distance < nearest) nearest = distance;
+  // From square to square, until something was hit before the end of the square.
+  let travelled = 0;
+  while (travelled < nearest) {
+    // A little further, so the point is in the next square and not on its edge.
+    const inside = travelled + 1e-6;
+    const x = origin.x + direction.x * inside;
+    const z = origin.z + direction.z * inside;
+    for (const box of structures.at(x, z)) {
+      if (box.seeThrough) continue;
+      const distance = rayBox(origin, direction, box);
+      if (distance !== null && distance < nearest) nearest = distance;
+    }
+    travelled = inside + Math.min(toNextSquare(x, direction.x), toNextSquare(z, direction.z));
   }
   return nearest;
+}
+
+function toNextSquare(position: number, slope: number): number {
+  if (Math.abs(slope) < 1e-9) return Infinity;
+  const square = Math.floor(position / SQUARE_SIZE) + (slope > 0 ? 1 : 0);
+  return Math.max(0, (square * SQUARE_SIZE - position) / slope);
 }
 
 function rayBox(origin: Vec3, direction: Vec3, box: Structure): number | null {
@@ -105,10 +124,10 @@ function rayBox(origin: Vec3, direction: Vec3, box: Structure): number | null {
   for (let axis = 0; axis < 3; axis += 1) {
     const start = axis === 0 ? origin.x : axis === 1 ? origin.y : origin.z;
     const slope = axis === 0 ? direction.x : axis === 1 ? direction.y : direction.z;
-    const centre = axis === 0 ? box.x : axis === 1 ? box.height / 2 : box.z;
-    const half = (axis === 0 ? box.width : axis === 1 ? box.height : box.depth) / 2;
-    const min = centre - half;
-    const max = centre + half;
+    const centre = axis === 0 ? box.x : box.z;
+    const half = (axis === 0 ? box.width : box.depth) / 2;
+    const min = axis === 1 ? (box.base ?? 0) : centre - half;
+    const max = axis === 1 ? box.height : centre + half;
     if (Math.abs(slope) < 1e-9) {
       if (start < min || start > max) return null;
       continue;
@@ -172,7 +191,7 @@ export function hasLineOfSight(
   from: Point,
   to: Point,
   height: number,
-  structures: readonly Structure[] = STRUCTURES,
+  structures: StructureSet = TOWN,
 ): boolean {
   const dx = to.x - from.x;
   const dz = to.z - from.z;

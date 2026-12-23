@@ -34,7 +34,12 @@ export interface Structure {
   readonly z: number;
   readonly width: number;
   readonly depth: number;
+  /** Height of its top above the ground. */
   readonly height: number;
+  /** Height of its underside, when it does not stand on the ground. */
+  readonly base?: number;
+  /** Stops whoever walks, but neither sight nor bullets. */
+  readonly seeThrough?: boolean;
 }
 
 export interface Point {

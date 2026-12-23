@@ -5,12 +5,17 @@ import {
   distanceToStructure,
   PLANK_HEALTH,
   raycastStructures,
-  STRUCTURES,
+  StructureSet,
+  TOWN,
   type BarricadeId,
   type Point,
-  type Structure,
 } from '@brownout/shared';
 import type { World } from '../rooms/World.js';
+
+/** Each opening on its own. */
+const BOARDS = Object.fromEntries(
+  BARRICADE_IDS.map((id) => [id, new StructureSet([BARRICADES[id]])]),
+) as Record<BarricadeId, StructureSet>;
 
 /**
  * Boards over the safehouse openings. They stop zombies but not players, who squeeze past: nobody
@@ -18,7 +23,7 @@ import type { World } from '../rooms/World.js';
  */
 export class BarricadeSystem {
   /** Everything a zombie collides with. */
-  colliders: readonly Structure[] = STRUCTURES;
+  colliders: StructureSet = TOWN;
   /** Changes whenever a way in opens or closes, so stored paths can be dropped. */
   version = 0;
 
@@ -52,7 +57,7 @@ export class BarricadeSystem {
     for (const id of BARRICADE_IDS) {
       const box = BARRICADES[id];
       if (!this.isStanding(id) || distanceToStructure(from, box) > reach) continue;
-      if (raycastStructures(origin, direction, reach * 2, [box]) < reach * 2) return id;
+      if (raycastStructures(origin, direction, reach * 2, BOARDS[id]) < reach * 2) return id;
     }
     return null;
   }
@@ -64,9 +69,8 @@ export class BarricadeSystem {
     barricades.set(id, after);
     if (before > 0 === after > 0) return;
     this.version += 1;
-    this.colliders = [
-      ...STRUCTURES,
-      ...BARRICADE_IDS.filter((other) => this.isStanding(other)).map((other) => BARRICADES[other]),
-    ];
+    this.colliders = TOWN.with(
+      BARRICADE_IDS.filter((other) => this.isStanding(other)).map((other) => BARRICADES[other]),
+    );
   }
 }
