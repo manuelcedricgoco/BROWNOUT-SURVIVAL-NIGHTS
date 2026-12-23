@@ -5,6 +5,8 @@ import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 import {
+  floorHeight,
+  isUnderground,
   ZOMBIE_KINDS,
   ZOMBIES,
   type Point,
@@ -83,6 +85,8 @@ interface ZombieView {
   lean: number;
   /** 0 standing, 1 on the ground. */
   fallen: number;
+  /** Height of the body's origin above the floor. */
+  lift: number;
 }
 
 /**
@@ -109,7 +113,9 @@ export class ZombieRenderer {
     forward: { readonly x: number; readonly z: number },
   ): number | null {
     let best: number | null = null;
+    const underground = isUnderground(eye);
     for (const { root } of this.views.values()) {
+      if (isUnderground(root.position) !== underground) continue;
       const dx = root.position.x - eye.x;
       const dz = root.position.z - eye.z;
       const along = dx * forward.x + dz * forward.z;
@@ -149,13 +155,15 @@ export class ZombieRenderer {
       const { radius, hitRadius = radius } = ZOMBIES[kind];
       const { dx, dz } = glide(view, zombie, deltaSeconds);
       root.rotation.y = turnTowards(root.rotation.y, zombie.yaw, blend);
+      const floor = floorHeight(root.position);
+      root.position.y = floor + view.lift;
 
       const visible = isWithin(zombie, camera, options.visibility);
       root.setEnabled(visible);
       if (!visible) return;
       options.shadows.place(
         root.position.x,
-        0,
+        floor,
         root.position.z,
         hitRadius * (stance === 'lying' ? 2 : 1.5),
       );
@@ -188,16 +196,17 @@ export class ZombieRenderer {
       const dead = mode === 'dead';
       view.fallen = dead ? Math.min(1, view.fallen + deltaSeconds * 2.6) : 0;
       if (stance === 'lying') {
-        root.position.y = dead ? 0.12 : 0.3 + Math.abs(Math.sin(view.stride)) * 0.05;
+        view.lift = dead ? 0.12 : 0.3 + Math.abs(Math.sin(view.stride)) * 0.05;
       } else if (fourLegged) {
         // Onto its side.
         root.rotation.z = (Math.PI / 2) * view.fallen ** 2;
-        root.position.y = radius * 0.45 * view.fallen;
+        view.lift = radius * 0.45 * view.fallen;
       } else {
         view.lean += ((LEAN[mode] ?? 0) - view.lean) * smoothing(8, deltaSeconds);
         root.rotation.x = -(Math.PI / 2) * view.fallen ** 2 + view.lean;
-        root.position.y = 0.2 * view.fallen;
+        view.lift = 0.2 * view.fallen;
       }
+      root.position.y = floor + view.lift;
     });
 
     for (const [id, view] of this.views) {
@@ -212,10 +221,7 @@ export class ZombieRenderer {
     const { stance, limbScale, torsoAt, reachAt, legsAt } = BODIES[kind];
     const lying = stance === 'lying';
     const root = new TransformNode(`zombie-${id}`, this.scene);
-    if (lying) {
-      root.rotation.x = Math.PI / 2 - 0.12;
-      root.position.y = 0.3;
-    }
+    if (lying) root.rotation.x = Math.PI / 2 - 0.12;
     // Lying bodies are laid flat, so their middle has to sit over the position on the ground.
     const middle = lying ? torsoAt : 0;
     const attach = (mesh: Mesh, x: number, y: number, z: number): InstancedMesh => {
@@ -242,6 +248,7 @@ export class ZombieRenderer {
       stride: offset,
       lean: 0,
       fallen: 0,
+      lift: lying ? 0.3 : 0,
     };
   }
 }

@@ -2,6 +2,7 @@ import '@babylonjs/core/Meshes/instancedMesh';
 import type { InstancedMesh } from '@babylonjs/core/Meshes/instancedMesh';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
+import { floorHeight } from '@brownout/shared';
 import { createPaintedMaterial } from './materials';
 import { MeshSketch } from './MeshSketch';
 
@@ -14,6 +15,8 @@ interface Particle {
   velocityY: number;
   velocityZ: number;
   age: number;
+  /** Height at which it comes to rest. */
+  floor: number;
 }
 
 /** Bits that fly off a zombie when it is hit, or spores. There are never more than the graphics level allows. */
@@ -46,6 +49,7 @@ export class Particles {
       particle.velocityY = 0.8 + Math.random() * 2.2;
       particle.velocityZ = Math.sin(angle) * speed;
       particle.age = 0;
+      particle.floor = floorHeight({ x, z }) + 0.05;
       particle.mesh.position.set(x, y, z);
       particle.mesh.setEnabled(true);
     }
@@ -62,7 +66,10 @@ export class Particles {
       }
       particle.velocityY -= GRAVITY * deltaSeconds;
       mesh.position.x += particle.velocityX * deltaSeconds;
-      mesh.position.y = Math.max(0.05, mesh.position.y + particle.velocityY * deltaSeconds);
+      mesh.position.y = Math.max(
+        particle.floor,
+        mesh.position.y + particle.velocityY * deltaSeconds,
+      );
       mesh.position.z += particle.velocityZ * deltaSeconds;
       mesh.scaling.setAll(1 - particle.age / LIFETIME);
     }
@@ -70,7 +77,7 @@ export class Particles {
 
   private create(): Particle {
     const mesh = this.template.createInstance(`${this.template.name}-${this.particles.length}`);
-    const particle = { mesh, velocityX: 0, velocityY: 0, velocityZ: 0, age: LIFETIME };
+    const particle = { mesh, velocityX: 0, velocityY: 0, velocityZ: 0, age: LIFETIME, floor: 0 };
     this.particles.push(particle);
     return particle;
   }

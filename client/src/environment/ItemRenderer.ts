@@ -3,6 +3,7 @@ import type { InstancedMesh } from '@babylonjs/core/Meshes/instancedMesh';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 import {
+  floorHeight,
   isWeaponItem,
   ITEM_KINDS,
   type ItemKind,
@@ -41,7 +42,7 @@ export class ItemRenderer {
       let mesh = this.meshes.get(id);
       if (!mesh) {
         mesh = this.templates[item.kind].createInstance(`item-${id}`);
-        mesh.position.set(item.x, 0.5, item.z);
+        mesh.position.set(item.x, 0, item.z);
         this.meshes.set(id, mesh);
       }
       const near = isWithin(item, camera, distance);
@@ -50,7 +51,7 @@ export class ItemRenderer {
       // Bigger piles look bigger.
       const scale = isWeaponItem(item.kind) ? WEAPON_SCALE : 1;
       mesh.scaling.setAll(item.quantity > 1 ? 1.15 : scale);
-      mesh.position.y = 0.5 + Math.sin(time * 2 + item.x) * 0.06;
+      mesh.position.y = floorHeight(item) + 0.5 + Math.sin(time * 2 + item.x) * 0.06;
       mesh.rotation.y = time + item.z;
     });
     for (const [id, mesh] of this.meshes) {

@@ -1,12 +1,13 @@
 import type { Structure, StructureKind } from '@brownout/shared';
 import type { MeshSketch } from './MeshSketch';
+import { PLACE_PAINTERS } from './interiors';
 
 /**
  * How each kind of structure looks. Placeholder art made of simple shapes, kept inside or right
  * against the box the server collides with, so nothing visible can be walked through. To use a real
  * model later, load it here and place it on the same box.
  */
-type Painter = (sketch: MeshSketch, glow: MeshSketch, box: Structure, index: number) => void;
+export type Painter = (sketch: MeshSketch, glow: MeshSketch, box: Structure, index: number) => void;
 
 const DOOR = '#3a2a1f';
 const GLASS = '#1d2427';
@@ -120,31 +121,8 @@ function vehicle(
   };
 }
 
-const plain =
-  (color: string): Painter =>
-  (sketch, _glow, { x, z, width, depth, height, base = 0 }) => {
-    sketch.box(color, width, height - base, depth, { x, y: (height + base) / 2, z });
-  };
-
 export const PAINTERS: Readonly<Record<StructureKind, Painter>> = {
-  bunkerWall: plain('#6b6d66'),
-  earth: plain('#3c4a2c'),
-  buildingWall: plain('#a7a394'),
-  fence: plain('#7d858a'),
-  shelf: plain('#5a4b36'),
-  counter: plain('#7a5c36'),
-  desk: plain('#7a5c36'),
-  bed: plain('#b9c0ba'),
-  faucet: plain('#9aa3a6'),
-  fountain: plain('#8d897e'),
-  pump: plain('#3f6257'),
-  water: (sketch, _glow, { x, z, width, depth }) => {
-    sketch.box('#27424a', width, 0.05, depth, { x, y: 0.03, z });
-  },
-  waterTower: plain('#8c9094'),
-  mast: plain('#8c9094'),
-  tent: plain('#4d5b45'),
-  fillingStation: plain('#a7a394'),
+  ...PLACE_PAINTERS,
   church: (sketch, glow, box) => {
     const { x, z, width, depth, height } = box;
     walls(sketch, '#9a8f7a', box);

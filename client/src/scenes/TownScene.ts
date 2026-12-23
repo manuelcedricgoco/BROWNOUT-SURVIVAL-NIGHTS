@@ -2,10 +2,11 @@ import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
 import { Engine } from '@babylonjs/core/Engines/engine';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { SceneInstrumentation } from '@babylonjs/core/Instrumentation/sceneInstrumentation';
-import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Scene } from '@babylonjs/core/scene';
 import {
+  floorHeight,
   isGeneratorRunning,
+  isUnderground,
   PLAYER_EYE_HEIGHT,
   ZOMBIES,
   type SurvivalState,
@@ -18,7 +19,7 @@ import { Lighting } from '../environment/Lighting';
 import { Particles } from '../environment/Particles';
 import { Safehouse } from '../environment/Safehouse';
 import { SoftShadows } from '../environment/SoftShadows';
-import { buildTown } from '../environment/Town';
+import { buildTown, type Town } from '../environment/Town';
 import type { Quality } from '../game/settings';
 import { RemotePlayers } from '../player/RemotePlayers';
 import { ZombieRenderer } from '../zombies/ZombieRenderer';
@@ -58,7 +59,7 @@ export class TownScene {
   private readonly safehouse: Safehouse;
   private readonly items: ItemRenderer;
   private readonly zombies: ZombieRenderer;
-  private readonly undergrowth: readonly Mesh[];
+  private readonly town: Town;
   private readonly shadows: SoftShadows;
   private readonly particles: Particles;
   private readonly spores: Particles;
@@ -103,9 +104,9 @@ export class TownScene {
     this.camera.fov = 1.15;
 
     const town = buildTown(this.scene);
+    this.town = town;
     this.lighting = new Lighting(this.scene, town.glow);
-    this.undergrowth = town.undergrowth;
-    this.lighting.limitLamps([...town.districts, ...town.undergrowth]);
+    this.lighting.limitLamps([...town.districts, ...town.undergrowth], town.bunker);
     this.shadows = new SoftShadows(this.scene);
     this.particles = new Particles(this.scene, 'blood', { color: '#6e1a12', emissive: '#1c0503' });
     this.spores = new Particles(this.scene, 'spores', { color: '#d8cdb8', emissive: '#4a463c' });
@@ -148,20 +149,18 @@ export class TownScene {
     const forward = this.camera.getDirection(Vector3.Forward());
     const target = this.zombies.inFrontOf(this.camera.position, forward);
     if (target === null) return;
-    this.particles.burst(
-      x + forward.x * target,
-      Math.max(0.2, y + forward.y * target),
-      z + forward.z * target,
-      6,
-    );
+    const at = { x: x + forward.x * target, z: z + forward.z * target };
+    const height = Math.max(floorHeight(at) + 0.2, y + forward.y * target);
+    this.particles.burst(at.x, height, at.z, 6);
   }
 
   showDeath(zombieId: string, kind: ZombieKind): void {
     const at = this.zombies.positionOf(zombieId);
     if (!at) return;
     const { height, spores } = ZOMBIES[kind];
-    this.particles.burst(at.x, height / 2, at.z, 14);
-    if (spores) this.spores.burst(at.x, height * 0.7, at.z, 30, spores.radius * 0.8);
+    const floor = floorHeight(at);
+    this.particles.burst(at.x, floor + height / 2, at.z, 14);
+    if (spores) this.spores.burst(at.x, floor + height * 0.7, at.z, 30, spores.radius * 0.8);
   }
 
   run(frame: (deltaSeconds: number) => void): void {
@@ -186,17 +185,14 @@ export class TownScene {
       phase: state.phase,
       generatorOn: isGeneratorRunning(state),
       flashlightOn,
+      underground: isUnderground(view),
       camera: this.camera,
       deltaSeconds,
     });
     this.safehouse.update(state, this.time, deltaSeconds);
     const { itemDistance, undergrowthDistance, animationDistance, viewDistance } = this.preset;
     const visibility = Math.min(viewDistance, this.lighting.visibility);
-    for (const mesh of this.undergrowth) {
-      const { center, radius } = mesh.getBoundingInfo().boundingSphere;
-      const near = Math.hypot(center.x - view.x, center.z - view.z) - radius < undergrowthDistance;
-      mesh.setEnabled(undergrowthDistance > 0 && near);
-    }
+    this.town.show(view, visibility, undergrowthDistance);
     this.items.update(state, this.time, view, Math.min(itemDistance, visibility));
     this.shadows.begin();
     this.zombies.update({

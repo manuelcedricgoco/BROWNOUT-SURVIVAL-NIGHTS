@@ -41,17 +41,17 @@ export class SunShadows {
     this.generator.filteringQuality = ShadowGenerator.QUALITY_LOW;
     this.generator.bias = 0.001;
     this.generator.normalBias = 0.06;
-    this.updateCasters();
+    this.updateCasters(this.sun.position);
   }
 
-  /** Whether the sun casts shadows right now. */
-  get isActive(): boolean {
-    return this.active;
+  /** Whether a sun this strong casts shadows on this device. */
+  isDrawnAt(sun: number): boolean {
+    return this.generator !== null && sun > FAINTEST_SUN;
   }
 
   update(camera: Vector3): void {
     if (!this.generator) return;
-    const active = this.sun.intensity > FAINTEST_SUN;
+    const active = this.isDrawnAt(this.sun.intensity);
     if (active !== this.active) {
       this.active = active;
       // Switching shadows off on the light would rebuild every shader in the middle of a match.
@@ -62,7 +62,7 @@ export class SunShadows {
       }
     }
     if (!active) return;
-    this.updateCasters();
+    this.updateCasters(camera);
     const { direction, position } = this.sun;
     const snap = (value: number): number => Math.round(value / STEP) * STEP;
     const length = direction.length();
@@ -74,15 +74,19 @@ export class SunShadows {
   }
 
   /**
-   * Changes the list in place. Babylon rebuilds the shaders of every mesh whenever this list goes
+   * Leaves out what is too far away to cast a shadow into the area. Changes the list in place. Babylon rebuilds the shaders of every mesh whenever this list goes
    * from empty to filled, which its own renderListPredicate causes on every frame.
    */
-  private updateCasters(): void {
+  private updateCasters({ x, z }: { readonly x: number; readonly z: number }): void {
     const list = this.generator?.getShadowMap()?.renderList;
     if (!list) return;
     let count = 0;
     for (const mesh of this.sun.getScene().meshes) {
       if (!mesh.isVisible || !CASTERS.some((prefix) => mesh.name.startsWith(prefix))) continue;
+      if (mesh.name.startsWith('district-')) {
+        const { centerWorld, radiusWorld } = mesh.getBoundingInfo().boundingSphere;
+        if (Math.hypot(centerWorld.x - x, centerWorld.z - z) - radiusWorld > AREA * 0.75) continue;
+      }
       if (count === list.length) list.push(mesh);
       else list[count] = mesh;
       count += 1;

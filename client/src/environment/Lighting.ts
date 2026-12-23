@@ -8,7 +8,14 @@ import { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { Scene } from '@babylonjs/core/scene';
-import { PLAZA_LAMPS, raycastStructures, SAFEHOUSE, type GamePhase } from '@brownout/shared';
+import {
+  BUNKER,
+  PLAZA_LAMPS,
+  RAMP,
+  raycastStructures,
+  SAFEHOUSE,
+  type GamePhase,
+} from '@brownout/shared';
 import { smoothing } from './interpolation';
 import { SunShadows } from './SunShadows';
 
@@ -45,9 +52,13 @@ const FOG_AT_VIEW_DISTANCE = 2.1;
 /** Light from the sky is dimmed where the sun casts shadows, or it would fill them in. */
 const AMBIENT_WITH_SHADOWS = 0.62;
 
+/** How long the eyes take to lose the daylight when going underground, and to find it again. */
+const FADE_SECONDS = 0.5;
+
 const LAMP_POWER = 1.7;
 const LAMP_RANGE = 26;
 const INTERIOR_POWER = 1.1;
+const EMERGENCY_POWER = 0.7;
 const FLASHLIGHT_POWER = 4.4;
 /** Closer than this, the beam dims like an eye adjusting, or nearby walls would turn white. */
 const FLASHLIGHT_FULL_DISTANCE = 11;
@@ -59,7 +70,18 @@ export class Lighting {
   private readonly flashlight: SpotLight;
   private readonly lamps: PointLight[];
   private readonly interior: PointLight;
+  private readonly emergency: PointLight;
+  /** The light outside, also while the player cannot see it. */
+  private readonly outside = {
+    sky: DUSK.sky.clone(),
+    ambient: DUSK.ambient,
+    sun: DUSK.sun,
+    sunColor: DUSK.sunColor.clone(),
+    fog: DUSK.fog,
+  };
   private readonly sky = DUSK.sky.clone();
+  /** 0 outside, 1 underground. */
+  private depth = 0;
   private readonly shadows: SunShadows;
   private leastFog = 0;
   private power = 1;
@@ -93,6 +115,12 @@ export class Lighting {
     const { x, z, height } = SAFEHOUSE;
     this.interior = this.createLamp('safehouse', new Vector3(x, height - 0.5, z), 13);
 
+    // Red, in the hall of the bunker, near the way out. It never fails, but only just shows the way.
+    const exit = new Vector3(BUNKER.x + BUNKER.width / 2 - 2, BUNKER.ceiling - 0.6, RAMP.z);
+    this.emergency = this.createLamp('emergency', exit, 13);
+    this.emergency.diffuse = Color3.FromHexString('#ff4030');
+    this.emergency.intensity = EMERGENCY_POWER;
+
     scene.fogMode = Scene.FOGMODE_EXP2;
     scene.fogDensity = DUSK.fog;
   }
@@ -103,7 +131,8 @@ export class Lighting {
   }
 
   /** Every light costs time on every pixel, so lamps skip the districts they cannot reach. */
-  limitLamps(districts: readonly AbstractMesh[]): void {
+  limitLamps(districts: readonly AbstractMesh[], bunker: readonly AbstractMesh[]): void {
+    this.emergency.includedOnlyMeshes = [...bunker];
     for (const lamp of [...this.lamps, this.interior]) {
       for (const mesh of districts) {
         const { minimumWorld, maximumWorld } = mesh.getBoundingInfo().boundingBox;
@@ -120,7 +149,9 @@ export class Lighting {
     phone: boolean;
   }): void {
     // Low-end devices keep the glowing bulbs but not the light they cast.
-    for (const lamp of [...this.lamps, this.interior]) lamp.setEnabled(options.lamps);
+    for (const lamp of [...this.lamps, this.interior, this.emergency]) {
+      lamp.setEnabled(options.lamps);
+    }
     this.leastFog = FOG_AT_VIEW_DISTANCE / options.viewDistance;
     this.shadows.configure(options.shadowMap, options.phone ? 2 : 1);
   }
@@ -134,6 +165,8 @@ export class Lighting {
     phase: GamePhase;
     generatorOn: boolean;
     flashlightOn: boolean;
+    /** Whether there is earth over the camera. It is always dark there. */
+    underground: boolean;
     camera: Camera;
     deltaSeconds: number;
   }): void {
@@ -143,15 +176,24 @@ export class Lighting {
     // Evening falls slowly; the final darkness comes with the power cut.
     const blend = smoothing(phase === 'night' ? 0.6 : 0.16, deltaSeconds);
 
-    Color3.LerpToRef(this.sky, target.sky, blend, this.sky);
+    const { outside } = this;
+    Color3.LerpToRef(outside.sky, target.sky, blend, outside.sky);
+    outside.fog += (target.fog - outside.fog) * blend;
+    const shaded = this.shadows.isDrawnAt(outside.sun) ? AMBIENT_WITH_SHADOWS : 1;
+    outside.ambient += (target.ambient * shaded - outside.ambient) * blend;
+    outside.sun += (target.sun - outside.sun) * blend;
+    Color3.LerpToRef(outside.sunColor, target.sunColor, blend, outside.sunColor);
+
+    const step = deltaSeconds / FADE_SECONDS;
+    this.depth = Math.min(1, Math.max(0, this.depth + (options.underground ? step : -step)));
+    const fade = (above: number, below: number): number => above + (below - above) * this.depth;
+    Color3.LerpToRef(outside.sky, NIGHT.sky, this.depth, this.sky);
     this.scene.clearColor = Color4.FromColor3(this.sky);
     this.scene.fogColor = this.sky;
-    const fog = Math.max(target.fog, this.leastFog);
-    this.scene.fogDensity += (fog - this.scene.fogDensity) * blend;
-    const ambient = target.ambient * (this.shadows.isActive ? AMBIENT_WITH_SHADOWS : 1);
-    this.ambient.intensity += (ambient - this.ambient.intensity) * blend;
-    this.sun.intensity += (target.sun - this.sun.intensity) * blend;
-    Color3.LerpToRef(this.sun.diffuse, target.sunColor, blend, this.sun.diffuse);
+    this.scene.fogDensity = Math.max(fade(outside.fog, NIGHT.fog), this.leastFog);
+    this.ambient.intensity = fade(outside.ambient, NIGHT.ambient);
+    this.sun.intensity = fade(outside.sun, NIGHT.sun);
+    Color3.LerpToRef(outside.sunColor, NIGHT.sunColor, this.depth, this.sun.diffuse);
 
     this.shadows.update(camera.globalPosition);
 

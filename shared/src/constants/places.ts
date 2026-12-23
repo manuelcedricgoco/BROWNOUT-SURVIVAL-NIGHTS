@@ -112,6 +112,26 @@ export function placeAt({ x, z }: Point): PlaceId | null {
   return inside ?? null;
 }
 
+/** A building with walls all around and a roof. Furniture and inner walls are in STRUCTURES. */
+export interface Building extends Rectangle {
+  readonly place: PlaceId;
+  readonly height: number;
+}
+
+/** Middles of the three shops, wall to wall: zombies do not fit through narrow alleys. */
+const SHOPS = [-15, -6, 3] as const;
+const BARRACKS = { x: 100, z: 96, width: 14, depth: 10 };
+const ARMORY = { x: 101, z: 73, width: 10, depth: 9 };
+
+export const BUILDINGS: readonly Building[] = [
+  { ...PLACES.hospital, place: 'hospital', height: 4.2 },
+  { ...PLACES.school, place: 'school', height: 5 },
+  { ...PLACES.market, place: 'market', height: 5 },
+  ...SHOPS.map((z) => ({ x: 96, z, width: 9, depth: 9, place: 'stores', height: 3.8 }) as const),
+  { ...BARRACKS, place: 'base', height: 3.6 },
+  { ...ARMORY, place: 'base', height: 3.6 },
+];
+
 type Box = readonly [x: number, z: number, width: number, depth: number];
 
 /** Furniture is either too high to climb, or small enough to be reached by zombies when stood on. */
@@ -210,9 +230,6 @@ function market(): Structure[] {
   ];
 }
 
-/** Middles of the three shops, wall to wall: zombies do not fit through narrow alleys. */
-const SHOPS = [-15, -6, 3] as const;
-
 function stores(): Structure[] {
   return SHOPS.flatMap((z) => [
     ...wallsAround({ x: 96, z, width: 9, depth: 9 }, building(3.8), {
@@ -229,16 +246,14 @@ function stores(): Structure[] {
 }
 
 function base(): Structure[] {
-  const barracks = { x: 100, z: 96, width: 14, depth: 10 };
-  const armory = { x: 101, z: 73, width: 10, depth: 9 };
   return [
     ...wallsAround(
       PLACES.base,
       { kind: 'fence', height: 2.6, thickness: 0.2 },
       { south: [{ at: 80, width: 5 }], west: [{ at: 90, width: 4 }] },
     ),
-    ...wallsAround(barracks, building(3.6), { west: [{ at: 96 }], south: [{ at: 101 }] }),
-    ...wallsAround(armory, building(3.6), { west: [{ at: 73 }], north: [{ at: 101 }] }),
+    ...wallsAround(BARRACKS, building(3.6), { west: [{ at: 96 }], south: [{ at: 101 }] }),
+    ...wallsAround(ARMORY, building(3.6), { west: [{ at: 73 }], north: [{ at: 101 }] }),
     ...furnish('bed', [
       [97, 99.6, 0.9, 2],
       [100, 99.6, 0.9, 2],

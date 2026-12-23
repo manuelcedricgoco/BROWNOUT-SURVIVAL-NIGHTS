@@ -1,5 +1,6 @@
 import {
   directionFromAngles,
+  floorHeight,
   PLAYER_EYE_HEIGHT,
   raycastStructures,
   type SurvivalState,
@@ -33,10 +34,11 @@ export class Spectator {
     const forward = directionFromAngles(yaw, pitch);
     const back = { x: -forward.x, y: -forward.y, z: -forward.z };
     const distance = Math.max(0.3, raycastStructures(eye, back, DISTANCE) - 0.3);
+    const [x, z] = [eye.x + back.x * distance, eye.z + back.z * distance];
     return {
-      x: eye.x + back.x * distance,
-      y: Math.max(0.3, eye.y + back.y * distance),
-      z: eye.z + back.z * distance,
+      x,
+      y: Math.max(floorHeight({ x, z }) + 0.3, eye.y + back.y * distance),
+      z,
       yaw,
       pitch,
     };
