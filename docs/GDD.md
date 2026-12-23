@@ -67,6 +67,32 @@ stamina allows, the furthest place is about 30 seconds from the safehouse, so tw
 - **A compass** at the top of the screen shows north, the safehouse and the places with their distances. The
   name of a place appears on entering it.
 
+## Vehicles
+
+Four vehicles stand in town. Each starts only with its own key.
+
+| Vehicle    | Seats | On roads | Elsewhere | Health | Trunk, stacks | Heard from | Riders    | Stands                 | Its key lies in         |
+| ---------- | ----- | -------- | --------- | ------ | ------------- | ---------- | --------- | ---------------------- | ----------------------- |
+| Tricycle   | 3     | 9 m/s    | 70%       | 250    | 8             | 40 m       | Exposed   | On the plaza           | Town, around the plaza  |
+| Motorcycle | 2     | 14 m/s   | 80%       | 120    | 2             | 45 m       | Exposed   | Beside the market      | The market or the shops |
+| Police car | 4     | 13 m/s   | 60%       | 500    | 12            | 40 m       | Protected | At the municipal hall  | The school or the base  |
+| Sports car | 2     | 17 m/s   | 45%       | 300    | 4             | 55 m       | Protected | At the filling station | The hospital or bunker  |
+
+- **Keys** lie in town from the first day. Holding the interact button for 1.5 seconds beside the vehicle uses the key up and
+  unlocks it for everyone until the match ends. A key nobody can find any more is laid out again in the morning.
+- **Seats:** the first one in drives. Getting out works below 3 m/s, on a side with room. Passengers can
+  attack, the driver cannot, and either can eat, drink and use medicine. A passenger slides over to a free wheel with the jump button.
+- **Fuel:** a tank runs the engine for 90 seconds and is half full at first. A can adds 45. The driver pours it in while
+  standing, from the bag or the trunk, but **not at night**, so nobody drives in circles until morning. Each day
+  places one more can.
+- **The trunk** opens from behind and works like the stash, with room for the stacks in the table.
+- **Ramming** above 4 m/s hurts zombies by 8 to 16 for each m/s, and costs the vehicle health and speed. Walls hurt it
+  above 5 m/s. Players on foot are never hurt.
+- **Zombies** hit exposed riders, but protected ones only through their vehicle. They also break a vehicle that
+  stands in their way. At zero health everyone falls out of a wreck. One piece of scrap restores 100 health, also to a wreck.
+- **Headlights** are wider and reach further than a flashlight and need no batteries, only a running engine.
+- They do not fit through doors or down the ramp.
+
 ## The seven nights
 
 Values for one player. Each additional player adds 40% to the zombie total and to the number alive
@@ -257,10 +283,13 @@ achievements and recent matches are kept with the account.
 
 1. Playtesting and balance with real groups. The numbers above were only checked with simple computer
    players, which clear the first nights and are usually overrun between nights three and five.
+   Known weakness: whoever keeps walking around town is hardly ever caught. Four of them survived nights 1, 4 and 7 in 36
+   of 36 tries on foot, more often than in a police car with a full tank (36, 28 and 5) or holding the safehouse (27, 9
+   and 1). The dead should cut off players on the move.
 2. Blender models with animation in place of the simple shapes.
 3. Recorded sound. All current sounds are generated in the browser.
 4. Doors that open and close, upper floors, and boards on other buildings.
 5. More objectives, such as escorts and a radio call.
-6. Vehicles and crafting.
+6. Crafting.
 7. Settings for field of view and key bindings.
 8. Filipino language option.

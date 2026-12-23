@@ -41,13 +41,13 @@ it runs exactly the server's code, so that code needs a shared home.
 
 ### server
 
-| Folder                                                                      | Contents                                                                         |
-| --------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `rooms/`                                                                    | `SurvivalRoom` (network adapter), `Simulation` (the game), `World` (shared data) |
-| `players/`, `combat/`, `zombies/`, `survival/`, `inventory/`, `objectives/` | One system per area                                                              |
-| `networking/`                                                               | Join authentication, room codes, origin checks, retries                          |
-| `firebase/`                                                                 | Admin SDK setup and ID token verification                                        |
-| `database/`                                                                 | Repositories, result validation, achievements                                    |
+| Folder                                                                                   | Contents                                                                         |
+| ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `rooms/`                                                                                 | `SurvivalRoom` (network adapter), `Simulation` (the game), `World` (shared data) |
+| `players/`, `combat/`, `zombies/`, `survival/`, `inventory/`, `objectives/`, `vehicles/` | One system per area                                                              |
+| `networking/`                                                                            | Join authentication, room codes, origin checks, retries                          |
+| `firebase/`                                                                              | Admin SDK setup and ID token verification                                        |
+| `database/`                                                                              | Repositories, result validation, achievements                                    |
 
 `Simulation` knows nothing about networking or Firebase, so tests run whole campaigns directly.
 
@@ -59,6 +59,7 @@ it runs exactly the server's code, so that code needs a shared home.
 | `scenes/`, `environment/`          | Babylon.js engine, town, lighting, items             |
 | `player/`                          | Prediction, interpolation for teammates, spectating  |
 | `zombies/`, `combat/`              | Zombie rendering, first-person weapon                |
+| `vehicles/`                        | Drawn poses of vehicles, their shapes and headlights |
 | `controls/`                        | Keyboard and mouse, touch stick and buttons          |
 | `audio/`                           | Sounds generated with Web Audio                      |
 | `inventory/`, `survival/`          | Slot helpers, interaction prompts, objectives        |
@@ -83,8 +84,8 @@ player is ready.
 
 The simulation advances 20 times a second in fixed 50 ms steps:
 
-1. Apply queued player inputs.
-2. Finish reloads, then resolve interactions: revive, repair, refuel, board up, pick up.
+1. Apply queued player inputs. A driver's input moves the vehicle, with everyone in it.
+2. Let vehicles hit zombies, finish reloads, then resolve interactions: revive, repair, refuel, board up, pick up.
 3. Let zombies sense, decide, move and attack.
 4. Update bleeding, hunger, thirst, batteries and the generator.
 5. Spawn zombies and advance the phase.
@@ -93,6 +94,14 @@ The simulation advances 20 times a second in fixed 50 ms steps:
 **Prediction.** The client applies each input at once with `stepMovement`, keeps it until the server
 acknowledges its sequence number, and replays unacknowledged inputs on top of every update. Small
 corrections fade out over a few frames.
+
+**Vehicles.** `stepVehicle` is for driving what `stepMovement` is for walking: the server runs it once for each input of
+the driver, and `LocalDriver` predicts with it. Riders do not walk; their position is that of their seat. A vehicle's
+body is a row of circles along its length, pushed out of `DRIVABLE`, a `StructureSet` in which every doorway and the ramp are closed.
+`VehicleSystem` owns seats, keys, fuel, damage and trunks, and `RammingSystem` what happens to zombies on
+the way. A driver cannot predict a hit, so its loss of speed is spread over 0.3 seconds. `VehiclePoses` says where
+each vehicle is drawn: where the prediction is for the driver, and estimated from the last speed for everyone else. The kinds differ
+only in the numbers in `constants/vehicles.ts` and their shapes in `vehicleShapes.ts`.
 
 **Bags.** Each player has a fixed array of 42 slots. `simulation/slots.ts` in `shared` only answers questions about
 them, so the server's decisions and the client's display agree. Only `inventory/bag.ts` on the server changes them,

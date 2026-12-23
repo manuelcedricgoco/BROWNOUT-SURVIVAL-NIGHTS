@@ -24,7 +24,7 @@ Cooperative first-person zombie survival for PC and Android browsers. npm worksp
   server writes them, through `MatchRepository`, after `validateMatchResult`.
 - **No admin credentials in `client/` or in git.** `firebase-admin` is server-only; ESLint enforces it.
 - **Never replicate a Firebase UID** or other private data in room state or broadcasts.
-- `stepMovement` runs on both client and server. Keep it deterministic: no clocks or randomness.
+- `stepMovement` and `stepVehicle` run on both client and server. Keep them deterministic: no clocks or randomness.
 - Never spread a Colyseus state object (`{ ...player }`): its fields live on the prototype, so the copy
   has none of them. Name the fields you need.
 
@@ -37,6 +37,8 @@ Cooperative first-person zombie survival for PC and Android browsers. npm worksp
   network. `SurvivalRoom` only connects clients to it.
 - Zombie kinds differ only in `shared/src/constants/zombies.ts`. Behaviour belongs in `ZombieBrain`,
   what they notice in `senses.ts`.
+- Vehicles differ only in `VEHICLES` in `shared/src/constants/vehicles.ts` and in their drawing. Riders do not walk: their
+  position is their seat's, so move them only through `VehicleSystem`.
 - `findInteraction` in `shared` decides what the interact button does. The server acts on it and the
   client shows its prompt, so change it there.
 - Balance numbers live in `shared/src/constants/`. Bump `PROTOCOL_VERSION` for incompatible changes
@@ -50,6 +52,7 @@ Cooperative first-person zombie survival for PC and Android browsers. npm worksp
   it makes Babylon rebuild every shader on every frame.
 - Both `vercel.json` and `firebase.json` carry the Content Security Policy. A new outside service needs an
   entry in both.
+- `client/test` has its own `tsconfig.json` with Node types. Its tests use the server only through `server/test/garage.js`.
 - Emulator tests share `server/test/emulator/helpers.ts`. `match.test.ts` plays one match in order, so its tests
   depend on each other.
 - Touch button sizes and positions are in `--tb` units in `client/src/ui/styles.css`.

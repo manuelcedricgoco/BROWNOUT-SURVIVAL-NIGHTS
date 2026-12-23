@@ -54,12 +54,12 @@ that are full or gone. The client treats 500 to 504 without such a body as a hos
 | ------------------ | ----------------------------------------------------------- | ------------------------------------------- |
 | `input`            | `{ seq, moveX, moveZ, yaw, pitch, sprint, jump, interact }` | One per 50 ms tick, `seq` increasing        |
 | `attack`           | `{ yaw, pitch }`                                            | Uses the weapon in hand                     |
-| `reload`           | none                                                        |                                             |
+| `reload`           | none                                                        | A driver pours fuel into the tank instead   |
 | `useSlot`          | `{ slot }`                                                  | Holds, consumes or puts on what is in it    |
 | `moveSlot`         | `{ from, to }`                                              | Stacks onto the same item, or trades places |
 | `dropSlot`         | `{ slot }`                                                  | Leaves one bundle on the ground             |
-| `storeSlot`        | `{ slot }`                                                  | The whole slot, next to the stash           |
-| `takeItem`         | `{ item }`                                                  | One bundle, next to the stash               |
+| `storeSlot`        | `{ slot }`                                                  | The whole slot, at the stash or a trunk     |
+| `takeItem`         | `{ item }`                                                  | One bundle, at the stash or a trunk         |
 | `takeOff`          | `{ place }`                                                 | `vest` or `clothing`, into a free slot      |
 | `toggleFlashlight` | none                                                        |                                             |
 | `setReady`         | `{ ready }`                                                 | In the lobby                                |
@@ -87,11 +87,15 @@ Actions that are valid but not possible now, such as reloading a full magazine, 
 
 Defined in `shared/src/schemas/state.ts` and sent as changes 20 times a second: `phase`, `night`,
 `phaseRemaining`, `phaseLength`, `hostSessionId`, `outcome`, generator and objective values, the shared
-`stash`, and the maps `players`, `zombies`, `items` and `barricades`. Everyone in the room receives all of it, so it must never contain private data.
+`stash`, and the maps `players`, `zombies`, `items`, `barricades` and `vehicles`. Everyone in the room receives all of it, so it must never contain private data.
 
 A player's bag is `slots`, always 42 entries of `{ kind, quantity, loaded }`. The weapon in hand is not in the
 state: `heldWeapon()` in `shared` reads it from `slots[activeSlot]`. `backpack`, `vest` and `clothing` say what is
 worn, and `infected`, `bandaged`, `boosted` and `slowed` what the player feels. `stash` maps an item to how many there are.
+
+A vehicle is `{ kind, x, z, yaw, speed, health, fuel, locked, trunk }`. A player's `vehicle` and `seat` say where they sit;
+`vehicle` is empty on foot and seat 0 is the driver's. There are no messages for vehicles: a driver's `input` steers with
+`moveX` and drives with `moveZ`, `interact` unlocks, gets in and out, and `jump` takes a free wheel.
 
 A zombie's position is sent on every tick when a player is within 12 m, on every second tick within
 30 m and on every fourth beyond that. A change of `mode` is sent at once.

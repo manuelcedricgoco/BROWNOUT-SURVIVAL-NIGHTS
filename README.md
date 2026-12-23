@@ -10,7 +10,7 @@ eight players hold San Dalisay, a fictional rural town inspired by Occidental Mi
 seven increasingly difficult nights.
 
 **Status:** playable. Lobbies with room codes, the town with its safehouse, hospital, army base and bunker,
-scavenging, a shared stash, barricades, the generator, nine kinds of zombies, the seven-night campaign and
+four vehicles with keys and trunks, scavenging, a shared stash, barricades, the generator, nine kinds of zombies, the seven-night campaign and
 saved progress all work. Models are simple shapes and sounds are generated; balance still needs playtesting,
 and it has not been played on a physical Android phone yet, only with emulated touch. See the
 [roadmap](docs/GDD.md#roadmap).
@@ -63,9 +63,13 @@ phone, connect a [real Firebase project](docs/DEPLOYMENT.md#1-create-the-firebas
 | Attack                                              | Left mouse button  | Attack                                  |
 | Jump                                                | Space              | Jump                                    |
 | Pick up; hold to repair, refuel, board up or revive | E                  | Use                                     |
+| Unlock a vehicle, get in, open its trunk; get out   | E                  | Use; Exit                               |
+| Drive: throttle, brake and steer                    | WASD or arrow keys | Left stick                              |
+| Refuel while driving                                | R                  | Fuel                                    |
+| Take the wheel when nobody drives                   | Space              | Drive                                   |
 | Reload                                              | R                  | Reload                                  |
-| Flashlight                                          | F                  | Light                                   |
-| Bag, and the stash when next to it                  | Tab or I           | Bag                                     |
+| Flashlight, or headlights while driving             | F                  | Light                                   |
+| Bag, and the stash or trunk when next to it         | Tab or I           | Bag                                     |
 | Use a quick slot: weapon, food, medicine, clothing  | 1 to 6             | Tap the slot                            |
 | Best medicine / batteries                           | H / B              | From the bag                            |
 | Watch another teammate when dead                    | Left mouse button  | Attack                                  |
