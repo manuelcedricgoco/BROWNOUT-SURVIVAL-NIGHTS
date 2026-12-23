@@ -72,7 +72,7 @@ export function findInteraction(
   const range = INTERACT_RANGE ** 2;
   let unavailable: Interaction | null = null;
 
-  const reachable = (at: Standing): boolean => hasLineOfSight(player, at, REACH_HEIGHT);
+  const reachable = (at: Standing): boolean => canReach(player, at);
 
   const downed = nearest(state.players, player, range, (other, id) => {
     return id !== sessionId && other.status === 'downed' && reachable(other);
@@ -99,7 +99,7 @@ export function findInteraction(
   if (atWater && countOf(player, 'emptyBottle') > 0) return { type: 'refill' };
 
   const vehicle = nearestVehicle(state.vehicles, player);
-  if (vehicle && reachable(vehicle)) {
+  if (vehicle) {
     const use = useVehicle(vehicle, player, state.players);
     if (use.type !== 'unavailable') return use;
     unavailable ??= use;
@@ -121,6 +121,18 @@ export function findInteraction(
   return unavailable;
 }
 
+/** The stash or the trunk that a player stands at, to move things into and out of. */
+export function storageAt(
+  { vehicles }: Pick<InteractionState, 'vehicles'>,
+  player: Standing & Pick<Rider, 'vehicle'>,
+): { type: 'stash' } | { type: 'trunk'; id: VehicleKind } | null {
+  if (player.vehicle !== '') return null;
+  if (distanceToStructure(player, STASH) <= INTERACT_RANGE) return { type: 'stash' };
+  const vehicle = nearestVehicle(vehicles, player);
+  if (!vehicle || vehicle.locked || !isBehind(vehicle, player)) return null;
+  return { type: 'trunk', id: vehicle.kind };
+}
+
 /** Whether the generator is powering the plaza and safehouse. The grid only fails at night. */
 export function isGeneratorRunning(state: {
   readonly phase: string;
@@ -135,13 +147,27 @@ export function isGeneratorRunning(state: {
   );
 }
 
-function nearestVehicle(vehicles: ReadableMap<VehicleView>, from: Point): VehicleView | null {
+function canReach(from: Standing, at: Standing): boolean {
+  return hasLineOfSight(from, at, REACH_HEIGHT);
+}
+
+/** Where someone stands along a vehicle, from -0.5 at its back to 0.5 at its front. */
+function placeAlong(vehicle: VehicleView, at: Point): number {
+  return toVehicle(vehicle, at).z / VEHICLES[vehicle.kind].length;
+}
+
+function isBehind(vehicle: VehicleView, at: Point): boolean {
+  return placeAlong(vehicle, at) < -1 / 3;
+}
+
+/** The nearest vehicle in reach, but not through a wall. */
+function nearestVehicle(vehicles: ReadableMap<VehicleView>, from: Standing): VehicleView | null {
   let best: VehicleView | null = null;
   let bestDistance: number = VEHICLE_REACH;
   vehicles.forEach((vehicle) => {
     for (const { x, z, radius } of bodyOf(vehicle.kind, vehicle)) {
       const distance = Math.sqrt(distanceSquared(from, { x, z })) - radius;
-      if (distance > bestDistance) continue;
+      if (distance > bestDistance || !canReach(from, vehicle)) continue;
       bestDistance = distance;
       best = vehicle;
     }
@@ -156,15 +182,18 @@ function useVehicle(
   players: ReadableMap<Rider>,
 ): Interaction {
   const { kind: id, health, locked } = vehicle;
-  const { key, length, health: fullHealth } = VEHICLES[id];
+  const { key, health: fullHealth } = VEHICLES[id];
   if (locked) {
     if (countOf(player, key) > 0) return { type: 'unlock', id };
     return { type: 'unavailable', reason: 'needsKey', id };
   }
-  const along = toVehicle(vehicle, player).z / length;
-  if (along < -1 / 3) return { type: 'trunk', id };
+  if (isBehind(vehicle, player)) return { type: 'trunk', id };
   const wreck = health <= 0;
-  if (health < fullHealth && (wreck || along > 1 / 3) && countOf(player, 'scrap') > 0) {
+  if (
+    health < fullHealth &&
+    (wreck || placeAlong(vehicle, player) > 1 / 3) &&
+    countOf(player, 'scrap') > 0
+  ) {
     return { type: 'mend', id };
   }
   if (wreck) return { type: 'unavailable', reason: 'wrecked', id };

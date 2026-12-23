@@ -23,7 +23,8 @@ import {
   type VehicleKind,
   type VehicleMotion,
 } from '@brownout/shared';
-import { addItem, removeItem } from '../src/inventory/bag.js';
+import { addItem, clearSlot, removeItem } from '../src/inventory/bag.js';
+import type { PlayerSession } from '../src/players/PlayerSession.js';
 import { Simulation } from '../src/rooms/Simulation.js';
 import { FlowField } from '../src/zombies/FlowField.js';
 import {
@@ -446,4 +447,149 @@ it('leaves everything else beside a vehicle as it was', () => {
   Object.assign(ana.state, { x: STASH.x, z: STASH.z + 1 });
   press(ana);
   expect(ana.state.vehicle).toBe('');
+});
+
+describe('trunks', () => {
+  /** Empties a bag and puts these in its first slots. */
+  function carry(session: PlayerSession, ...things: [ItemKind, number, number?][]): void {
+    session.state.slots.forEach(clearSlot);
+    things.forEach(([kind, quantity, loaded = 0], slot) => {
+      Object.assign(session.state.slots[slot]!, { kind, quantity, loaded });
+    });
+  }
+
+  function atTrunk(kind: VehicleKind, ...sessions: PlayerSession[]): void {
+    vehicle(kind).locked = false;
+    for (const session of sessions) standAt(session, kind, 'back');
+  }
+
+  it('hold 8 fuel cans in a tricycle, not 9', () => {
+    atTrunk('tricycle', ana);
+    for (let can = 0; can < 9; can += 1) {
+      carry(ana, ['fuel', 1]);
+      simulation.inventory.store(ana, 0);
+      expect(countOf(ana.state, 'fuel')).toBe(can < 8 ? 0 : 1);
+    }
+    expect(vehicle('tricycle').trunk.get('fuel')).toBe(8);
+  });
+
+  it('take as much of a stack as fits', () => {
+    atTrunk('motorcycle', ana);
+    vehicle('motorcycle').trunk.set('fuel', 1);
+    vehicle('motorcycle').trunk.set('wood', 3);
+    carry(ana, ['wood', 5], ['scrap', 4]);
+    simulation.inventory.store(ana, 0);
+    expect(vehicle('motorcycle').trunk.get('wood')).toBe(5);
+    expect(countOf(ana.state, 'wood')).toBe(3);
+    simulation.inventory.store(ana, 1);
+    expect(vehicle('motorcycle').trunk.has('scrap')).toBe(false);
+    expect(countOf(ana.state, 'scrap')).toBe(4);
+  });
+
+  it('take a gun with its rounds or not at all', () => {
+    atTrunk('motorcycle', ana);
+    vehicle('motorcycle').trunk.set('fuel', 1);
+    carry(ana, ['pistol', 1, 7]);
+    simulation.inventory.store(ana, 0);
+    expect(ana.state.slots[0]).toMatchObject({ kind: 'pistol', loaded: 7 });
+    expect([...vehicle('motorcycle').trunk.keys()]).toEqual(['fuel']);
+    vehicle('motorcycle').trunk.clear();
+    simulation.inventory.store(ana, 0);
+    expect(ana.state.slots[0]!.kind).toBe('');
+    expect(vehicle('motorcycle').trunk.get('pistol')).toBe(1);
+    expect(vehicle('motorcycle').trunk.get('pistolAmmo')).toBe(7);
+    // A gun in a trunk still gets its ammunition placed.
+    vehicle('motorcycle').trunk.set('sniper', 1);
+    simulation.inventory.stock(getNight(1));
+    const kinds = [...simulation.world.state.items.values()].map(({ kind }) => kind);
+    expect(kinds).toContain('sniperAmmo');
+  });
+
+  it('give the last of something to one of two', () => {
+    atTrunk('policeCar', ana, ben);
+    vehicle('policeCar').trunk.set('cure', 1);
+    carry(ana);
+    carry(ben);
+    simulation.inventory.take(ana, 'cure');
+    simulation.inventory.take(ben, 'cure');
+    expect([countOf(ana.state, 'cure'), countOf(ben.state, 'cure')]).toEqual([1, 0]);
+    expect(vehicle('policeCar').trunk.size).toBe(0);
+  });
+
+  it('are out of reach while locked, from the side and from a seat', () => {
+    const { trunk } = vehicle('policeCar');
+    trunk.set('cure', 5);
+    const taken = (): number => {
+      carry(ana);
+      simulation.inventory.take(ana, 'cure');
+      return countOf(ana.state, 'cure');
+    };
+    standAt(ana, 'policeCar', 'back');
+    expect(taken()).toBe(0);
+    vehicle('policeCar').locked = false;
+    expect(taken()).toBe(1);
+    standAt(ana, 'policeCar', 'side');
+    expect(taken()).toBe(0);
+    standAt(ana, 'policeCar', 'front');
+    expect(taken()).toBe(0);
+    board('policeCar', ana);
+    expect(taken()).toBe(0);
+    // Nor is the stash in reach from a seat.
+    simulation.world.state.stash.set('cure', 5);
+    Object.assign(ana.state, { x: STASH.x, z: STASH.z + 1 });
+    expect(taken()).toBe(0);
+  });
+
+  it('of a wreck keep what is in them and still open', () => {
+    atTrunk('policeCar', ana);
+    vehicle('policeCar').trunk.set('cure', 2);
+    simulation.vehicles.damage('policeCar', 1000);
+    carry(ana);
+    simulation.inventory.take(ana, 'cure');
+    expect(countOf(ana.state, 'cure')).toBe(1);
+  });
+
+  it('never lose or copy anything', () => {
+    const random = seeded(11);
+    const cara = join(simulation, 'c');
+    const team = [ana, ben, cara];
+    atTrunk('tricycle', ana, ben);
+    Object.assign(cara.state, { x: STASH.x, z: STASH.z + 1 });
+    const kinds: ItemKind[] = ['fuel', 'wood', 'pistolAmmo', 'water', 'cure', 'scrap'];
+    carry(ana, ['fuel', 1], ['wood', 5], ['pistolAmmo', 60], ['pistol', 1, 5]);
+    carry(ben, ['fuel', 1], ['fuel', 1], ['water', 4], ['pistolAmmo', 13]);
+    carry(cara, ['cure', 3], ['scrap', 10], ['wood', 2], ['pistol', 1, 7]);
+    const { stash } = simulation.world.state;
+    const totals = (): Map<string, number> => {
+      const sums = new Map<string, number>();
+      const add = (kind: string, count: number): void => {
+        if (kind !== '' && count > 0) sums.set(kind, (sums.get(kind) ?? 0) + count);
+      };
+      for (const { state } of team) {
+        state.slots.forEach(({ kind, quantity, loaded }) => {
+          add(kind, quantity);
+          add('pistolAmmo', loaded);
+        });
+      }
+      stash.forEach((count, kind) => add(kind, count));
+      vehicle('tricycle').trunk.forEach((count, kind) => add(kind, count));
+      return new Map([...sums].sort());
+    };
+    const before = totals();
+    for (let action = 0; action < 300; action += 1) {
+      const session = team[Math.floor(random() * 3)]!;
+      if (random() < 0.5) simulation.inventory.store(session, Math.floor(random() * 10));
+      else simulation.inventory.take(session, kinds[Math.floor(random() * kinds.length)]!);
+      if (action % 50 === 49) {
+        // They trade places, so things move from the stash to the trunk and back.
+        [ana, cara].forEach(({ state }) => {
+          const wasAtStash = state.z < -15;
+          if (wasAtStash) standAt(ana.state === state ? ana : cara, 'tricycle', 'back');
+          else Object.assign(state, { x: STASH.x, y: 0, z: STASH.z + 1 });
+        });
+      }
+      expect(totals()).toEqual(before);
+    }
+    expect(vehicle('tricycle').trunk.size).toBeGreaterThan(0);
+  });
 });

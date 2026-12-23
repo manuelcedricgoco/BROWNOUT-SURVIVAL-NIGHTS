@@ -1,10 +1,8 @@
 import {
   directionFromAngles,
-  distanceToStructure,
   fitsBackpack,
   floorHeight,
   heldWeapon,
-  INTERACT_RANGE,
   isBackpack,
   isClothing,
   isConsumable,
@@ -20,8 +18,9 @@ import {
   raycastStructures,
   resolveCircle,
   roomFor,
+  roomInTrunk,
   ServerMessage,
-  STASH,
+  storageAt,
   wearsOnPickUp,
   VEHICLE_KINDS,
   VEHICLES,
@@ -36,13 +35,14 @@ import { stopReload, type PlayerSession } from '../players/PlayerSession.js';
 import type { World } from '../rooms/World.js';
 import type { SurvivalSystem } from '../survival/SurvivalSystem.js';
 import { addItem, clearSlot, moveSlot, takeFromSlot, usableSlot } from './bag.js';
+import { put, takeOut, type Stored } from './storage.js';
 import { ammoFor, planSupplies, type Supply } from './supplies.js';
 
 const DROP_DISTANCE = 0.9;
 /** Time to let go of the button, or the player would pocket the backpack they just took off. */
 const AFTER_BACKPACK_MS = 1500;
 
-/** Places supplies around town, and moves items between the ground, players and the stash. */
+/** Places supplies around town, and moves items between the ground, players, the stash and trunks. */
 export class InventorySystem {
   /** Items placed by the game, as opposed to dropped by a player. */
   private readonly placed = new Set<string>();
@@ -173,25 +173,37 @@ export class InventorySystem {
     if (index === state.activeSlot) stopReload(session);
   }
 
-  /** Moves a whole slot into the safehouse stash. The rounds in a gun go in as ammunition. */
+  /**
+   * Moves a slot into the stash or trunk the player stands at, or as much of it as fits. The rounds in a
+   * gun go in as ammunition, or it stays in the bag.
+   */
   store(session: PlayerSession, index: number): void {
     const slot = this.slotOf(session, index);
-    if (!slot || slot.kind === '' || !isAtStash(session.state)) return;
-    this.addToStash(slot.kind, slot.quantity);
-    const ammo = ammoFor(slot.kind);
-    if (ammo && slot.loaded > 0) this.addToStash(ammo, slot.loaded);
-    clearSlot(slot);
+    const storage = this.storageOf(session);
+    if (!slot || slot.kind === '' || !storage) return;
+    const { kind, loaded } = slot;
+    const quantity = Math.min(slot.quantity, storage.roomFor(kind));
+    if (quantity < 1) return;
+    put(storage.items, kind, quantity);
+    const ammo = ammoFor(kind);
+    if (ammo && loaded > 0) {
+      if (storage.roomFor(ammo) < loaded) {
+        takeOut(storage.items, kind, quantity);
+        return;
+      }
+      put(storage.items, ammo, loaded);
+    }
+    takeFromSlot(slot, quantity);
     if (index === session.state.activeSlot) stopReload(session);
   }
 
-  /** Takes one bundle out of the safehouse stash. */
+  /** Takes one bundle out of the stash or trunk the player stands at. */
   take(session: PlayerSession, kind: ItemKind): void {
-    const { stash } = this.world.state;
-    const stored = stash.get(kind) ?? 0;
-    if (!this.canAct(session) || !isAtStash(session.state) || stored < 1) return;
+    const storage = this.canAct(session) ? this.storageOf(session) : null;
+    const stored = storage?.items.get(kind) ?? 0;
+    if (!storage || stored < 1) return;
     const taken = addItem(session.state, kind, Math.min(ITEMS[kind].bundle, stored));
-    if (taken === stored) stash.delete(kind);
-    else stash.set(kind, stored - taken);
+    takeOut(storage.items, kind, taken);
   }
 
   takeOff(session: PlayerSession, place: RemovablePlace): void {
@@ -245,10 +257,11 @@ export class InventorySystem {
     });
   }
 
-  /** Guns in anyone's bag or in the stash. */
+  /** Guns in anyone's bag, in the stash or in a trunk. */
   private gunsOwned(): Set<ItemKind> {
     const { sessions, state } = this.world;
     const kinds = new Set<string>(state.stash.keys());
+    state.vehicles.forEach(({ trunk }) => trunk.forEach((_, kind) => kinds.add(kind)));
     for (const session of sessions.values()) {
       session.state.slots.forEach(({ kind }) => kinds.add(kind));
     }
@@ -263,9 +276,17 @@ export class InventorySystem {
     return this.canAct(session) ? usableSlot(session.state, index) : null;
   }
 
-  private addToStash(kind: ItemKind, quantity: number): void {
-    const { stash } = this.world.state;
-    stash.set(kind, (stash.get(kind) ?? 0) + quantity);
+  /** What a player can put things into right now. The stash has no limit. */
+  private storageOf({
+    state,
+  }: PlayerSession): { items: Stored; roomFor: (kind: ItemKind) => number } | null {
+    const { stash, vehicles } = this.world.state;
+    const at = storageAt(this.world.state, state);
+    if (at?.type === 'stash') return { items: stash, roomFor: () => Infinity };
+    const vehicle = at && vehicles.get(at.id);
+    if (!vehicle) return null;
+    const { kind, trunk } = vehicle;
+    return { items: trunk, roomFor: (item) => roomInTrunk(kind, trunk, item) };
   }
 
   private putDown({ x, z }: Point, kind: ItemKind, quantity: number, loaded = 0): string {
@@ -292,10 +313,6 @@ export class InventorySystem {
     }
     return 0;
   }
-}
-
-function isAtStash(at: Point): boolean {
-  return distanceToStructure(at, STASH) <= INTERACT_RANGE;
 }
 
 function shuffle<T>(values: readonly T[], random: () => number): T[] {

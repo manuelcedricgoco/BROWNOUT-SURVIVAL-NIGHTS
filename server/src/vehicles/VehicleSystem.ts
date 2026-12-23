@@ -34,6 +34,7 @@ import {
   type VehicleKind,
 } from '@brownout/shared';
 import { removeItem } from '../inventory/bag.js';
+import { takeOut } from '../inventory/storage.js';
 import { stopReload, type PlayerSession } from '../players/PlayerSession.js';
 import type { World } from '../rooms/World.js';
 
@@ -240,11 +241,7 @@ export class VehicleSystem {
     if (!stopped && this.world.now < session.pouringUntil) return;
     session.pouringUntil = null;
     if (stopped) return;
-    if (removeItem(session.state, 'fuel', 1) < 1) {
-      const left = (vehicle.trunk.get('fuel') ?? 0) - 1;
-      if (left > 0) vehicle.trunk.set('fuel', left);
-      else vehicle.trunk.delete('fuel');
-    }
+    if (removeItem(session.state, 'fuel', 1) < 1) takeOut(vehicle.trunk, 'fuel', 1);
     vehicle.fuel = Math.min(TANK_SECONDS, vehicle.fuel + FUEL_SECONDS_PER_CAN);
     this.world.makeNoise(vehicle, NOISE.work);
   }

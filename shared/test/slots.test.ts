@@ -13,6 +13,8 @@ import {
   MAX_SLOTS,
   moveSlotSchema,
   roomFor,
+  roomInTrunk,
+  stacksIn,
   slotCount,
   STARTING_SLOTS,
   storeSlotSchema,
@@ -145,5 +147,32 @@ describe('slot messages', () => {
     for (const bad of [{ from: 3 }, { from: 3, to: 42 }, { from: -1, to: 2 }]) {
       expect(moveSlotSchema.safeParse(bad).success).toBe(false);
     }
+  });
+});
+
+describe('trunks', () => {
+  it('count started stacks', () => {
+    expect(stacksIn(new Map())).toBe(0);
+    // Wood stacks to 5, fuel does not stack.
+    expect(
+      stacksIn(
+        new Map([
+          ['wood', 6],
+          ['fuel', 2],
+        ]),
+      ),
+    ).toBe(4);
+  });
+
+  it('have room in started stacks and in free ones', () => {
+    expect(roomInTrunk('motorcycle', new Map(), 'wood')).toBe(10);
+    expect(roomInTrunk('motorcycle', new Map([['wood', 3]]), 'wood')).toBe(7);
+    expect(roomInTrunk('motorcycle', new Map([['wood', 3]]), 'fuel')).toBe(1);
+    const full = new Map([
+      ['wood', 3],
+      ['fuel', 1],
+    ]);
+    expect(roomInTrunk('motorcycle', full, 'wood')).toBe(2);
+    expect(roomInTrunk('motorcycle', full, 'scrap')).toBe(0);
   });
 });

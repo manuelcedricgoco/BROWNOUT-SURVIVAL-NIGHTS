@@ -10,7 +10,9 @@ import {
   type ItemKind,
   type VestKind,
 } from '../constants/items.js';
+import { VEHICLES, type VehicleKind } from '../constants/vehicles.js';
 import type { WeaponId } from '../constants/weapons.js';
+import type { ReadableMap } from './vehicles.js';
 
 /** Always on screen, and the only place a weapon can be used from. */
 export const QUICK_SLOTS = 6;
@@ -65,6 +67,27 @@ export function roomFor(bag: Bag, kind: ItemKind): number {
     else if (slot?.kind === kind) room += Math.max(0, stack - slot.quantity);
   }
   return Math.max(0, Math.min(room, limit - countOf(bag, kind)));
+}
+
+/** How many stacks things take up in a trunk. */
+export function stacksIn(stored: ReadableMap<number>): number {
+  let stacks = 0;
+  stored.forEach((quantity, kind) => {
+    stacks += Math.ceil(quantity / ITEMS[kind as ItemKind].stack);
+  });
+  return stacks;
+}
+
+/** How many more units of an item fit into a vehicle's trunk. */
+export function roomInTrunk(
+  vehicle: VehicleKind,
+  stored: ReadableMap<number>,
+  kind: ItemKind,
+): number {
+  const { stack } = ITEMS[kind];
+  const quantity = stored.get(kind) ?? 0;
+  const started = Math.ceil(quantity / stack) * stack - quantity;
+  return started + Math.max(0, VEHICLES[vehicle].trunkStacks - stacksIn(stored)) * stack;
 }
 
 /** Whether everything still has a place after changing to this backpack. */
