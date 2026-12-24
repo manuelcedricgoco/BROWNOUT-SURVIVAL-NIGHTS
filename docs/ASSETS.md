@@ -40,6 +40,9 @@ Every visible thing that needs a model has one. [ASSET_INVENTORY.md](ASSET_INVEN
 
 All of it is 11.0 MB, downloaded once and then cached for good, because the names contain a hash.
 
+The picture behind the login, the name, the menu and the results, and the title on top of it, are `night.webp` and `title.webp` in `client/src/ui/pictures`. No script makes those two: they come from one drawing, in which
+the form and the title that were part of it were painted over. An upright phone shows the left third.
+
 **Still missing:** no models. A key or note that was found has none, because it is never seen: whoever opens the container or puts the zombie down has it at once. Sounds are generated in the browser instead of recorded.
 
 ## Making models

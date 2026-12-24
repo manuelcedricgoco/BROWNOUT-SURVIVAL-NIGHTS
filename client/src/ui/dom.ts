@@ -1,3 +1,5 @@
+import title from './pictures/title.webp';
+
 interface ElementOptions {
   class?: string;
   /** Always set as text, never as HTML, because some strings come from other players. */
@@ -36,14 +38,16 @@ export function field(label: string, attributes: Record<string, string>): Field 
   return { root: el('label', { class: 'field' }, [el('span', { text: label }), input]), input };
 }
 
-export function titleBlock(title: string, tagline: string): HTMLElement {
-  const [first = title, ...rest] = title.split(': ');
+/** The name of the game as a picture, and the line below it with the dead in red. */
+export function titleBlock(name: string, tagline: string): HTMLElement {
+  const words = tagline.split(/(\bdead\b)/).map((text) => {
+    return text === 'dead' ? el('em', { text }) : document.createTextNode(text);
+  });
   return el('header', { class: 'title' }, [
     el('h1', {}, [
-      el('span', { class: 'title-main', text: first }),
-      el('span', { class: 'title-sub', text: rest.join(': ') }),
+      el('img', { attributes: { src: title, alt: name, width: '728', height: '238' } }),
     ]),
-    el('p', { class: 'tagline', text: tagline }),
+    el('p', { class: 'tagline' }, words),
   ]);
 }
 

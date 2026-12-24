@@ -73,41 +73,41 @@ h2 {
   gap: 2rem;
   padding: 2rem max(1rem, env(safe-area-inset-right)) 2rem max(1rem, env(safe-area-inset-left));
   background:
-    linear-gradient(rgb(11 13 12 / 0%) 55%, rgb(11 13 12 / 90%)),
-    url('/town-night.svg') center bottom / cover no-repeat fixed,
-    linear-gradient(#0b0d0c, #2a2118);
+    linear-gradient(rgb(6 9 16 / 0%) 60%, rgb(6 9 16 / 70%)),
+    url('./pictures/night.webp') var(--picture-from, center) 40% / cover no-repeat fixed,
+    linear-gradient(#060d1c, #171a22);
+}
+
+/* An upright phone only shows a third of the picture: the safehouse and the dead in front of it. */
+@media (max-aspect-ratio: 1 / 1) {
+  .screen {
+    --picture-from: 14%;
+  }
 }
 
 .title {
   text-align: center;
 }
 
-.title h1 {
-  font-family: var(--display);
-  line-height: 0.95;
-}
-
-.title-main,
-.title-sub {
+.title img {
   display: block;
-}
-
-.title-main {
-  font-size: clamp(3.2rem, 13vw, 7rem);
-  font-weight: 700;
-  color: var(--lamp);
-  text-shadow: 0 0 32px rgb(255 160 50 / 45%);
+  /* Low windows keep room for the form below it. */
+  width: min(100%, 36rem, 95vh);
+  height: auto;
+  margin: 0 auto;
   animation: brownout 7s infinite steps(1);
 }
 
-.title-sub {
-  font-size: clamp(1.3rem, 5vw, 2.6rem);
-  font-weight: 400;
+.tagline {
+  margin-top: 0.6rem;
+  font-size: 1.1rem;
+  text-shadow: 0 1px 4px #000;
 }
 
-.tagline {
-  margin-top: 1rem;
-  color: var(--muted);
+.tagline em {
+  font-style: normal;
+  font-weight: 700;
+  color: #ff4a36;
 }
 
 @keyframes brownout {
@@ -125,7 +125,8 @@ h2 {
 }
 
 .screen .panel {
-  background: rgb(18 21 19 / 92%);
+  background: rgb(8 11 18 / 90%);
+  border-color: #38414e;
 }
 
 .panel {
@@ -1357,16 +1358,9 @@ input[type='range'] {
     flex: 0 1 20rem;
   }
 
-  .title-main {
-    font-size: clamp(2.6rem, 9vw, 4.6rem);
-  }
-
-  .title-sub {
-    font-size: clamp(1.1rem, 3.4vw, 1.9rem);
-  }
-
   .tagline {
     margin-top: 0.5rem;
+    font-size: 0.95rem;
   }
 
   .game :is(.lobby, .pause) {
@@ -1408,7 +1402,7 @@ input[type='range'] {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .title-main {
+  .title img {
     animation: none;
   }
 
