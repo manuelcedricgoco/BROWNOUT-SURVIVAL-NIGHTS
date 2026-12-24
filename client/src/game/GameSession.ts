@@ -216,7 +216,6 @@ export class GameSession {
     this.voiceBar = new VoiceBar({
       toggleMicrophone: () => voice.toggleMicrophone(),
       toggleSpeaker: () => voice.toggleSpeaker(),
-      talk: (held) => voice.talk(held),
       answer: (agreed) => voice.answerQuestion(agreed),
       retry: () => voice.retry(),
     });

@@ -1,12 +1,11 @@
 import type { VoiceView } from '../voice/VoiceChat';
 import { DEAD_NOTICE, describeTrouble, PRIVACY_NOTICE } from '../voice/words';
 import { button, el, setText } from './dom';
-import { icon, setIcon } from './icons';
+import { icon } from './icons';
 
 export interface VoiceBarCallbacks {
   toggleMicrophone: () => void;
   toggleSpeaker: () => void;
-  talk: (held: boolean) => void;
   answer: (agreed: boolean) => void;
   retry: () => void;
 }
@@ -37,7 +36,6 @@ export class VoiceBar {
   readonly overlay = el('div', { class: 'voice voice-overlay' });
   private readonly microphone: HTMLButtonElement;
   private readonly speaker: HTMLButtonElement;
-  private readonly hold: HTMLButtonElement;
   private readonly text = el('p');
   private readonly notice: HTMLElement;
   private readonly questionButtons: HTMLElement;
@@ -51,19 +49,6 @@ export class VoiceBar {
   constructor(callbacks: VoiceBarCallbacks) {
     this.microphone = switchButton('M', callbacks.toggleMicrophone);
     this.speaker = switchButton('N', callbacks.toggleSpeaker);
-    this.hold = el('button', {
-      class: 'voice-talk',
-      attributes: { type: 'button' },
-    });
-    setIcon(this.hold, 'shout', 'Hold to talk');
-    this.hold.append(el('span', { text: 'Hold to talk' }));
-    this.hold.addEventListener('pointerdown', (event) => {
-      this.hold.setPointerCapture(event.pointerId);
-      callbacks.talk(true);
-    });
-    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
-      this.hold.addEventListener(type, () => callbacks.talk(false));
-    }
     this.questionButtons = el('div', { class: 'row' }, [
       button('Agree', () => callbacks.answer(true), 'primary'),
       button('Not now', () => callbacks.answer(false)),
@@ -79,7 +64,7 @@ export class VoiceBar {
     this.more = button('!', () => this.showTrouble(), 'voice-switch voice-more');
     this.more.setAttribute('aria-label', 'What is wrong with voice chat');
     this.root = el('div', { class: 'voice', attributes: { 'aria-label': 'Voice chat' } }, [
-      el('div', { class: 'voice-switches' }, [this.microphone, this.speaker, this.hold, this.more]),
+      el('div', { class: 'voice-switches' }, [this.microphone, this.speaker, this.more]),
       this.notice,
     ]);
     // A long press must not open the browser's menu.
@@ -108,9 +93,6 @@ export class VoiceBar {
       this.microphone.title += '. The dead can hear you.';
     }
     show(this.speaker, 'speaker', view.speaker, SPEAKER_STATES[view.speaker]);
-    this.hold.classList.toggle('held', view.microphone === 'talking');
-    // Whoever is on all the time has nothing to hold.
-    this.hold.hidden = view.microphone === 'on' || view.microphone === 'waiting';
 
     const asking = view.asking !== null;
     this.notice.hidden = !asking && !open;

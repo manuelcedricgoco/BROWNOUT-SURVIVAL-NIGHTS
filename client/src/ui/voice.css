@@ -59,8 +59,7 @@
   color: #a9dc90;
 }
 
-.voice .voice-switch[data-state='talking'],
-.voice .voice-talk.held {
+.voice .voice-switch[data-state='talking'] {
   border-color: var(--stamina);
   background: var(--stamina);
   color: #10140f;
@@ -89,21 +88,6 @@
 .voice .voice-more {
   font-size: 1.3rem;
   font-weight: 700;
-}
-
-.voice .voice-talk {
-  display: none;
-  touch-action: none;
-}
-
-/* A keyboard has a key for this. */
-.touch-mode .voice .voice-talk {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  width: auto;
-  padding: 0 0.8rem;
-  font-size: 0.9rem;
 }
 
 /* The key, for whoever has a keyboard. */
