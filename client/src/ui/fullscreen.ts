@@ -9,14 +9,14 @@ export function isFullscreen(): boolean {
 
 /** Has to be called from a tap or click. On phones it also turns the screen sideways. */
 export async function enterFullscreen(landscape: boolean): Promise<void> {
-  if (!canUseFullscreen()) return;
   try {
-    if (!isFullscreen()) await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+    if (canUseFullscreen() && !isFullscreen()) {
+      await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+    }
     // Not in every browser, and TypeScript leaves it out for that reason.
-    const orientation = screen.orientation as ScreenOrientation & {
-      lock?: (orientation: 'landscape') => Promise<void>;
-    };
-    if (landscape) await orientation.lock?.('landscape');
+    const orientation = screen.orientation as
+      (ScreenOrientation & { lock?: (orientation: 'landscape') => Promise<void> }) | undefined;
+    if (landscape) await orientation?.lock?.('landscape');
   } catch {
     // Refused by the browser or the player. The normal page still works.
   }

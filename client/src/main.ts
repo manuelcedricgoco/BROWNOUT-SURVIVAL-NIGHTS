@@ -5,9 +5,12 @@ import './ui/voice.css';
 import { App } from './game/App';
 import { loadClientConfig } from './game/config';
 import { el } from './ui/dom';
+import { createTurnScreen } from './ui/TurnScreen';
 
 const root = document.querySelector<HTMLElement>('#app');
 if (!root) throw new Error('#app is missing from index.html');
+
+document.body.append(createTurnScreen());
 
 try {
   new App(root, loadClientConfig()).start();

@@ -393,7 +393,8 @@ export class GameSession {
     this.callbacks.warn(null);
     this.listeners.abort();
     if (isMatchEntry(history.state)) history.back();
-    void leaveFullscreen();
+    // A phone stays as it is, or its screen would turn upright for the menu.
+    if (!(this.device instanceof TouchControls)) void leaveFullscreen();
     this.voice.dispose();
     this.keypad.dispose();
     this.room.removeAllListeners();

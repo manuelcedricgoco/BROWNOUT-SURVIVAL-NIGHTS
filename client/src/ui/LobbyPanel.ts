@@ -61,10 +61,6 @@ export class LobbyPanel {
       el('div', { class: 'lobby-people' }, [
         this.players,
         this.hint,
-        el('p', {
-          class: 'muted rotate-hint',
-          text: 'Turn your phone sideways for the best view.',
-        }),
         this.startButton,
         this.readyButton,
         button('Leave room', callbacks.leave),

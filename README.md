@@ -83,11 +83,12 @@ phone, connect a [real Firebase project](docs/DEPLOYMENT.md#1-create-the-firebas
 | Best medicine / batteries                                                     | H / L              | From the bag                            |
 | Watch another teammate when dead                                              | Left mouse button  | Attack                                  |
 | Next weapon                                                                   | Q                  | Swap                                    |
-| Voice chat: microphone / speaker on or off                                    | M / N              | The two buttons on the left             |
-| Hold to talk while the microphone is off                                      | V                  | Talk                                    |
+| Voice chat: microphone / speaker on or off                                    | M / N              | The two switches in the menu            |
+| Hold to talk while the microphone is off                                      | V                  | Hold to talk, in the menu               |
 | Release the mouse and open the menu                                           | Esc                | Menu                                    |
 
-On a phone the match goes full screen and sideways when you tap Start or Ready; portrait works too. The
+On a phone the whole site is played sideways. Held upright it only shows "Tap to turn": one tap goes full screen and turns the
+screen on Android, and on an iPhone you turn the phone yourself. Added to the home screen on Android, the game opens sideways without a tap. The
 button size, look speed, graphics level and a frame rate display are in the menu.
 
 Voice chat is off until you switch it on, and then stays on in every menu, through the night and on your next visit. It goes

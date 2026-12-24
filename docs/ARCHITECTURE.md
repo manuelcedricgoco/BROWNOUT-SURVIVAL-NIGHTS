@@ -301,4 +301,7 @@ while it is closed. The voice switches live in the pause menu; only the notice t
 - **No lag compensation.** Shots are tested against current zombie positions. Fast runners may need a
   slight lead on slow connections. Colyseus provides `Rewind` if this becomes a problem.
 - **Full screen on iPhone.** Safari does not offer it to web pages, and it cannot turn the screen
-  sideways for the player. Android browsers do both when the match starts.
+  sideways for the player, who has to turn the phone.
+- **No browser turns the screen by itself.** It takes a tap, so `ui/TurnScreen.ts` covers the page while a phone is held upright and
+  asks for one. Only where that fails, for example inside a chat app, does it offer to play upright, so the styles for
+  that still have to work.
