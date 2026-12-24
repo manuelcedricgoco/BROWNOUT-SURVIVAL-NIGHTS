@@ -27,7 +27,6 @@ const DESKTOP_KEYS: readonly (readonly [string, string])[] = [
   ['F', 'Flashlight or headlights'],
   ['H, L', 'Heal, load batteries'],
   ['M, N', 'Microphone, speaker'],
-  ['V', 'Hold to talk'],
   ['Esc', 'This menu'],
 ];
 

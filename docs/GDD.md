@@ -483,7 +483,7 @@ that crafting does not take what the night needs.
 ## Talking
 
 Everyone in a room can talk with everyone, wherever they are. **Zombies hear the microphone too:** talking from 8 m and shouting from 20 m, but only while it is on. A fan or a street does not count, and
-an ear on the button shows when they could hear it. The switches are in the menu. Holding V talks while the microphone is off, on a keyboard only; a small microphone below the bars shows that it is on. "The dead hear my microphone" in the menu switches this off for whoever lives in a loud home. Microphone and speaker are separate switches
+an ear on the button shows when they could hear it. The switches are in the menu, and a small microphone below the bars shows that it is on. "The dead hear my microphone" in the menu switches this off for whoever lives in a loud home. Microphone and speaker are separate switches
 that only the player changes: menus, fights, being down or dead, and new nights leave them alone. A sign next to the name
 shows who can be heard and lights up when they speak.
 

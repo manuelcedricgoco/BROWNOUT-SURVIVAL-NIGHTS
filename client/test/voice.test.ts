@@ -434,18 +434,17 @@ describe('the dead', () => {
     expect(ana.chat.view.attracting).toBe(false);
   });
 
-  it('hear nothing of a microphone that is off, or not held', async () => {
+  it('hear nothing of a microphone that is off, and stop when it goes off', async () => {
     const ana = room.join('ana', undefined, { microphone: false, speaker: true });
     ana.ear.level = VOICE;
     await pass(1000);
     expect(ana.levels).toEqual([]);
-    ana.chat.talk(true);
+    ana.chat.toggleMicrophone();
     await pass(1000);
     expect(ana.levels).toEqual(['talking']);
-    ana.chat.talk(false);
+    ana.chat.toggleMicrophone();
     await pass(200);
     expect(ana.levels).toEqual(['talking', 'quiet']);
-    await pass(20_000);
     expect(ana.ear.open).toBe(0);
   });
 
@@ -539,39 +538,6 @@ describe('Loudness', () => {
     const loudness = new Loudness();
     expect(listen(loudness, 0, 60)).toBe('quiet');
     expect(listen(loudness, VOICE, 1)).toBe('talking');
-  });
-});
-
-describe('push-to-talk', () => {
-  it('opens the microphone only while held and keeps the choice', async () => {
-    const ana = room.join('ana', undefined, { microphone: false, speaker: false });
-    room.join('ben', undefined, { microphone: false, speaker: true });
-    ana.chat.talk(true);
-    await pass(3000);
-    expect(ana.chat.view.microphone).toBe('talking');
-    expect(ana.sent).toEqual([ana.device.last]);
-    ana.chat.talk(false);
-    expect(ana.chat.view.microphone).toBe('off');
-    expect(ana.sent).toEqual([null]);
-    expect(ana.device.last.enabled).toBe(false);
-    expect(loadVoice().microphone).toBe(false);
-    // The next word starts at once, but the device is not kept for ever.
-    ana.chat.talk(true);
-    expect(ana.sent).toEqual([ana.device.last]);
-    ana.chat.talk(false);
-    await pass(20_000);
-    expect(ana.device.last.stopped).toBe(true);
-    expect(ana.device.asked).toBe(1);
-  });
-
-  it('leaves a microphone that is on as it is', async () => {
-    const ana = room.join('ana', undefined, both);
-    await pass(300);
-    ana.chat.talk(true);
-    ana.chat.talk(false);
-    await pass(20_000);
-    expect(ana.chat.view.microphone).toBe('on');
-    expect(loadVoice().microphone).toBe(true);
   });
 });
 

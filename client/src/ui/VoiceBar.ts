@@ -13,7 +13,6 @@ export interface VoiceBarCallbacks {
 const MICROPHONE_STATES: Readonly<Record<VoiceView['microphone'], string>> = {
   off: 'off',
   on: 'on',
-  talking: 'on while you hold',
   waiting: 'on, but not working',
 };
 const SPEAKER_STATES: Readonly<Record<VoiceView['speaker'], string>> = {

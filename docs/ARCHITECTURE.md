@@ -225,7 +225,6 @@ messages that set up a call; see [API.md](API.md#voice-chat).
   that others in the room could see their IP address, which is how direct calls work. Quick play can bring strangers together.
 - **A call has sound both ways from the start.** Switching the microphone only replaces what is sent, so no new
   negotiation is needed. The microphone is sent only to teammates who listen, and the device is closed when it is off.
-  Push-to-talk keeps it ready for 15 seconds, silent.
 - **A choice stays on when something fails.** The button turns yellow, a warning says why, and "Try again" opens the
   microphone or calls again. After a reload the browser may have to ask for permission; that only happens
   when the player presses the button.

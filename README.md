@@ -84,7 +84,6 @@ phone, connect a [real Firebase project](docs/DEPLOYMENT.md#1-create-the-firebas
 | Watch another teammate when dead                                              | Left mouse button  | Attack                                  |
 | Next weapon                                                                   | Q                  | Swap                                    |
 | Voice chat: microphone / speaker on or off                                    | M / N              | The two switches in the menu            |
-| Hold to talk while the microphone is off                                      | V                  | Switch the microphone on instead        |
 | Release the mouse and open the menu                                           | Esc                | Menu                                    |
 
 On a phone the whole site is played sideways. Held upright it only shows "Tap to turn": one tap goes full screen and turns the

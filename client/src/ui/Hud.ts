@@ -304,7 +304,7 @@ export class Hud {
     const heard = `${hunted ? 'A zombie is after you. ' : ''}Heard from ${noise} m`;
     if (this.noise.title !== heard) this.noise.title = heard;
 
-    this.microphone.hidden = microphone !== 'on' && microphone !== 'talking';
+    this.microphone.hidden = microphone !== 'on';
     this.microphone.classList.toggle('bad', attracting);
     this.infection.hidden = !infected;
     this.bandage.hidden = !infected || !player.bandaged;

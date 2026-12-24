@@ -59,12 +59,6 @@
   color: #a9dc90;
 }
 
-.voice .voice-switch[data-state='talking'] {
-  border-color: var(--stamina);
-  background: var(--stamina);
-  color: #10140f;
-}
-
 /* An ear in the corner while the dead can hear the player. */
 .voice .voice-switch svg + svg {
   position: absolute;

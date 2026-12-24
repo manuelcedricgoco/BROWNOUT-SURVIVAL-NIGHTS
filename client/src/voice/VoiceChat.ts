@@ -22,7 +22,7 @@ const LISTEN_MS = 80;
 const ANNOUNCE_MS = 1000;
 /** Signals share the limit of 60 messages a second with moving and fighting. */
 const SIGNAL_GAP_MS = 100;
-/** Push-to-talk keeps the microphone and the calls ready for the next word this long. */
+/** A call that nobody needs any more stays ready this long, for a switch that goes back on. */
 const LINGER_MS = 15_000;
 
 /** Tells a browser its own address as others see it. No sound passes through it. */
@@ -35,7 +35,7 @@ export interface VoicePlayer extends VoiceSwitches {
 
 export interface VoiceView {
   /** "waiting" is on, but not heard yet, or not any more. */
-  readonly microphone: 'off' | 'on' | 'talking' | 'waiting';
+  readonly microphone: 'off' | 'on' | 'waiting';
   readonly speaker: 'off' | 'on' | 'waiting';
   readonly microphoneProblem: MicrophoneProblem | null;
   /** The browser does not play sound before the player clicks or taps. */
@@ -76,10 +76,8 @@ export class VoiceChat {
   private readonly playback: Playback;
   private readonly peers = new Map<string, { peer: VoicePeer; unwantedSince: number | null }>();
   private readonly outbox: { to: string; signal: VoiceSignal }[] = [];
-  private held = false;
-  private heldUntil = 0;
   /** What the player wanted when they were told about addresses. */
-  private question: 'microphone' | 'speaker' | 'talk' | null = null;
+  private question: 'microphone' | 'speaker' | null = null;
   private announcedAt = -Infinity;
   private announced: VoiceSwitches | null = null;
   private signalledAt = -Infinity;
@@ -128,7 +126,7 @@ export class VoiceChat {
     if (microphone && !this.agree('microphone')) return;
     this.choose({ microphone });
     if (microphone) void this.microphone.open();
-    else if (!this.held) this.microphone.close();
+    else this.microphone.close();
     this.refresh();
   }
 
@@ -137,16 +135,6 @@ export class VoiceChat {
     if (speaker && !this.agree('speaker')) return;
     this.choose({ speaker });
     this.playback.setOn(speaker);
-    this.refresh();
-  }
-
-  /** Push-to-talk. It never changes what the player chose for the microphone. */
-  talk(held: boolean): void {
-    if (held === this.held) return;
-    if (held && !this.agree('talk')) return;
-    this.held = held;
-    this.heldUntil = performance.now() + LINGER_MS;
-    if (held && !this.preferences.microphone) void this.microphone.open();
     this.refresh();
   }
 
@@ -208,13 +196,12 @@ export class VoiceChat {
     }
     const refused = speaker && this.playback.refused;
     return {
-      microphone: this.held && live ? 'talking' : !microphone ? 'off' : live ? 'on' : 'waiting',
+      microphone: !microphone ? 'off' : live ? 'on' : 'waiting',
       speaker: !speaker ? 'off' : refused ? 'waiting' : 'on',
-      microphoneProblem: microphone || this.held ? problem : null,
+      microphoneProblem: microphone ? problem : null,
       playbackRefused: refused,
       unreachable,
-      asking:
-        this.question === null ? null : this.question === 'speaker' ? 'speaker' : 'microphone',
+      asking: this.question,
       attracting: this.level !== 'quiet',
       speaking,
     };
@@ -223,11 +210,8 @@ export class VoiceChat {
   /** What teammates are told: whether they can hear this player now, and are heard. */
   private get switches(): VoiceSwitches {
     const { track, problem } = this.microphone;
-    const speaks = this.preferences.microphone || this.held;
-    return {
-      microphone: speaks && track !== null && problem === null,
-      speaker: this.preferences.speaker,
-    };
+    const { microphone, speaker } = this.preferences;
+    return { microphone: microphone && track !== null && problem === null, speaker };
   }
 
   /** After a reload the server ignores a player until it knows who they are, and says so in the room state. */
@@ -261,9 +245,6 @@ export class VoiceChat {
   private update(): void {
     const now = performance.now();
     this.microphone.check();
-    if (!this.held && !this.preferences.microphone && now > this.heldUntil) {
-      if (this.microphone.track) this.microphone.close();
-    }
     this.refresh();
     const players = this.options.players();
     for (const [id, mate] of players) {
