@@ -7,7 +7,6 @@ import { ZOMBIE_KINDS, ZOMBIES, type SurvivalState, type ZombieKind } from '@bro
 import { afterAll, describe, expect, it } from 'vitest';
 import { zombieSound, zombieVoice } from '../src/audio/SoundBoard';
 import { MeshSketch } from '../src/environment/MeshSketch';
-import { conditionText } from '../src/survival/prompts';
 import type { SoftShadows } from '../src/environment/SoftShadows';
 import { ZombieRenderer } from '../src/zombies/ZombieRenderer';
 import { BODIES, SKINS } from '../src/zombies/zombieShapes';
@@ -158,16 +157,5 @@ describe('sounds of the infected', () => {
   it('differ between dogs and people', () => {
     expect(zombieVoice('dog')).toBe('snarl');
     expect(zombieVoice('walker')).toBe('groan');
-  });
-});
-
-describe('the condition line', () => {
-  it.each([
-    [{ infected: false, bandaged: false, slowed: false }, ''],
-    [{ infected: true, bandaged: false, slowed: false }, 'Infected'],
-    [{ infected: false, bandaged: false, slowed: true }, 'Slowed'],
-    [{ infected: true, bandaged: true, slowed: true }, 'Infected, bandaged · Slowed'],
-  ])('for %o says "%s"', (player, text) => {
-    expect(conditionText(player)).toBe(text);
   });
 });

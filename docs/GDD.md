@@ -67,9 +67,9 @@ The host picks the town in the lobby, and the whole team starts there. It cannot
   sight. Zombies further than 150 m from everyone stand still.
 - **On foot** the next town is 155 to 430 m away, at about 4.5 m/s. The red zone is a trip on foot from San Dalisay, Tanglaw and Abuhan, and
   needs a vehicle from the others.
-- **The map** (G, or the Map button) shows towns, places, teammates and unlocked vehicles, but never zombies or finds. The match goes on behind it.
-- **The compass** shows north, the safehouse, and whatever is within 300 m. The name of a town or place appears on entering it, and signs stand at
-  crossroads.
+- **The map** (G, or the map button) shows towns, places, teammates and unlocked vehicles, but never zombies or finds. The match goes on behind it.
+- **Finding the way** is done with the map alone: it names where the player is and which way they look, with a dashed line straight ahead and a dotted
+  one along the last kilometre they came. Nothing on the screen outside the map names a town or a direction, but signs stand at crossroads.
 
 ### Special places
 
@@ -135,7 +135,7 @@ Every building has doors that open and windows with glass. A tap on the interact
 - **Crowbar:** opens any of those in 4 seconds, heard from 25 m. It hits for 40 at 2.2 m.
 - **Codes:** eight strongrooms, such as the hospital pharmacy and the armory, only open with a four-digit code, new in every match, from a note in the same place or somewhere near. Three wrong ones set
   off an alarm that is heard from 60 m, and the keypad is dead for 20 seconds.
-- **The map** marks what the team can open and lists it below, with the code, the distance and the direction. Keypads remind everyone of a code that was found.
+- **The map** marks what the team can open and lists it beside the picture, with the code, the distance and the direction. Keypads remind everyone of a code that was found.
 - **Containers:** cabinets, drawers, freezers, medicine cabinets, weapon cases and crates. Opening takes a second and is heard from 5 m. Four in five hold 4 to 10 things that fit the place, at most 8 different ones.
   Each is filled once per match; what the night needs goes into some near the safehouse again every morning, which are then closed again. Things can be put back in.
 - **Scrap, wood, fuel and crowbars** are too large and lie in the open. Most scrap and wood comes from [heaps, wrecks and trees](#trees-and-scrap).
@@ -310,13 +310,13 @@ Headshots deal double damage.
 | Landing from above 1.5 m; a hard fall | 5 m; 12 m        |
 | An alarm; a horn                      | 60 m; 75 m       |
 
-A sign below the bars shows from how far away one can be heard right now. It turns red when a zombie is after that player.
+An ear below the bars shows from how far away one can be heard right now. It turns red when a zombie is after that player.
 
 ### Drawing them away
 
 - **Throw anything:** T takes something in hand, first an empty bottle, else a can, and the attack button throws it up to 14 m. The bag has a Throw button for everything else but keys. It does no damage and
   lies where it landed, except glass, which breaks. It breaks windows too, and a zombie it hits turns to where it came from.
-- **Shout,** every 3 seconds and also when down: teammates within 60 m hear it and see on the compass where it came from.
+- **Shout,** every 3 seconds and also when down: teammates within 60 m hear it, are told who it was, and see them blink on the map for 10 seconds.
 - **Horns** sound as long as the driver holds the attack button. Each vehicle has its own tone. It needs no fuel, but not a wreck.
 
 ### What they sound like
@@ -471,10 +471,19 @@ that crafting does not take what the night needs.
   stamina recovers much more slowly.
 - **Battery** drains while the flashlight is on, and lasts almost two minutes.
 
+## On the screen
+
+- **Upper left:** every bar. Health and stamina, below them hunger, thirst and battery, and in a vehicle its speed, its state and its fuel above them. Signs for noise, microphone, infection, bandage and
+  slowness follow, then teammates with a small bar each.
+- **Top:** day or night with the time left. **Upper right:** what to do, as signs with numbers; the map says it in words.
+- **Bottom:** the quick slots at the edge, supplies and ammunition at the right.
+- **Signs instead of words** on every button. Words remain where a sign alone could be misread: what the interact button does, the names of items in containers, and the menu.
+- **Items are pictures** of the item itself, in the bag, in containers, in recipes, in building lists and in prompts.
+
 ## Talking
 
 Everyone in a room can talk with everyone, wherever they are. **Zombies hear the microphone too:** talking from 8 m and shouting from 20 m, but only while it is on. A fan or a street does not count, and
-an ear on the button shows when they could hear it. "The dead hear my microphone" in the menu switches this off for whoever lives in a loud home. Microphone and speaker are separate switches
+an ear on the button shows when they could hear it. The switches are in the menu, with a button to hold for talking on phones; a small microphone below the bars shows that it is on. "The dead hear my microphone" in the menu switches this off for whoever lives in a loud home. Microphone and speaker are separate switches
 that only the player changes: menus, fights, being down or dead, and new nights leave them alone. A sign next to the name
 shows who can be heard and lights up when they speak.
 

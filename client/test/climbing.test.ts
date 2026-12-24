@@ -323,11 +323,20 @@ describe('what a player is told', () => {
     Object.assign(slot, { kind: 'ladder', quantity: 1 });
     // At the wall of the safehouse in the east, looking at it.
     Object.assign(ana, { x: x + width / 2 + 0.8, z: z + 2.5, yaw: -Math.PI / 2 });
-    expect(interactionPrompt(state, ana, 'ana')?.text).toBe('Hold to put up the ladder');
+    expect(interactionPrompt(state, ana, 'ana')).toEqual({
+      text: 'Put up',
+      item: 'ladder',
+      hold: true,
+      available: true,
+    });
     slot.kind = '';
     slot.quantity = 0;
     const ladder = { x: x + width / 2 + 0.62, z: z + 2.5, side: 3, height, roof: 'dalisay' };
     state.ladders.set('l', Object.assign(new LadderState(), ladder));
-    expect(interactionPrompt(state, ana, 'ana')?.text).toContain('Take the ladder');
+    expect(interactionPrompt(state, ana, 'ana')).toEqual({
+      text: 'Take',
+      item: 'ladder',
+      available: true,
+    });
   });
 });

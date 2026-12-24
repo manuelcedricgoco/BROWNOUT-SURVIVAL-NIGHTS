@@ -77,5 +77,6 @@ Cooperative first-person zombie survival for PC and Android browsers. npm worksp
 - Touch button sizes and positions are in `--tb` units in `client/src/ui/styles.css`.
 - Voice chat (`client/src/voice`) goes from browser to browser. Only the player's own buttons may switch it: never touch it from game
   or menu code. The server only passes signals on where `shareVoice` allows it, and nothing connects before the player agreed.
+- The screen stays free of words: buttons show an icon from `client/src/ui/icons.ts` with their words in `aria-label`, items are shown with `ItemPicture`, and only the map names places and directions.
 - Use `el()` from `client/src/ui/dom.ts`; it sets text safely. Never use `innerHTML`.
 - Stay on TypeScript 6.0 until `typescript-eslint` supports 7.

@@ -161,7 +161,7 @@ puts them into the room state when someone opens one. `storageAt` in `shared` sa
 locks and containers within 75 m as instances of a few models.
 
 **Places.** `PLACES` in `constants/places.ts` says where each place is, what it holds and how many zombies wait
-there. `InventorySystem`, `SpawnDirector`, the compass and the drawing all read it. `StructureSet` keeps structures in
+there. `InventorySystem`, `SpawnDirector`, the map and the drawing all read it. `StructureSet` keeps structures in
 8 m squares, so nothing is compared with the whole island.
 
 **The island.** `constants/island/` is the only description of the land. `layout.ts` says where towns, places and roads lie; `shape.ts` makes the coast and
@@ -287,6 +287,11 @@ used, so laptops with a touchscreen work both ways.
 The HUD is sized in `em` from one font size that grows with the screen. Touch buttons are multiples of
 `--tb` in `ui/styles.css`, which includes the player's button size. `data-mode` on the game container
 (`panel`, `alive`, `downed` or `dead`) decides which buttons are visible.
+
+Buttons show a sign from `ui/icons.ts` and carry their words in `aria-label` and `title`. `ui/ItemPicture.ts` shows an item as
+`ItemIcons` painted it. `survival/prompts.ts` gives prompts as steps (key, hold, words) with the item they are about, and `Hud` draws them.
+`ui/mapMarks.ts` works out everything on the map, with where the player is, the line ahead and the way they came. `MapPanel` records that way also
+while it is closed. The voice switches live in the pause menu; only the notice that asks for consent also appears over the match.
 
 ## Known limits
 

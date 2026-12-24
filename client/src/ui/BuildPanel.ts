@@ -2,13 +2,15 @@ import {
   BUILD_IDS,
   isHouse,
   PARTS,
-  usesStash,
   type BuildId,
   type PlayerState,
   type SurvivalState,
 } from '@brownout/shared';
+import type { ItemIcons } from '../environment/ItemIcons';
 import { describeBuild, type Task } from '../survival/Building';
-import { button, el, setText } from './dom';
+import { el, setText } from './dom';
+import { iconButton, labelledButton, setIcon } from './icons';
+import { NeedsList } from './ItemPicture';
 
 export interface BuildCallbacks {
   choose: (task: Task | null) => void;
@@ -24,23 +26,24 @@ const GROUPS: readonly (readonly [string, (id: BuildId) => boolean])[] = [
 /** Everything that can be built, what it takes, and what is missing. */
 export class BuildPanel {
   readonly root: HTMLElement;
-  private readonly hint = el('span', { class: 'muted' });
   private readonly stop: HTMLButtonElement;
   private readonly updates: ((state: SurvivalState, player: PlayerState) => void)[] = [];
 
-  constructor(private readonly callbacks: BuildCallbacks) {
-    this.stop = button('Stop building', () => callbacks.choose(null));
+  constructor(
+    private readonly icons: ItemIcons,
+    private readonly callbacks: BuildCallbacks,
+  ) {
+    this.stop = labelledButton('close', 'Stop building', () => callbacks.choose(null));
     this.root = el(
       'section',
       { class: 'panel crafting', attributes: { 'aria-label': 'Building' } },
       [
         el('div', { class: 'inventory-head' }, [
           el('h2', { text: 'Build' }),
-          this.hint,
-          button('Close', callbacks.close),
+          iconButton('close', 'Close', callbacks.close),
         ]),
         el('div', { class: 'build-actions' }, [
-          button('Take something down', () => callbacks.choose('takeDown')),
+          labelledButton('drop', 'Take down', () => callbacks.choose('takeDown')),
           this.stop,
         ]),
         ...GROUPS.flatMap(([title, belongs]) => [
@@ -72,27 +75,20 @@ export class BuildPanel {
 
   update(state: SurvivalState, player: PlayerState): void {
     if (!this.isOpen) return;
-    const near = usesStash(state.town, player);
-    setText(this.hint, near ? 'Uses your bag first, then the stash.' : 'Uses your bag.');
     for (const update of this.updates) update(state, player);
   }
 
   private createRow(id: BuildId): HTMLElement {
     const title = el('h4');
-    const needs = el('p', { class: 'recipe-needs' });
-    const parts: HTMLElement[] = [];
+    const needs = new NeedsList(this.icons);
     // Also with too little, to see where it would fit and what is missing.
-    const choose = button('Choose', () => this.callbacks.choose(id));
-    const root = el('li', {}, [el('div', { class: 'recipe-text' }, [title, needs]), choose]);
+    const choose = iconButton('build', 'Build', () => this.callbacks.choose(id));
+    const root = el('li', {}, [el('div', { class: 'recipe-text' }, [title, needs.root]), choose]);
     this.updates.push((state, player) => {
       const row = describeBuild(id, state, player);
       setText(title, row.title);
-      choose.setAttribute('aria-label', `Choose ${row.title}`);
-      row.needs.forEach(({ text, enough }, index) => {
-        const part = (parts[index] ??= needs.appendChild(el('span')));
-        setText(part, text);
-        part.classList.toggle('missing', !enough);
-      });
+      setIcon(choose, 'build', `Build ${row.title}`);
+      needs.update(row.needs);
       root.classList.toggle('unavailable', !row.hasAll);
     });
     return root;

@@ -1,5 +1,4 @@
 import {
-  BACKPACKS,
   canThrow,
   fitsBackpack,
   heldWeapon,
@@ -19,7 +18,9 @@ import {
 import type { ItemIcons } from '../environment/ItemIcons';
 import { storageFor, type Storage } from '../inventory/storage';
 import { describeSlot, slotActionLabel } from '../inventory/weapons';
-import { button, el, setText } from './dom';
+import { el, setText } from './dom';
+import { icon, iconButton, setIcon, type IconName } from './icons';
+import { ItemPicture } from './ItemPicture';
 import { createSlotView, type SlotView } from './SlotView';
 
 export const BACKPACK_TOO_SMALL = 'Your things do not fit in that backpack.';
@@ -40,28 +41,51 @@ export interface InventoryCallbacks {
 }
 
 interface StashEntry {
-  readonly root: HTMLElement;
-  readonly text: HTMLElement;
-  readonly take: HTMLButtonElement;
+  /** A tap takes it. */
+  readonly root: HTMLButtonElement;
+  readonly count: HTMLElement;
 }
+
+/** What each way of using something looks like. */
+const USES: Readonly<Record<NonNullable<ReturnType<typeof slotActionLabel>>, IconName>> = {
+  Hold: 'hand',
+  Eat: 'hunger',
+  Drink: 'drink',
+  Use: 'heal',
+  Wear: 'wear',
+};
 
 /** The whole bag, what is worn, and the team stash or the trunk that the player stands at. */
 export class InventoryPanel {
   readonly root: HTMLElement;
-  private readonly size = el('span', { class: 'muted' });
   private readonly slots: readonly SlotView[];
   private readonly wornBackpack: SlotView;
   private readonly worn: Readonly<Record<RemovablePlace, SlotView>>;
   private readonly detail = el('p', { class: 'inventory-detail', attributes: { role: 'status' } });
-  private readonly useButton = button('Use', () => this.useSelected(), 'primary');
-  private readonly storeButton = button('Store', () => this.withSlot(this.callbacks.store));
-  private readonly dropButton = button('Drop', () => this.withSlot(this.callbacks.drop));
-  private readonly throwButton = button('Throw', () => this.withSlot(this.callbacks.throw));
-  private readonly stashHint = el('p', { class: 'muted' });
-  private readonly takeAllButton = button('Take all that fits', () => this.callbacks.takeAll());
-  private readonly stashList = el('ul', { class: 'stash' });
+  private readonly useButton = iconButton('hand', 'Use', () => this.useSelected(), 'primary');
+  private readonly storeButton = iconButton('store', 'Store', () =>
+    this.withSlot(this.callbacks.store),
+  );
+  private readonly dropButton = iconButton('drop', 'Drop', () =>
+    this.withSlot(this.callbacks.drop),
+  );
+  private readonly throwButton = iconButton('throw', 'Throw', () =>
+    this.withSlot(this.callbacks.throw),
+  );
+  private readonly storageTitle = el('h3');
+  private readonly storageUse = el('span', { class: 'muted' });
+  private readonly takeAllButton = iconButton('takeAll', 'Take all that fits', () =>
+    this.callbacks.takeAll(),
+  );
+  private readonly stashList = el('div', { class: 'stash' });
+  private readonly empty = el('p', { class: 'muted', text: 'Empty' });
   private readonly storage = el('div', { class: 'inventory-storage' }, [
-    el('div', { class: 'inventory-storage-head' }, [this.stashHint, this.takeAllButton]),
+    el('div', { class: 'inventory-storage-head' }, [
+      this.storageTitle,
+      this.storageUse,
+      this.takeAllButton,
+    ]),
+    this.empty,
     this.stashList,
   ]);
   private readonly stash = new Map<ItemKind, StashEntry>();
@@ -71,7 +95,7 @@ export class InventoryPanel {
   private player: PlayerState | null = null;
 
   constructor(
-    icons: ItemIcons,
+    private readonly icons: ItemIcons,
     private readonly callbacks: InventoryCallbacks,
   ) {
     this.slots = Array.from({ length: MAX_SLOTS }, (_, index) => {
@@ -84,21 +108,23 @@ export class InventoryPanel {
         onTap: () => this.tapSlot(index),
       });
     });
-    const wornView = (label: string, onTap: () => void): SlotView =>
-      createSlotView({ label, caption: label, icons, onTap });
-    this.wornBackpack = wornView('Backpack', () => undefined);
+    const wornView = (label: string, sign: IconName, onTap: () => void): SlotView => {
+      const view = createSlotView({ label, icons, onTap });
+      view.root.prepend(icon(sign));
+      return view;
+    };
+    this.wornBackpack = wornView('Backpack', 'bag', () => undefined);
     this.wornBackpack.root.disabled = true;
     this.worn = {
-      vest: wornView('Vest', () => this.tapWorn('vest')),
-      clothing: wornView('Clothing', () => this.tapWorn('clothing')),
+      vest: wornView('Vest', 'vest', () => this.tapWorn('vest')),
+      clothing: wornView('Clothing', 'wear', () => this.tapWorn('clothing')),
     };
 
     this.root = el('section', { class: 'panel inventory', attributes: { 'aria-label': 'Bag' } }, [
       el('div', { class: 'inventory-head' }, [
         el('h2', { text: 'Bag' }),
-        this.size,
-        button('Build', callbacks.build),
-        button('Close', callbacks.close),
+        iconButton('build', 'Build', callbacks.build),
+        iconButton('close', 'Close', callbacks.close),
       ]),
       el('div', { class: 'inventory-hand' }, [
         group('Wearing', [this.wornBackpack, this.worn.vest, this.worn.clothing]),
@@ -140,7 +166,6 @@ export class InventoryPanel {
     const { selected } = this;
     const armed = heldWeapon(player) !== 'fists';
     const available = slotCount(player);
-    setText(this.size, `${ITEMS[player.backpack].name}, ${BACKPACKS[player.backpack].slots} slots`);
     this.slots.forEach((view, index) => {
       view.root.hidden = index >= available;
       const slot = player.slots[index];
@@ -165,11 +190,12 @@ export class InventoryPanel {
     const slot = typeof selected === 'number' ? player.slots[selected] : undefined;
     const tooSmall = slot !== undefined && isBackpack(kind) && !fitsBackpack(player, kind);
     const removable = selected !== null && slot === undefined && kind !== '';
-    const label = removable ? 'Take off' : kind === '' ? null : slotActionLabel(kind);
+    const use = kind === '' ? null : slotActionLabel(kind);
     const noRoom = removable && roomFor(player, kind) < 1;
 
-    this.useButton.hidden = label === null;
-    setText(this.useButton, label ?? '');
+    this.useButton.hidden = !removable && use === null;
+    if (removable) setIcon(this.useButton, 'wear', 'Take off', false);
+    else if (use) setIcon(this.useButton, USES[use], use);
     this.useButton.disabled = tooSmall || noRoom;
     this.storeButton.hidden = slot === undefined || !storage;
     this.storeButton.disabled = kind === '' || (storage?.roomFor(kind) ?? 0) < 1;
@@ -184,42 +210,50 @@ export class InventoryPanel {
           : slot
             ? describeSlot(slot)
             : kind === ''
-              ? 'Choose something to use it, or to move it to another slot.'
+              ? ''
               : ITEMS[kind].name,
     );
   }
 
   private updateStorage(player: PlayerState, storage: Storage | null): void {
-    this.stashList.hidden = !storage;
-    // Whoever has just opened something wants to see what is in it, also on a small screen.
-    this.storage.classList.toggle('first', storage?.takeAll ?? false);
-    this.takeAllButton.hidden = !storage?.takeAll;
-    setText(
-      this.stashHint,
-      storage?.title ??
-        'Stand at the stash, an open container or the back of an unlocked vehicle to share items.',
-    );
+    this.storage.hidden = !storage;
     if (!storage) return;
+    // Whoever has just opened something wants to see what is in it, also on a small screen.
+    this.storage.classList.toggle('first', storage.takeAll);
+    this.takeAllButton.hidden = !storage.takeAll;
+    setText(this.storageTitle, storage.title);
+    setText(this.storageUse, storage.used ?? '');
+    this.empty.hidden = ITEM_KINDS.some((kind) => (storage.items.get(kind) ?? 0) > 0);
     this.takeAllButton.disabled = !ITEM_KINDS.some((kind) => {
       return (storage.items.get(kind) ?? 0) > 0 && roomFor(player, kind) > 0;
     });
     for (const kind of ITEM_KINDS) {
       const stored = storage.items.get(kind) ?? 0;
       if (stored === 0 && !this.stash.has(kind)) continue;
-      const { root, text, take } = this.stashEntry(kind);
+      const { root, count } = this.stashEntry(kind);
       root.hidden = stored === 0;
-      setText(text, `${ITEMS[kind].name} ${stored}`);
-      take.disabled = roomFor(player, kind) < 1;
+      setText(count, stored > 1 ? `x${stored}` : '');
+      root.disabled = roomFor(player, kind) < 1;
     }
   }
 
   private stashEntry(kind: ItemKind): StashEntry {
     let entry = this.stash.get(kind);
     if (!entry) {
-      const text = el('span');
-      const take = button('Take', () => this.callbacks.take(kind));
-      take.setAttribute('aria-label', `Take ${ITEMS[kind].name}`);
-      entry = { root: el('li', {}, [text, take]), text, take };
+      const picture = new ItemPicture(this.icons);
+      picture.set(kind);
+      const [{ name }, count] = [ITEMS[kind], el('span', { class: 'slot-count' })];
+      // Whoever opens a crate should not have to know every picture, so the name is below it.
+      const root = el(
+        'button',
+        {
+          class: 'stash-item',
+          attributes: { type: 'button', title: `Take ${name}` },
+          onClick: () => this.callbacks.take(kind),
+        },
+        [picture.root, count, el('span', { class: 'stash-name', text: name })],
+      );
+      entry = { root, count };
       this.stash.set(kind, entry);
       this.stashList.append(entry.root);
     }
@@ -263,14 +297,11 @@ export class InventoryPanel {
 }
 
 function group(title: string, slots: readonly SlotView[]): HTMLElement {
-  return el('div', { class: 'slot-group', attributes: { role: 'group', 'aria-label': title } }, [
-    el('h3', { text: title }),
-    el(
-      'div',
-      { class: 'slot-grid' },
-      slots.map(({ root }) => root),
-    ),
-  ]);
+  return el(
+    'div',
+    { class: 'slot-group slot-grid', attributes: { role: 'group', 'aria-label': title } },
+    slots.map(({ root }) => root),
+  );
 }
 
 function single(kind: ItemKind | ''): { kind: ItemKind | ''; quantity: number; loaded: number } {

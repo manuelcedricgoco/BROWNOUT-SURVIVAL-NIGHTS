@@ -166,11 +166,14 @@ describe('the outline', () => {
     const free = [...ana.state.slots].find((slot) => slot.kind === '')!;
     Object.assign(free, { kind, quantity: 1 });
     const row = () => describeBuild('woodWall', state, ana.state).needs[0];
-    const text = (count: number): string => `${ITEMS[kind].name} ${count}/${quantity}`;
-    expect(row()).toEqual({ text: text(41), enough: true });
+    const shown = (own: number) => {
+      const count = `${own}/${quantity}`;
+      return { kind, count, text: `${ITEMS[kind].name} ${count}` };
+    };
+    expect(row()).toEqual({ ...shown(41), enough: true });
     ana.state.x += 2 * BUILD.stashWithin;
     ana.state.z += 2 * BUILD.stashWithin;
-    expect(row()).toEqual({ text: text(1), enough: false });
+    expect(row()).toEqual({ ...shown(1), enough: false });
   });
 });
 

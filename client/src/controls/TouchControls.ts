@@ -1,4 +1,5 @@
-import { el, setText } from '../ui/dom';
+import { el } from '../ui/dom';
+import { setIcon, type IconName } from '../ui/icons';
 import type { ControlAction, Controls } from './Controls';
 import { readStick } from './stick';
 
@@ -27,6 +28,7 @@ export class TouchControls {
   private pushed = false;
   private throwing = false;
   private building = false;
+  private attack: 'aim' | 'blade' | 'swap' = 'blade';
 
   constructor(
     container: HTMLElement,
@@ -36,21 +38,23 @@ export class TouchControls {
     this.bindLook(look);
 
     this.sprintButton = el('button', {
-      text: 'Sprint',
       class: 'touch-sprint',
       attributes: { type: 'button', 'aria-pressed': 'false' },
     });
+    setIcon(this.sprintButton, 'sprint', 'Sprint');
     this.sprintButton.addEventListener('pointerdown', () => this.setSprint(!this.sprintOn));
-    this.useButton = this.holdButton('Use', 'touch-use', (held) => {
+    this.useButton = this.holdButton('hand', 'Use', 'touch-use', (held) => {
       this.controls.interact = held;
       if (held) this.controls.act({ type: 'interact' });
     });
 
-    this.reloadButton = this.tapButton('Reload', 'touch-reload', { type: 'reload' });
-    this.jumpButton = this.holdButton('Jump', 'touch-jump', (held) => this.controls.setJump(held));
+    this.reloadButton = this.tapButton('reload', 'Reload', 'touch-reload', { type: 'reload' });
+    this.jumpButton = this.holdButton('jump', 'Jump', 'touch-jump', (held) =>
+      this.controls.setJump(held),
+    );
 
     this.attackButton = this.createAttackButton();
-    this.throwButton = this.tapButton('Throw', 'touch-throw', { type: 'throw' }, () =>
+    this.throwButton = this.tapButton('throw', 'Throw', 'touch-throw', { type: 'throw' }, () =>
       this.building ? { type: 'stopBuilding' } : null,
     );
 
@@ -63,15 +67,15 @@ export class TouchControls {
         this.jumpButton,
         this.useButton,
         this.reloadButton,
-        this.tapButton('Swap', 'touch-swap', { type: 'nextWeapon' }),
+        this.tapButton('swap', 'Next weapon', 'touch-swap', { type: 'nextWeapon' }),
         this.throwButton,
-        this.tapButton('Shout', 'touch-shout', { type: 'shout' }),
+        this.tapButton('shout', 'Shout', 'touch-shout', { type: 'shout' }),
       ]),
       el('div', { class: 'touch-utility' }, [
-        this.tapButton('Light', 'touch-light', { type: 'flashlight' }),
-        this.tapButton('Map', 'touch-map', { type: 'map' }),
-        this.tapButton('Bag', 'touch-bag', { type: 'inventory' }),
-        this.tapButton('Menu', 'touch-menu', { type: 'menu' }),
+        this.tapButton('light', 'Flashlight', 'touch-light', { type: 'flashlight' }),
+        this.tapButton('map', 'Map', 'touch-map', { type: 'map' }),
+        this.tapButton('bag', 'Bag', 'touch-bag', { type: 'inventory' }),
+        this.tapButton('settings', 'Menu, with voice chat', 'touch-menu', { type: 'menu' }),
       ]),
     ]);
     // A long press must not open the browser's menu in the middle of a fight.
@@ -102,6 +106,11 @@ export class TouchControls {
     this.throwing = throwing;
   }
 
+  /** Whether a gun is in hand, or a blade. Whoever is dead goes on to the next teammate instead. */
+  setAttack(kind: 'aim' | 'blade' | 'swap'): void {
+    this.attack = kind;
+  }
+
   /** While building, three buttons do something else: they build, turn and stop. */
   setBuilding(building: boolean): void {
     this.building = building;
@@ -112,13 +121,26 @@ export class TouchControls {
    * takes the wheel. Which buttons a driver has is in ui/styles.css.
    */
   setRiding(role: Riding, { canTakeWheel = false, canRefuel = false } = {}): void {
-    setText(this.attackButton, role === 'driver' ? 'Horn' : this.throwing ? 'Throw' : 'Attack');
-    const { building } = this;
-    setText(this.useButton, role !== 'none' ? 'Exit' : building ? 'Build' : 'Use');
-    setText(this.reloadButton, role === 'driver' ? 'Fuel' : building ? 'Turn' : 'Reload');
-    setText(this.throwButton, building ? 'Stop' : 'Throw');
+    const { building, throwing } = this;
+    if (role === 'driver') setIcon(this.attackButton, 'horn', 'Horn');
+    else if (throwing) setIcon(this.attackButton, 'throw', 'Throw');
+    else setIcon(this.attackButton, this.attack, this.attack === 'swap' ? 'Next' : 'Attack');
+
+    if (role !== 'none') setIcon(this.useButton, 'exit', 'Get out');
+    else if (building) setIcon(this.useButton, 'build', 'Build');
+    else setIcon(this.useButton, 'hand', 'Use');
+
+    if (role === 'driver') setIcon(this.reloadButton, 'fuel', 'Refuel');
+    else if (building) setIcon(this.reloadButton, 'turn', 'Turn');
+    else setIcon(this.reloadButton, 'reload', 'Reload');
     this.reloadButton.classList.toggle('ready', canRefuel);
-    setText(this.jumpButton, role !== 'none' ? 'Drive' : this.climbable ? 'Climb' : 'Jump');
+
+    if (building) setIcon(this.throwButton, 'close', 'Stop building');
+    else setIcon(this.throwButton, 'throw', 'Take something to throw');
+
+    if (role !== 'none') setIcon(this.jumpButton, 'wheel', 'Drive');
+    else if (this.climbable) setIcon(this.jumpButton, 'climb', 'Climb');
+    else setIcon(this.jumpButton, 'jump', 'Jump');
     this.jumpButton.hidden = role === 'passenger' && !canTakeWheel;
   }
 
@@ -200,11 +222,7 @@ export class TouchControls {
 
   /** Attack also turns the view, so the thumb that shoots can keep aiming. */
   private createAttackButton(): HTMLElement {
-    const element = el('button', {
-      text: 'Attack',
-      class: 'touch-attack',
-      attributes: { type: 'button' },
-    });
+    const element = el('button', { class: 'touch-attack', attributes: { type: 'button' } });
     const look = this.createLook();
     this.track(
       element,
@@ -247,26 +265,26 @@ export class TouchControls {
 
   /** `instead` may name another action for now. */
   private tapButton(
+    picture: IconName,
     label: string,
     className: string,
     action: ControlAction,
     instead: () => ControlAction | null = () => null,
   ): HTMLElement {
-    const element = el('button', {
-      text: label,
-      class: className,
-      attributes: { type: 'button' },
-    });
+    const element = el('button', { class: className, attributes: { type: 'button' } });
+    setIcon(element, picture, label);
     element.addEventListener('pointerdown', () => this.controls.act(instead() ?? action));
     return element;
   }
 
-  private holdButton(label: string, className: string, set: (held: boolean) => void): HTMLElement {
-    const element = el('button', {
-      text: label,
-      class: className,
-      attributes: { type: 'button' },
-    });
+  private holdButton(
+    picture: IconName,
+    label: string,
+    className: string,
+    set: (held: boolean) => void,
+  ): HTMLElement {
+    const element = el('button', { class: className, attributes: { type: 'button' } });
+    setIcon(element, picture, label);
     const change = (held: boolean) => (): void => {
       element.classList.toggle('held', held);
       set(held);

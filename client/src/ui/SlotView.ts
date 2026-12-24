@@ -49,6 +49,8 @@ export function createSlotView(options: {
       shownLoaded = loaded;
       setText(count, isGun(kind) ? String(loaded) : quantity > 1 ? `x${quantity}` : '');
       root.setAttribute('aria-label', `${options.label}: ${describeSlot(slot)}`);
+      root.title = kind === '' ? '' : describeSlot(slot);
+      root.classList.toggle('filled', kind !== '');
     },
   };
 }

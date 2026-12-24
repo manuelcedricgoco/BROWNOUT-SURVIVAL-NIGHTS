@@ -136,7 +136,7 @@ describe('shared storage', () => {
 
   it('is the stash in the safehouse, without a limit', () => {
     const storage = storageFor(state(false), at({ x: STASH.x, z: STASH.z + 1 }));
-    expect(storage?.title).toBe('Stash. Everyone can take from it.');
+    expect(storage).toMatchObject({ title: 'Stash', used: null });
     expect(storage?.items.get('wood')).toBe(7);
     expect(storage?.roomFor('fuel')).toBe(Infinity);
   });
@@ -149,9 +149,7 @@ describe('shared storage', () => {
       ]),
       at(behind),
     );
-    expect(storage?.title).toBe(
-      'Trunk of the tricycle, 7 of 8 slots used. Everyone can take from it.',
-    );
+    expect(storage).toMatchObject({ title: 'Trunk', used: '7/8' });
     expect(storage?.items.get('fuel')).toBe(5);
     expect(storage?.roomFor('fuel')).toBe(1);
     expect(storage?.roomFor('wood')).toBe(19);
@@ -171,10 +169,10 @@ describe('shared storage', () => {
     expect(storageFor(closed, player)).toBeNull();
     closed.containers.set(id, { items: new Map([['cloth', 3]]) });
     const storage = storageFor(closed, player);
-    expect(storage?.title).toBe('In the cabinet, 1 of 8 slots used. Everyone can take from it.');
+    expect(storage).toMatchObject({ title: 'Cabinet', used: '1/8' });
     expect(storage?.takeAll).toBe(true);
     expect(storage?.roomFor('scrap')).toBe(ITEMS.scrap.stack * 7);
     closed.containers.set(id, { items: new Map() });
-    expect(storageFor(closed, player)?.title).toBe('The cabinet is empty.');
+    expect(storageFor(closed, player)).toMatchObject({ title: 'Cabinet', used: '0/8' });
   });
 });

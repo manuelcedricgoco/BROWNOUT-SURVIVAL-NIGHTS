@@ -7,7 +7,7 @@ the code that draws it; the last column says where it stands now. What the islan
 - Blender projects are in `assets-src/blend/`, made by the scripts in `assets-src/blender/`.
 - Game files are in `client/src/assets/`.
 - What was done and how it was checked is in [ASSET_TRANSFORMATION_REPORT.md](ASSET_TRANSFORMATION_REPORT.md).
-- Not 3D and therefore not listed: menus, icons drawn from the models themselves, compass, menu picture.
+- Not 3D and therefore not listed: menus, icons drawn from the models themselves, signs on buttons, menu picture.
 
 ## What depends on what
 

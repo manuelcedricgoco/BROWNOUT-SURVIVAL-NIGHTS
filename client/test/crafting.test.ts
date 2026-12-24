@@ -50,9 +50,9 @@ describe('a recipe in words', () => {
     expect(view('lightVest')).toEqual({
       title: 'Light vest',
       needs: [
-        { kind: 'cloth', text: 'Cloth 3/4', enough: false },
-        { kind: 'tape', text: 'Tape 1/2', enough: false },
-        { kind: 'scrap', text: 'Scrap 1/1', enough: true },
+        { kind: 'cloth', count: '3/4', text: 'Cloth 3/4', enough: false },
+        { kind: 'tape', count: '1/2', text: 'Tape 1/2', enough: false },
+        { kind: 'scrap', count: '1/1', text: 'Scrap 1/1', enough: true },
       ],
       canMake: false,
       warning: null,

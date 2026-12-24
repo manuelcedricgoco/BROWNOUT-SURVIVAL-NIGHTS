@@ -150,7 +150,7 @@ export class GameSession {
     this.controls = new Controls((action) => this.handleAction(action));
     this.viewpoint = new Viewpoint(this.controls);
     this.device = this.createDevice(touch);
-    this.hud = new Hud(container, room.sessionId, touch);
+    this.hud = new Hud(container, this.scene.icons, room.sessionId, touch);
 
     const leave = (): void => this.leave();
     this.lobby = new LobbyPanel(room.sessionId, room.roomId, {
@@ -163,6 +163,7 @@ export class GameSession {
         room.send(ClientMessage.StartMatch);
         this.prepareScreen();
       },
+      openMenu: () => this.openMenu(),
       leave,
     });
     this.quickBar = new QuickBar(this.scene.icons, (slot) => {
@@ -190,7 +191,7 @@ export class GameSession {
       make: (recipe) => room.send(ClientMessage.Craft, { recipe }),
       close: () => this.closePanel(),
     });
-    this.buildList = new BuildPanel({
+    this.buildList = new BuildPanel(this.scene.icons, {
       choose: (task) => {
         this.startBuilding(task);
         this.closePanel();
@@ -212,9 +213,17 @@ export class GameSession {
       tellLevel: (level) => room.send(ClientMessage.VoiceLevel, { level }),
     });
     this.voice = voice;
+    this.voiceBar = new VoiceBar({
+      toggleMicrophone: () => voice.toggleMicrophone(),
+      toggleSpeaker: () => voice.toggleSpeaker(),
+      talk: (held) => voice.talk(held),
+      answer: (agreed) => voice.answerQuestion(agreed),
+      retry: () => voice.retry(),
+    });
     const settings = loadSettings();
     this.menu = new PauseMenu({
       settings,
+      voice: this.voiceBar.root,
       attracts: voice.attracts,
       setAttracts: (attracts) => voice.setAttracts(attracts),
       changeSettings: (changed) => {
@@ -229,13 +238,6 @@ export class GameSession {
       ping: (answered) => room.ping(answered),
       close: () => room.connection.close(),
     });
-    this.voiceBar = new VoiceBar({
-      toggleMicrophone: () => voice.toggleMicrophone(),
-      toggleSpeaker: () => voice.toggleSpeaker(),
-      talk: (held) => voice.talk(held),
-      answer: (agreed) => voice.answerQuestion(agreed),
-      retry: () => voice.retry(),
-    });
     container.append(
       this.quickBar.root,
       this.lobby.root,
@@ -245,7 +247,7 @@ export class GameSession {
       this.map.root,
       this.keypad.root,
       this.menu.root,
-      this.voiceBar.root,
+      this.voiceBar.overlay,
     );
     this.applySettings(settings);
     this.describeDevice(touch);
@@ -344,7 +346,8 @@ export class GameSession {
       const [caller, me] = [players.get(sessionId), players.get(room.sessionId)];
       if (!caller || !me || Math.hypot(me.x - x, me.z - z) > SHOUT_DISTANCE) return;
       this.sounds.play('shout', { x, z });
-      this.hud.showCall(caller.displayName, { x, z });
+      this.hud.showToast(`${caller.displayName} shouts`);
+      this.map.showCall(sessionId);
     });
     this.on(ServerMessage.ZombieDied, ({ zombieId, kind, killerSessionId }) => {
       this.scene.showDeath(zombieId, kind);
@@ -355,11 +358,11 @@ export class GameSession {
       this.sounds.play('hurt');
     });
     this.on(ServerMessage.ItemPickedUp, ({ kind, quantity }) => {
-      this.hud.showToast(ITEMS[kind].name + (quantity > 1 ? ` x${quantity}` : ''));
+      this.hud.showToast(ITEMS[kind].name + (quantity > 1 ? ` x${quantity}` : ''), 2200, kind);
       this.sounds.play('pickup');
     });
     this.on(ServerMessage.ItemMade, (made) => {
-      this.hud.showToast(describeMade(made), made.stored > 0 ? 4000 : undefined);
+      this.hud.showToast(describeMade(made), made.stored > 0 ? 4000 : undefined, made.kind);
       this.sounds.play('pickup');
     });
     this.on(ServerMessage.PinRefused, (refusal) => {
@@ -368,7 +371,7 @@ export class GameSession {
     });
     this.on(ServerMessage.AlarmRaised, (at) => {
       this.sounds.play('alarm', at);
-      this.hud.showToast('An alarm went off. The dead can hear it.', 4000);
+      this.hud.showToast('An alarm! The dead hear it.', 4000);
     });
     this.on(ServerMessage.VoiceSignal, ({ from, signal }) => this.voice.receive(from, signal));
     this.on(ServerMessage.MatchEnded, (summary) => {
@@ -471,9 +474,9 @@ export class GameSession {
     this.audio.update(state, view, alive ? server.health : 0, deltaSeconds);
 
     const heard = this.voice.view;
-    this.voiceBar.update(heard);
+    this.voiceBar.update(heard, this.menu.isOpen);
     const inLobby = state.phase === 'lobby';
-    this.lobby.root.hidden = !inLobby;
+    this.lobby.root.hidden = !inLobby || this.menu.isOpen;
     if (inLobby) this.lobby.update(state, heard.speaking);
     this.quickBar.update(server);
     this.inventory.update(state, server);
@@ -484,7 +487,6 @@ export class GameSession {
     this.hud.update({
       state,
       player: server,
-      camera: view,
       building,
       stamina: this.player.movement.stamina,
       speed:
@@ -499,6 +501,7 @@ export class GameSession {
         !this.menu.isOpen &&
         !this.panelOpen,
       speaking: heard.speaking,
+      voice: heard,
       performance: this.showPerformance ? this.scene.performance : null,
     });
     // Decides which touch buttons make sense right now; see ui/styles.css.
@@ -517,6 +520,7 @@ export class GameSession {
       this.device.setBuilding(this.building.task !== null);
       this.device.setClimbable(climbable);
       this.device.setThrowing(server.throwing !== '');
+      this.device.setAttack(server.status === 'dead' ? 'swap' : ammoOf(server) ? 'aim' : 'blade');
       this.device.setRiding(role, {
         canTakeWheel: canTakeWheel(state, server),
         canRefuel: canRefuel(state, server),
@@ -703,9 +707,7 @@ export class GameSession {
         return;
       }
       if (performance.now() - this.menuOpenedAt < ESCAPE_REPEAT_MS) return;
-      this.menuOpenedAt = performance.now();
-      this.menu.setOpen(true);
-      this.releaseControls();
+      this.openMenu();
       return;
     }
     const server = state.players?.get(sessionId);
@@ -831,9 +833,17 @@ export class GameSession {
     this.capture();
   }
 
+  /** Also from the lobby, for voice chat and sound. */
+  private openMenu(): void {
+    this.menuOpenedAt = performance.now();
+    this.menu.setOpen(true);
+    this.releaseControls();
+  }
+
   private resume(): void {
     this.menu.setOpen(false);
-    this.capture();
+    // The lobby needs the mouse.
+    if (this.room.state.phase !== 'lobby') this.capture();
   }
 
   private releaseControls(): void {

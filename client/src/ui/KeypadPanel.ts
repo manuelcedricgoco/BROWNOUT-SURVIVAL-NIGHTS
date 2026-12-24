@@ -2,6 +2,7 @@ import type { SurvivalState } from '@brownout/shared';
 import { lockedThing } from '../survival/locks';
 import { PinEntry } from '../survival/PinEntry';
 import { button, el, setText } from './dom';
+import { iconButton } from './icons';
 
 export interface KeypadCallbacks {
   press: () => void;
@@ -23,9 +24,16 @@ export class KeypadPanel {
 
   constructor(private readonly callbacks: KeypadCallbacks) {
     const digit = (value: string): HTMLButtonElement => button(value, () => this.type(value));
-    this.keys = [...DIGITS.map(digit), button('Clear', () => this.entry.clear()), digit('0')];
+    this.keys = [
+      ...DIGITS.map(digit),
+      iconButton('erase', 'Clear', () => this.entry.clear()),
+      digit('0'),
+    ];
     this.root = el('section', { class: 'panel keypad', attributes: { 'aria-label': 'Keypad' } }, [
-      el('div', { class: 'inventory-head' }, [this.title, button('Close', callbacks.close)]),
+      el('div', { class: 'inventory-head' }, [
+        this.title,
+        iconButton('close', 'Close', callbacks.close),
+      ]),
       this.display,
       this.hint,
       el('div', { class: 'keypad-keys' }, [...this.keys]),

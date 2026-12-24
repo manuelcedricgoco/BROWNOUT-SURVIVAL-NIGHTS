@@ -1,5 +1,6 @@
 import { MAX_PLAYERS_PER_ROOM, type StartTownId, type SurvivalState } from '@brownout/shared';
 import { button, el } from './dom';
+import { iconButton, setIcon } from './icons';
 import { TownChoice } from './IslandMap';
 import { voiceMark } from './VoiceBar';
 
@@ -7,6 +8,8 @@ export interface LobbyCallbacks {
   setReady: (ready: boolean) => void;
   chooseTown: (town: StartTownId) => void;
   startMatch: () => void;
+  /** Sound, voice chat and graphics. */
+  openMenu: () => void;
   leave: () => void;
 }
 
@@ -32,7 +35,7 @@ export class LobbyPanel {
     // Which of the two it is depends on who is the host, which update() finds out.
     this.startButton.hidden = this.readyButton.hidden = true;
     const code = el('code', { text: roomCode });
-    const copy = button('Copy', () => {
+    const copy = iconButton('copy', 'Copy', () => {
       // Clipboard access needs a secure page; selecting the code always works.
       const select = (): void => window.getSelection()?.selectAllChildren(code);
       if (!navigator.clipboard) {
@@ -40,12 +43,15 @@ export class LobbyPanel {
         return;
       }
       navigator.clipboard.writeText(roomCode).then(() => {
-        copy.textContent = 'Copied';
-        window.setTimeout(() => (copy.textContent = 'Copy'), 1500);
+        setIcon(copy, 'done', 'Copied');
+        window.setTimeout(() => setIcon(copy, 'copy', 'Copy'), 1500);
       }, select);
     });
     this.root = el('section', { class: 'panel lobby' }, [
-      el('h2', { text: 'Gather in the safehouse' }),
+      el('div', { class: 'lobby-head' }, [
+        el('h2', { text: 'Gather in the safehouse' }),
+        iconButton('settings', 'Menu, with voice chat', callbacks.openMenu),
+      ]),
       el('div', { class: 'room-code' }, [
         el('span', { class: 'muted', text: 'Room code' }),
         code,

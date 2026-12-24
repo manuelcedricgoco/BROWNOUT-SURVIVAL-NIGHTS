@@ -29,7 +29,14 @@
   width: min(94%, 45rem);
 }
 
-.lobby > :is(h2, .room-code) {
+.lobby-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
+}
+
+.lobby > :is(.lobby-head, .room-code) {
   grid-column: 2;
 }
 
@@ -135,8 +142,93 @@
 /* During a match the whole island fits on a screen that is high enough. A phone scrolls instead. */
 
 .map-panel {
-  /* Its height is that of the screen less the heading. */
-  width: min(94%, max(26rem, (94vh - 7rem) * 0.705 + 2.8rem));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 13rem;
+  gap: 0.7rem 1.2rem;
+  /* The height of the map is that of the screen less the heading. */
+  width: min(94%, max(20rem, (94vh - 7rem) * 0.705) + 17.2rem);
+}
+
+.map-panel .inventory-head {
+  grid-column: 1 / -1;
+}
+
+.map-wind {
+  font: 600 1.35rem/1.2 var(--display);
+  color: var(--lamp);
+}
+
+/* What to do, and the keys and codes that were found. They stay in sight while the map scrolls. */
+.map-notes {
+  position: sticky;
+  top: 3.6rem;
+  align-self: start;
+  display: grid;
+  gap: 1rem;
+  line-height: 1.3;
+}
+
+.map-objectives {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.map-objectives li {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.map-objectives .done {
+  color: #a9dc90;
+}
+
+/* Where the player came from, and straight on from where they look. */
+.island-map > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.map-trail,
+.map-heading {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 1px #000);
+}
+
+.map-trail {
+  /* Not the colour of a road. */
+  stroke: #ff6a3d;
+  stroke-width: 3.5;
+  stroke-dasharray: 0.1 6;
+}
+
+.map-heading {
+  stroke: #fff;
+  stroke-width: 2;
+  stroke-dasharray: 8 6;
+  opacity: 0.85;
+}
+
+.map-north {
+  position: absolute;
+  top: 0.6rem;
+  right: 0.6rem;
+  display: grid;
+  justify-items: center;
+  font: 600 1rem/1 var(--display);
+  text-shadow: 0 0 3px #000;
+}
+
+.map-north i {
+  width: 0.9rem;
+  height: 1.1rem;
+  background: var(--lamp);
+  clip-path: polygon(50% 0, 100% 100%, 50% 76%, 0 100%);
 }
 
 /* Stays on the screen while the map scrolls below it. */
@@ -145,6 +237,8 @@
   top: 0;
   z-index: 3;
   background: var(--panel);
+  /* Also covers the edge of the panel above it. */
+  box-shadow: 0 -1.4rem 0 var(--panel);
 }
 
 .map-mark {
@@ -221,14 +315,11 @@
 
 .map-clues {
   display: grid;
-  gap: 0.25rem;
-  margin: 0.7rem 0 0;
-  padding: 0;
+  gap: 0.4rem;
   color: #f2d15c;
-  list-style: none;
 }
 
-.map-clues:empty {
+.map-notes > :empty {
   display: none;
 }
 
@@ -249,7 +340,24 @@
 
 .map-mark.me {
   color: #fff;
+  scale: 1.25;
+  filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000);
   z-index: 2;
+}
+
+/* Has just shouted. */
+.map-mark.calling {
+  color: var(--lamp);
+}
+
+.map-mark.calling i {
+  animation: calling 0.7s infinite alternate;
+}
+
+@keyframes calling {
+  to {
+    scale: 1.9;
+  }
 }
 
 .map-mark:is(.teammate, .me) b {
@@ -263,11 +371,23 @@
   }
 
   .map-panel {
-    width: min(94%, 38rem);
+    grid-template-columns: minmax(0, 1fr) 11.5rem;
+    width: min(94%, 41rem);
   }
 }
 
 @media (max-width: 559px) {
+  /* The words come after the map. */
+  .map-panel {
+    display: flex;
+    width: 94%;
+  }
+
+  .map-notes {
+    position: static;
+    align-self: stretch;
+  }
+
   .lobby {
     display: flex;
     width: min(94%, 24rem);

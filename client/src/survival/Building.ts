@@ -46,6 +46,8 @@ export interface BuildView {
   readonly parts: readonly PlacedPart[];
   readonly isPossible: boolean;
   readonly canTurn: boolean;
+  /** What is missing, for its picture. */
+  readonly item?: ItemKind;
   /** What happens with the button held, or why nothing would. */
   readonly text: string;
 }
@@ -108,10 +110,17 @@ export class Building {
       : problem !== null
         ? PROBLEMS[problem]
         : missing.length > 0
-          ? `You still need ${listOf(missing)}.`
+          ? `Needs ${listOf(missing)}`
           : null;
     const text = refusal ?? `Build the ${buildName(task).toLowerCase()}`;
-    return { parts, isPossible: refusal === null, canTurn: true, text };
+    const lacks = !isUp && problem === null ? missing[0] : undefined;
+    return {
+      parts,
+      isPossible: refusal === null,
+      canTurn: true,
+      text,
+      ...(lacks && { item: lacks.kind }),
+    };
   }
 
   /** Looking at everything around takes a while, so it does so only when something may have changed. */
@@ -136,15 +145,22 @@ function listOf(needs: readonly { readonly kind: ItemKind; readonly quantity: nu
 
 export interface BuildRow {
   readonly title: string;
-  readonly needs: readonly { readonly text: string; readonly enough: boolean }[];
+  readonly needs: readonly {
+    readonly kind: ItemKind;
+    /** How many there are, and how many it takes. */
+    readonly count: string;
+    readonly text: string;
+    readonly enough: boolean;
+  }[];
   readonly hasAll: boolean;
 }
 
 export function describeBuild(id: BuildId, state: SurvivalState, player: PlayerState): BuildRow {
   const shared = usesStash(state.town, player);
   const needs = BUILD_NEEDS[id].map(({ kind, quantity }) => {
-    const count = countOf(player, kind) + (shared ? (state.stash.get(kind) ?? 0) : 0);
-    return { text: `${ITEMS[kind].name} ${count}/${quantity}`, enough: count >= quantity };
+    const carried = countOf(player, kind) + (shared ? (state.stash.get(kind) ?? 0) : 0);
+    const count = `${carried}/${quantity}`;
+    return { kind, count, text: `${ITEMS[kind].name} ${count}`, enough: carried >= quantity };
   });
   return { title: buildName(id), needs, hasAll: needs.every(({ enough }) => enough) };
 }

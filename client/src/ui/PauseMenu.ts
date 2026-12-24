@@ -1,6 +1,7 @@
 import { BUTTON_SCALE, QUALITIES, type Quality, type Settings } from '../game/settings';
-import { button, el } from './dom';
+import { el } from './dom';
 import { canUseFullscreen, enterFullscreen, isFullscreen, leaveFullscreen } from './fullscreen';
+import { icon, labelledButton } from './icons';
 
 const QUALITY_LABELS: Readonly<Record<Quality, string>> = {
   auto: 'Automatic',
@@ -39,6 +40,8 @@ export class PauseMenu {
 
   constructor(options: {
     settings: Settings;
+    /** The switches of voice chat. This menu only gives them a place. */
+    voice: Node;
     changeSettings: (settings: Settings) => void;
     /** Whether the dead hear the microphone. */
     attracts: boolean;
@@ -81,44 +84,50 @@ export class PauseMenu {
         BUTTON_SCALE.max,
         (buttonScale) => change({ buttonScale }),
       ),
-      el('p', {
-        class: 'muted',
-        text: 'Move with your left thumb; tap Sprint, or push well past the stick, to run. Tap a slot at the bottom to use what is in it. Drag anywhere else to look around. You can keep aiming while you hold Attack. Throw takes something in hand, and Attack throws it. In a vehicle, the stick is throttle, brake and steering.',
-      }),
+      help('How to play', [
+        el('p', {
+          text: 'Move with your left thumb; tap the runner, or push well past the stick, to run. Tap a slot at the bottom to use what is in it. Drag anywhere else to look around. You can keep aiming while you hold the red button. The curved arrow takes something in hand, and the red button throws it. In a vehicle, the stick is throttle, brake and steering.',
+        }),
+      ]),
     ];
     this.desktopOnly = [
-      el(
-        'dl',
-        { class: 'keys' },
-        DESKTOP_KEYS.flatMap(([key, action]) => [
-          el('dt', { text: key }),
-          el('dd', { text: action }),
-        ]),
-      ),
+      help('Keys', [
+        el(
+          'dl',
+          { class: 'keys' },
+          DESKTOP_KEYS.flatMap(([key, action]) => [
+            el('dt', { text: key }),
+            el('dd', { text: action }),
+          ]),
+        ),
+      ]),
     ];
     this.root = el('section', { class: 'panel pause' }, [
       el('h2', { text: 'The dead do not pause.' }),
       el('div', { class: 'row' }, [
-        button('Keep playing', options.resume, 'primary'),
-        button('Leave match', options.leave),
+        labelledButton('play', 'Keep playing', options.resume, 'primary'),
+        labelledButton('exit', 'Leave match', options.leave),
+      ]),
+      el('div', { class: 'menu-voice' }, [
+        options.voice,
+        el('label', { class: 'check' }, [
+          attracts,
+          el('span', { text: 'The dead hear my microphone' }),
+        ]),
       ]),
       slider('Look speed', settings.sensitivity, 0.2, 3, (sensitivity) => change({ sensitivity })),
       slider('Volume', settings.volume, 0, 1, (volume) => change({ volume })),
       el('label', { class: 'field' }, [el('span', { text: 'Graphics' }), quality]),
       el('label', { class: 'check' }, [frameRate, el('span', { text: 'Show frame rate' })]),
-      el('label', { class: 'check' }, [
-        attracts,
-        el('span', { text: 'The dead hear my microphone' }),
-      ]),
       ...this.touchOnly,
       ...this.desktopOnly,
       el('div', { class: 'row' }, [
         canUseFullscreen()
-          ? button('Full screen', () => {
+          ? labelledButton('fullScreen', 'Full screen', () => {
               void (isFullscreen() ? leaveFullscreen() : enterFullscreen(this.touch));
             })
           : null,
-        button('Log out', options.logout),
+        labelledButton('exit', 'Log out', options.logout),
       ]),
     ]);
     this.root.hidden = true;
@@ -137,6 +146,14 @@ export class PauseMenu {
   setOpen(open: boolean): void {
     this.root.hidden = !open;
   }
+}
+
+/** Out of the way until somebody asks for it. */
+function help(title: string, content: readonly Node[]): HTMLElement {
+  return el('details', { class: 'help' }, [
+    el('summary', {}, [icon('keys'), el('span', { text: title })]),
+    ...content,
+  ]);
 }
 
 function slider(

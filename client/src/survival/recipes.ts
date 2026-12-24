@@ -30,6 +30,7 @@ export interface RecipeView {
   readonly needs: readonly {
     readonly kind: ItemKind;
     /** How many there are, and how many it takes. */
+    readonly count: string;
     readonly text: string;
     readonly enough: boolean;
   }[];
@@ -49,8 +50,9 @@ export function describeRecipe(
   return {
     title: plural ? `${quantity} ${plural}` : ITEMS[id].name,
     needs: needs.map(({ kind, quantity: takes }) => {
-      const count = available(player, state.stash, kind);
-      return { kind, text: `${ITEMS[kind].name} ${count}/${takes}`, enough: count >= takes };
+      const carried = available(player, state.stash, kind);
+      const count = `${carried}/${takes}`;
+      return { kind, count, text: `${ITEMS[kind].name} ${count}`, enough: carried >= takes };
     }),
     canMake,
     warning: needed && `The generator still needs this ${needed} tonight.`,

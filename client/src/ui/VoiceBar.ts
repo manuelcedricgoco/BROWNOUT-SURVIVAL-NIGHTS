@@ -1,7 +1,7 @@
 import type { VoiceView } from '../voice/VoiceChat';
 import { DEAD_NOTICE, describeTrouble, PRIVACY_NOTICE } from '../voice/words';
 import { button, el, setText } from './dom';
-import { voiceIcon } from './icons';
+import { icon, setIcon } from './icons';
 
 export interface VoiceBarCallbacks {
   toggleMicrophone: () => void;
@@ -26,9 +26,15 @@ const SPEAKER_STATES: Readonly<Record<VoiceView['speaker'], string>> = {
 /** How long a warning stays open. A mark that opens it again remains until the trouble is over. */
 const TROUBLE_MS = 12_000;
 
-/** The switches for voice chat. They stay on the screen in every menu and show the true state. */
+/**
+ * The switches for voice chat, for the menu, and what there is to say about it. That is shown in the menu too, or
+ * over the match while the menu is closed, because the keys work everywhere.
+ */
 export class VoiceBar {
+  /** For the menu. */
   readonly root: HTMLElement;
+  /** For over the match. */
+  readonly overlay = el('div', { class: 'voice voice-overlay' });
   private readonly microphone: HTMLButtonElement;
   private readonly speaker: HTMLButtonElement;
   private readonly hold: HTMLButtonElement;
@@ -46,10 +52,11 @@ export class VoiceBar {
     this.microphone = switchButton('M', callbacks.toggleMicrophone);
     this.speaker = switchButton('N', callbacks.toggleSpeaker);
     this.hold = el('button', {
-      text: 'Talk',
       class: 'voice-talk',
-      attributes: { type: 'button', 'aria-label': 'Hold to talk' },
+      attributes: { type: 'button' },
     });
+    setIcon(this.hold, 'shout', 'Hold to talk');
+    this.hold.append(el('span', { text: 'Hold to talk' }));
     this.hold.addEventListener('pointerdown', (event) => {
       this.hold.setPointerCapture(event.pointerId);
       callbacks.talk(true);
@@ -79,7 +86,9 @@ export class VoiceBar {
     this.root.addEventListener('contextmenu', (event) => event.preventDefault());
   }
 
-  update(view: VoiceView): void {
+  update(view: VoiceView, inMenu: boolean): void {
+    const home = inMenu ? this.root : this.overlay;
+    if (this.notice.parentElement !== home) home.append(this.notice);
     const now = performance.now();
     const trouble = describeTrouble(view);
     const text = trouble?.text ?? '';
@@ -95,7 +104,7 @@ export class VoiceBar {
     show(this.microphone, 'microphone', view.microphone, MICROPHONE_STATES[view.microphone]);
     this.microphone.classList.toggle('attracting', view.attracting);
     if (view.attracting) {
-      this.microphone.append(voiceIcon('ear', true));
+      this.microphone.append(icon('ear'));
       this.microphone.title += '. The dead can hear you.';
     }
     show(this.speaker, 'speaker', view.speaker, SPEAKER_STATES[view.speaker]);
@@ -143,7 +152,7 @@ function show(
   element.setAttribute('aria-pressed', String(state !== 'off'));
   element.setAttribute('aria-label', `${name} ${words}`);
   element.title = `${name} ${words}. Key: ${element.dataset['key'] ?? ''}`;
-  element.replaceChildren(voiceIcon(kind, state !== 'off'));
+  element.replaceChildren(icon(kind, state !== 'off'));
 }
 
 /** Shown after the name of a teammate who can be heard. */
@@ -154,6 +163,6 @@ export function voiceMark(speaking: boolean): HTMLElement {
       class: speaking ? 'voice-mark speaking' : 'voice-mark',
       attributes: { role: 'img', 'aria-label': speaking ? 'speaking' : 'microphone on' },
     },
-    [voiceIcon('microphone', true)],
+    [icon('microphone')],
   );
 }

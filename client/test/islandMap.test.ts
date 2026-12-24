@@ -1,4 +1,6 @@
 import {
+  HEARTS,
+  PLACES,
   PlayerState,
   START_TOWN_IDS,
   STRONGROOMS,
@@ -12,7 +14,7 @@ import {
   ItemState,
 } from '@brownout/shared';
 import { describe, expect, it } from 'vitest';
-import { mapMarks, townOnMap } from '../src/ui/mapMarks';
+import { heading, mapMarks, townOnMap, Trail, whereabouts } from '../src/ui/mapMarks';
 import { MAP_SIZE, onMap, paintMap } from '../src/ui/mapPicture';
 
 function match(): SurvivalState {
@@ -92,11 +94,23 @@ describe('what the map shows', () => {
     expect(mapMarks(state, 'me', 0).some(({ kind }) => kind === 'teammate')).toBe(false);
   });
 
+  it('tells who has just shouted', () => {
+    const state = match();
+    const friend = (calling?: ReadonlySet<string>) =>
+      mapMarks(state, 'me', 0, calling).find(({ kind }) => kind === 'teammate');
+    expect(friend()?.calling).toBeUndefined();
+    expect(friend(new Set(['friend']))?.calling).toBe(true);
+    expect(friend(new Set(['someone']))?.calling).toBeUndefined();
+  });
+
   it('has only the vehicles everyone can use', () => {
     const state = match();
     expect(mapMarks(state, 'me', 0).some(({ kind }) => kind === 'vehicle')).toBe(false);
     state.vehicles.get('tricycle')!.locked = false;
     expect(mapMarks(state, 'me', 0).filter(({ kind }) => kind === 'vehicle')).toHaveLength(1);
+    // The one being ridden is where the player is.
+    state.players.get('me')!.vehicle = 'tricycle';
+    expect(mapMarks(state, 'me', 0).some(({ kind }) => kind === 'vehicle')).toBe(false);
   });
 
   it('has whatever the team can open, once its key or code is found', () => {
@@ -117,5 +131,57 @@ describe('what the map shows', () => {
     state.zombies.set('z', Object.assign(new ZombieState(), { x: 10, z: 10 }));
     state.items.set('i', Object.assign(new ItemState(), { x: 12, z: 12 }));
     expect(mapMarks(state, 'me', 0)).toEqual(before);
+  });
+});
+
+describe('where a player is', () => {
+  it('is named after the place, the town, or the nearest town', () => {
+    const place = (at: { x: number; z: number }): string => whereabouts(at, 0).place;
+    expect(place(PLACES.hospital)).toBe('San Dalisay Hospital');
+    expect(place(HEARTS.ulap.safehouse)).toBe('Baryo Ulap');
+    expect(place({ x: 13, z: 128 })).toMatch(/^Near (San Dalisay|Baryo Ulap)$/);
+  });
+
+  it('comes with the way they look, however often they have turned', () => {
+    const wind = (degrees: number): string =>
+      whereabouts({ x: 0, z: 0 }, (degrees * Math.PI) / 180).wind;
+    expect([0, 45, 90, 135, 180, 225, 270, 315, 360].map(wind)).toEqual(
+      ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW', 'N'], // prettier-ignore
+    );
+    expect([-90, -10, 22, 23, 450, -720].map(wind)).toEqual(['W', 'N', 'N', 'NE', 'E', 'N']);
+  });
+});
+
+describe('the lines on the map', () => {
+  it('go straight ahead, but not beyond the edge', () => {
+    const [from, to] = heading({ x: 10, z: 20 }, Math.PI / 2);
+    expect(from).toEqual({ x: 10, z: 20 });
+    expect(to.x).toBeCloseTo(330);
+    expect(to.z).toBeCloseTo(20);
+    for (let yaw = -4; yaw < 4; yaw += 0.3) {
+      const [, end] = heading({ x: WORLD.minX + 5, z: WORLD.maxZ - 5 }, yaw);
+      const { left, top } = onMap(end);
+      for (const share of [left, top]) {
+        expect(share).toBeGreaterThan(-1e-6);
+        expect(share).toBeLessThan(1 + 1e-6);
+      }
+    }
+  });
+
+  it('keep the last kilometre of the way someone came', () => {
+    const trail = new Trail();
+    trail.add({ x: 0, z: 0 });
+    trail.add({ x: 0, z: 1 });
+    expect(trail.points).toEqual([{ x: 0, z: 0 }]);
+    for (let z = 5; z <= 2000; z += 5) trail.add({ x: 0, z });
+    expect(trail.points).toHaveLength(250);
+    expect(trail.points.at(-1)).toEqual({ x: 0, z: 2000 });
+  });
+
+  it('begin anew for whoever is suddenly somewhere else', () => {
+    const trail = new Trail();
+    for (const z of [0, 10, 20]) trail.add({ x: 0, z });
+    trail.add({ x: 300, z: 0 });
+    expect(trail.points).toEqual([{ x: 300, z: 0 }]);
   });
 });
