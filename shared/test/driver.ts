@@ -2,11 +2,12 @@ import {
   distanceSquared,
   distanceToStructure,
   DRIVABLE,
+  isLand,
   isPaved,
+  parkedAt,
   ROADS,
   stepVehicle,
-  VEHICLES,
-  WORLD_HALF_SIZE,
+  WORLD,
   type Obstacle,
   type Point,
   type VehicleKind,
@@ -65,33 +66,43 @@ export function steerTo(
   return behind ? { ...best, hold: 16 } : best;
 }
 
-const SIZE = WORLD_HALF_SIZE * 2;
+const SIZE = WORLD.maxX - WORLD.minX;
+const ROWS = WORLD.maxZ - WORLD.minZ;
 const cellOf = ({ x, z }: Point): number =>
-  Math.floor(z + WORLD_HALF_SIZE) * SIZE + Math.floor(x + WORLD_HALF_SIZE);
+  Math.floor(z - WORLD.minZ) * SIZE + Math.floor(x - WORLD.minX);
 const middleOf = (cell: number): Point => ({
-  x: (cell % SIZE) + 0.5 - WORLD_HALF_SIZE,
-  z: Math.floor(cell / SIZE) + 0.5 - WORLD_HALF_SIZE,
+  x: (cell % SIZE) + 0.5 + WORLD.minX,
+  z: Math.floor(cell / SIZE) + 0.5 + WORLD.minZ,
 });
 /** What each square metre costs to cross. Roads are preferred, and tight spots left alone. */
-const COSTS = Array.from({ length: SIZE * SIZE }, (_, cell) => {
+const costs = new Float32Array(SIZE * ROWS);
+function costOf(cell: number): number {
+  return (costs[cell] ||= findCost(cell));
+}
+
+function findCost(cell: number): number {
   const point = middleOf(cell);
+  if (!isLand(point.x, point.z)) return Infinity;
   const room = Math.min(
-    WORLD_HALF_SIZE - Math.max(Math.abs(point.x), Math.abs(point.z)),
+    Infinity,
     ...DRIVABLE.at(point.x, point.z).map((box) => distanceToStructure(point, box)),
   );
   return room < 1.25 ? Infinity : isPaved(point) ? 1 : 3;
-});
+}
 
 /** Distances over roads, as far as possible, from every square metre to one of them. */
-export function roadsTo(to: Point): readonly number[] {
-  const distances = new Array<number>(SIZE * SIZE).fill(Infinity);
+export function roadsTo(to: Point, from?: Point): Float32Array {
+  const distances = new Float32Array(SIZE * ROWS).fill(Infinity);
+  // Far enough around the start for a driver who looks for the way.
+  let enough = Infinity;
   distances[cellOf(to)] = 0;
   const waiting: number[][] = [[cellOf(to)]];
-  for (let distance = 0; distance < waiting.length; distance += 1) {
+  for (let distance = 0; distance < Math.min(enough, waiting.length); distance += 1) {
+    if (from && enough === Infinity && distances[cellOf(from)] !== Infinity) enough = distance + 60;
     for (const cell of waiting[distance] ?? []) {
       if (distances[cell] !== distance) continue;
       for (const next of [cell + 1, cell - 1, cell + SIZE, cell - SIZE]) {
-        const total = distance + (COSTS[next] ?? Infinity);
+        const total = distance + costOf(next);
         if (total === Infinity || total >= (distances[next] ?? 0)) continue;
         distances[next] = total;
         (waiting[total] ??= []).push(next);
@@ -102,7 +113,7 @@ export function roadsTo(to: Point): readonly number[] {
 }
 
 /** The point some metres further on the way, for a driver to look at. */
-export function lookAhead(distances: readonly number[], from: Point, metres = 7): Point {
+export function lookAhead(distances: Float32Array, from: Point, metres = 7): Point {
   /** The square around a square from which the rest of the way is shortest. */
   const best = (cell: number, reach: number): number => {
     let result = cell;
@@ -131,6 +142,12 @@ export function roadBy({ x, z }: Point): Point {
   );
 }
 
+/** Ten minutes, enough to cross the whole island in the slowest one. */
+const MOST_TICKS = 12_000;
+
+/** Ticks without getting any closer before trying something else. */
+const PATIENCE = 300;
+
 /** Drives along the roads. Returns where it ended and how long it took, or null when it got stuck. */
 export function driveTo(
   kind: VehicleKind,
@@ -138,12 +155,20 @@ export function driveTo(
   place: Point,
 ): { motion: VehicleMotion; seconds: number } | null {
   const to = roadBy(place);
-  const distances = roadsTo(to);
+  const distances = roadsTo(to, start);
   let motion = start;
   let ticks = 0;
-  while (ticks < 2400) {
+  let [closest, since, tries] = [Infinity, 0, 0];
+  while (ticks < MOST_TICKS) {
     if (distanceSquared(motion, to) < 4 ** 2) return { motion, seconds: ticks / 20 };
-    const choice = steerTo(kind, motion, lookAhead(distances, motion));
+    const left = distances[cellOf(motion)] ?? Infinity;
+    if (left < closest) [closest, since] = [left, ticks];
+    let choice = steerTo(kind, motion, lookAhead(distances, motion));
+    if (ticks - since > PATIENCE) {
+      // Rocking back and forth on the spot. Anyone would back up and come at it again.
+      choice = { throttle: -1, steer: [0, 1, -1][tries % 3] ?? 0, hold: 30 };
+      [closest, since, tries] = [Infinity, ticks, tries + 1];
+    }
     for (let held = 0; held < choice.hold; held += 1) {
       motion = stepVehicle(kind, motion, choice, { running: true, others: [] }).motion;
       ticks += 1;
@@ -152,6 +177,23 @@ export function driveTo(
   return null;
 }
 
+/** Drives from one place to the next, the nearest first. Returns the names of those it did not get to. */
+export function tour(kind: VehicleKind, goals: ReadonlyMap<string, Point>): string[] {
+  const missed: string[] = [];
+  const left = new Map(goals);
+  let motion = parked(kind);
+  while (left.size > 0) {
+    const [name, goal] = [...left].reduce((a, b) =>
+      distanceSquared(b[1], motion) < distanceSquared(a[1], motion) ? b : a,
+    );
+    left.delete(name);
+    const there = driveTo(kind, motion, goal);
+    if (there && distanceSquared(there.motion, goal) < 40 ** 2) motion = there.motion;
+    else missed.push(name);
+  }
+  return missed;
+}
+
 export function parked(kind: VehicleKind): VehicleMotion {
-  return { ...VEHICLES[kind].parked, speed: 0 };
+  return { ...parkedAt(kind, 'dalisay'), speed: 0 };
 }

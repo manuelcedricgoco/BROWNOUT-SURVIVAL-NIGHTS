@@ -2,42 +2,20 @@ import '@babylonjs/core/Meshes/instancedMesh';
 import type { InstancedMesh } from '@babylonjs/core/Meshes/instancedMesh';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
-import {
-  distanceSquared,
-  floorHeight,
-  MOLOTOV,
-  stepFlight,
-  throwFrom,
-  type FireState,
-  type Flight,
-  type Point,
-  type Vec3,
-} from '@brownout/shared';
+import { floorHeight, MOLOTOV, type FireState, type Point } from '@brownout/shared';
 import { isWithin } from '../environment/interpolation';
 import { createPaintedMaterial } from '../environment/materials';
 import { MeshSketch } from '../environment/MeshSketch';
 import { Particles } from '../environment/Particles';
 import { reshape, wholeOf } from '../models/kits';
 import type { ModelLibrary } from '../models/ModelLibrary';
-import { drawWeapon } from './weaponShapes';
 
-/** Until then a bottle would only cover the view of whoever threw it. */
-const HIDDEN_SECONDS = 0.06;
-const TURNS_PER_SECOND = 2;
-/** A fire this close to a bottle in the air is where that bottle broke. */
-const SAME_BOTTLE = 4;
 const SPARKS_PER_SECOND = 9;
 /** Two sets of flames that sway differently make one fire. */
 const LAYERS = [
   { turn: 0, speed: 9, size: 1 },
   { turn: 2.2, speed: 13, size: 0.72 },
 ] as const;
-
-interface Bottle {
-  readonly mesh: InstancedMesh;
-  flight: Flight | null;
-  age: number;
-}
 
 interface FireView {
   readonly flames: readonly InstancedMesh[];
@@ -50,37 +28,33 @@ interface Fires {
 }
 
 /**
- * Bottles in the air and the fires they leave. Flames shine by their own colour: a light for each fire would
+ * The fires that bottles leave. Flames shine by their own colour: a light for each fire would
  * cost time on every pixel of the town.
  */
 export class FireRenderer {
-  private readonly bottle: Mesh;
   private readonly flames: Mesh;
   private readonly sparks: Particles;
-  private readonly bottles: Bottle[] = [];
   private readonly fires = new Map<string, FireView>();
   /** Flames of fires that went out, for the next one. */
   private readonly spare: FireView[] = [];
   private created = 0;
 
-  constructor(scene: Scene, models?: ModelLibrary) {
+  /** `onLit` hears of every new fire, which is where a bottle broke. */
+  constructor(
+    scene: Scene,
+    models?: ModelLibrary,
+    private readonly onLit: (at: Point) => void = () => undefined,
+  ) {
     const material = createPaintedMaterial(scene, 'fire', '#ffffff');
     material.disableLighting = true;
     this.flames = drawFlames().build('fire-template', scene, material);
     this.flames.isVisible = false;
 
-    const sketch = new MeshSketch();
-    drawWeapon('molotov', sketch);
-    const glass = createPaintedMaterial(scene, 'thrown', '#2a2a22');
-    this.bottle = sketch.build('thrown-template', scene, glass);
-    this.bottle.isVisible = false;
     if (models) {
-      models.cover(glass);
       void models.kit('weapons').then((kit) => {
         if (scene.isDisposed) return;
-        const [flames, bottle] = ['flames', 'molotov'].map((name) => wholeOf(kit?.get(name) ?? []));
+        const flames = wholeOf(kit?.get('flames') ?? []);
         if (flames) reshape(this.flames, flames);
-        if (bottle) reshape(this.bottle, bottle);
       });
     }
 
@@ -97,20 +71,6 @@ export class FireRenderer {
     this.sparks.setLimit(particles);
   }
 
-  /** Follows a bottle from the hand of whoever stands there. */
-  throw(feet: Vec3, yaw: number, pitch: number): void {
-    let bottle = this.bottles.find(({ flight }) => flight === null);
-    if (!bottle) {
-      const mesh = this.bottle.createInstance(`bottle-${this.bottles.length}`);
-      bottle = { mesh, flight: null, age: 0 };
-      this.bottles.push(bottle);
-    }
-    bottle.flight = throwFrom(feet, yaw, pitch);
-    bottle.age = 0;
-    bottle.mesh.rotation.set(0, yaw, 0);
-    bottle.mesh.setEnabled(false);
-  }
-
   update({
     fires,
     camera,
@@ -122,8 +82,6 @@ export class FireRenderer {
     visibility: number;
     deltaSeconds: number;
   }): void {
-    for (const bottle of this.bottles) this.fly(bottle, deltaSeconds);
-
     fires.forEach((fire, id) => {
       let view = this.fires.get(id);
       if (!view) {
@@ -148,32 +106,8 @@ export class FireRenderer {
     this.sparks.update(deltaSeconds);
   }
 
-  private fly(bottle: Bottle, deltaSeconds: number): void {
-    if (!bottle.flight || deltaSeconds <= 0) return;
-    const { flight, hit } = stepFlight(bottle.flight, deltaSeconds);
-    bottle.flight = hit ? null : flight;
-    bottle.age += deltaSeconds;
-    bottle.mesh.setEnabled(!hit && bottle.age > HIDDEN_SECONDS);
-    bottle.mesh.position.set(flight.x, flight.y, flight.z);
-    bottle.mesh.rotation.x = bottle.age * TURNS_PER_SECOND * Math.PI * 2;
-  }
-
-  /** The server decides where a bottle breaks. On its own way it may not have met the zombie it hit. */
   private light(fire: FireState): FireView {
-    let nearest: Bottle | null = null;
-    let nearestDistance = SAME_BOTTLE ** 2;
-    for (const bottle of this.bottles) {
-      if (!bottle.flight) continue;
-      const distance = distanceSquared(bottle.flight, fire);
-      if (distance > nearestDistance) continue;
-      nearest = bottle;
-      nearestDistance = distance;
-    }
-    if (nearest) {
-      nearest.flight = null;
-      nearest.mesh.setEnabled(false);
-    }
-
+    this.onLit(fire);
     const view = this.spare.pop() ?? this.createFire();
     view.age = 0;
     const y = floorHeight(fire);

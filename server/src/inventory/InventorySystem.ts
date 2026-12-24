@@ -1,22 +1,27 @@
 import {
+  BITE_HEIGHT,
+  CANTEEN_DRINKS,
+  CONTAINER_STACKS,
   directionFromAngles,
   fitsBackpack,
   floorHeight,
+  heightAbove,
   heldWeapon,
   isBackpack,
   isClothing,
   isConsumable,
   isKey,
   isVest,
-  isTownArea,
   isWeaponItem,
   ITEM_KINDS,
-  ITEM_SPAWNS,
   ITEMS,
   ItemState,
+  landingSpot,
   QUICK_SLOTS,
   raycastStructures,
+  REGIONS,
   resolveCircle,
+  roomAmong,
   roomFor,
   roomInTrunk,
   ServerMessage,
@@ -27,7 +32,10 @@ import {
   type ItemKind,
   type ItemSpawn,
   type NightDefinition,
+  type PlayerState,
   type Point,
+  type Region,
+  type RegionId,
   type RemovablePlace,
   type Slot,
 } from '@brownout/shared';
@@ -36,11 +44,19 @@ import type { World } from '../rooms/World.js';
 import type { SurvivalSystem } from '../survival/SurvivalSystem.js';
 import { addItem, clearSlot, moveSlot, takeFromSlot, usableSlot } from './bag.js';
 import { put, takeOut, type Stored } from './storage.js';
-import { ammoFor, planSupplies, type Supply } from './supplies.js';
+import type { LockSystem } from '../objectives/LockSystem.js';
+import { ContainerSystem } from './ContainerSystem.js';
+import { ammoFor, isCountry, isLarge, planSupplies, type Supply } from './supplies.js';
 
 const DROP_DISTANCE = 0.9;
 /** Time to let go of the button, or the player would pocket the backpack they just took off. */
 const AFTER_BACKPACK_MS = 1500;
+
+/** How often one of the other parts of the island has a ladder on a day, and an axe. */
+const TOOL_SHARE = 0.2;
+
+/** Containers are only filled once, so they hold what this many days bring. */
+const DAYS_INSIDE = { town: 3, country: 2 } as const;
 
 /** Places supplies around town, and moves items between the ground, players, the stash and trunks. */
 export class InventorySystem {
@@ -50,29 +66,75 @@ export class InventorySystem {
   constructor(
     private readonly world: World,
     private readonly survival: SurvivalSystem,
+    private readonly locks: LockSystem,
+    private readonly containers: ContainerSystem,
   ) {}
 
-  /** Replaces the supplies nobody took with a fresh set. What players dropped stays. */
-  stock(night: NightDefinition): void {
-    const { state, sessions, random } = this.world;
-    for (const id of this.placed) state.items.delete(id);
+  /** Removes the supplies of yesterday that nobody took. What players dropped stays. */
+  clear(): void {
+    for (const id of this.placed) this.world.state.items.delete(id);
     this.placed.clear();
-
-    this.layOut([
-      ...this.missingKeys(),
-      ...planSupplies(night, sessions.size, this.gunsOwned(), random),
-    ]);
   }
 
-  /** Puts each of these somewhere in its place. What finds no free spot there is left out. */
-  layOut(supplies: readonly Supply[]): void {
-    const free = new Map<Supply['place'], ItemSpawn[]>();
-    for (const spot of shuffle(ITEM_SPAWNS, this.world.random)) {
-      const place = isTownArea(spot.area) ? 'town' : spot.area;
-      free.set(place, [...(free.get(place) ?? []), spot]);
+  /**
+   * Puts down one day's supplies in one part of the island. Large things lie on the ground every day. The rest is in
+   * containers, once per match; only the start town gets what the next night takes every morning.
+   */
+  stock(night: NightDefinition, { id }: Region): void {
+    const { sessions, random, state, startNight } = this.world;
+    const team = { players: sessions.size, owned: this.gunsOwned(), home: state.town };
+    const plan = (): Supply[] => planSupplies(id, night, team, random);
+    const today = plan();
+    // It opens what is locked before anyone has found a key.
+    if (id === state.town && night.night === startNight) {
+      today.unshift({ kind: 'crowbar', quantity: 1, region: id });
+      today.unshift({ kind: 'ladder', quantity: 1, region: id });
+      today.unshift({ kind: 'axe', quantity: 1, region: id });
+    } else {
+      for (const kind of ['ladder', 'axe'] as const) {
+        if (random() < TOOL_SHARE) today.push({ kind, quantity: 1, region: id });
+      }
     }
-    for (const { kind, quantity, place } of supplies) {
-      const spots = free.get(place) ?? [];
+    if (!ContainerSystem.has(id)) {
+      this.layOut(today);
+      return;
+    }
+    this.layOut(today.filter(isLarge));
+    const small = (supplies: readonly Supply[]): Supply[] =>
+      supplies.filter((supply) => !isLarge(supply));
+    if (id === state.town) {
+      this.containers.fill(id, [], night);
+      this.containers.restock(small(today));
+    } else if (!this.containers.isFilled(id)) {
+      const days = isCountry(id) ? DAYS_INSIDE.country : DAYS_INSIDE.town;
+      const more = Array.from({ length: days - 1 }, () => small(plan())).flat();
+      this.containers.fill(id, [...small(today), ...more], night);
+    }
+  }
+
+  /** Keys that went missing lie somewhere from the morning on, however far away that is. */
+  layOutKeys(): void {
+    this.layOut(this.missingKeys());
+  }
+
+  /** Puts each of these somewhere in its region. What finds no free spot there is left out. */
+  layOut(supplies: readonly Supply[]): void {
+    const taken = new Set<string>();
+    this.world.state.items.forEach(({ x, z }) => taken.add(`${x} ${z}`));
+    const free = new Map<RegionId, ItemSpawn[]>();
+    for (const { kind, quantity, region } of supplies) {
+      let spots = free.get(region);
+      if (!spots) {
+        const all = REGIONS.find(({ id }) => id === region)?.spots ?? [];
+        // Items are replicated with less precision than spots have.
+        spots = shuffle(all, this.world.random).filter(
+          ({ x, z }) =>
+            this.locks.isAccessible({ x, z }) &&
+            !taken.has(`${Math.fround(x)} ${Math.fround(z)}`) &&
+            !taken.has(`${x} ${z}`),
+        );
+        free.set(region, spots);
+      }
       const [spot] = spots.splice(this.choosePoint(spots, kind), 1);
       if (!spot) continue;
       const id = this.putDown(spot, kind, quantity);
@@ -117,10 +179,18 @@ export class InventorySystem {
     if (!slot || slot.kind === '') return;
     const { kind } = slot;
     if (isWeaponItem(kind)) {
+      state.throwing = '';
       if (index < QUICK_SLOTS) state.activeSlot = index;
       else if (moveSlot(state, index, state.activeSlot)) stopReload(session);
     } else if (isConsumable(kind)) {
       if (!this.survival.consume(session, kind)) return;
+      if (kind === 'canteen') {
+        slot.loaded += 1;
+        if (slot.loaded < CANTEEN_DRINKS) return;
+        slot.kind = 'emptyCanteen';
+        slot.loaded = 0;
+        return;
+      }
       takeFromSlot(slot, 1);
       if (kind === 'water') this.keepBottle(session, slot);
     } else if (isBackpack(kind) || isVest(kind) || isClothing(kind)) {
@@ -131,10 +201,12 @@ export class InventorySystem {
     }
   }
 
-  /** Fills all empty bottles. Full ones stack just as high, so each stack stays where it is. */
+  /** Fills all bottles and canteens. Full ones stack just as high, so each stack stays where it is. */
   refill({ state }: PlayerSession): void {
     state.slots.forEach((slot) => {
       if (slot.kind === 'emptyBottle') slot.kind = 'water';
+      if (slot.kind === 'emptyCanteen') slot.kind = 'canteen';
+      if (slot.kind === 'canteen') slot.loaded = 0;
     });
   }
 
@@ -158,30 +230,47 @@ export class InventorySystem {
     if (!slot || slot.kind === '') return;
     const { kind, loaded } = slot;
     const quantity = takeFromSlot(slot, ITEMS[kind].bundle);
+    if (index === state.activeSlot) stopReload(session);
+    this.putDown(this.placeBefore(state), kind, quantity, loaded);
+  }
+
+  /** On the floor in front of someone, or beside the house if they are on its roof. */
+  private placeBefore(state: PlayerState): Point {
+    const { surroundings } = this.world;
     const forward = directionFromAngles(state.yaw, 0);
     // Not through a wall, where nobody could pick it up again.
     const floor = floorHeight(state);
     const eye = { x: state.x, y: floor + 1, z: state.z };
-    const distance = Math.max(0, raycastStructures(eye, forward, DROP_DISTANCE + 0.3) - 0.3);
-    const point = resolveCircle(
+    if (heightAbove(state) > BITE_HEIGHT) {
+      const { x, y, z } = state;
+      const hit = {
+        x: x + forward.x * DROP_DISTANCE,
+        y: y + 0.5,
+        z: z + forward.z * DROP_DISTANCE,
+      };
+      return landingSpot(state, hit, surroundings);
+    }
+    const open = raycastStructures(eye, forward, DROP_DISTANCE + 0.3, surroundings, () => false);
+    const distance = Math.max(0, open - 0.3);
+    return resolveCircle(
       { x: state.x + forward.x * distance, z: state.z + forward.z * distance },
       0.3,
-      undefined,
+      surroundings,
       floor,
     );
-    this.putDown(point, kind, quantity, loaded);
-    if (index === state.activeSlot) stopReload(session);
   }
 
   /**
-   * Moves a slot into the stash or trunk the player stands at, or as much of it as fits. The rounds in a
+   * Moves a slot into the stash, trunk or container the player stands at, or as much of it as fits. The rounds in a
    * gun go in as ammunition, or it stays in the bag.
    */
   store(session: PlayerSession, index: number): void {
     const slot = this.slotOf(session, index);
     const storage = this.storageOf(session);
     if (!slot || slot.kind === '' || !storage) return;
-    const { kind, loaded } = slot;
+    const { loaded } = slot;
+    // Storages only count, so one that is not full any more is an empty one there.
+    const kind = slot.kind === 'canteen' && loaded > 0 ? 'emptyCanteen' : slot.kind;
     const quantity = Math.min(slot.quantity, storage.roomFor(kind));
     if (quantity < 1) return;
     put(storage.items, kind, quantity);
@@ -197,7 +286,17 @@ export class InventorySystem {
     if (index === session.state.activeSlot) stopReload(session);
   }
 
-  /** Takes one bundle out of the stash or trunk the player stands at. */
+  /** Takes everything that fits out of the container or trunk the player stands at, but not what is the team's. */
+  takeAll(session: PlayerSession): void {
+    const storage = this.canAct(session) ? this.storageOf(session) : null;
+    if (!storage || storage.items === this.world.state.stash) return;
+    for (const kind of ITEM_KINDS) {
+      const stored = storage.items.get(kind) ?? 0;
+      if (stored > 0) takeOut(storage.items, kind, addItem(session.state, kind, stored));
+    }
+  }
+
+  /** Takes one bundle out of the stash, trunk or container the player stands at. */
   take(session: PlayerSession, kind: ItemKind): void {
     const storage = this.canAct(session) ? this.storageOf(session) : null;
     const stored = storage?.items.get(kind) ?? 0;
@@ -230,11 +329,12 @@ export class InventorySystem {
     return before;
   }
 
-  /** Puts down the keys of someone who leaves the match. */
+  /** Puts down the keys of someone who leaves the match, where they stood or beside the house below them. */
   leaveKeys({ state }: PlayerSession): void {
+    const at = heightAbove(state) > BITE_HEIGHT ? this.placeBefore(state) : state;
     state.slots.forEach((slot) => {
       if (slot.kind === '' || !isKey(slot.kind)) return;
-      this.putDown(state, slot.kind, 1);
+      this.putDown(at, slot.kind, 1);
       clearSlot(slot);
     });
   }
@@ -245,6 +345,7 @@ export class InventorySystem {
     const present = new Set<string>(state.stash.keys());
     state.items.forEach(({ kind }) => present.add(kind));
     state.vehicles.forEach(({ trunk }) => trunk.forEach((_, kind) => present.add(kind)));
+    state.containers.forEach(({ items }) => items.forEach((_, kind) => present.add(kind)));
     for (const session of sessions.values()) {
       session.state.slots.forEach(({ kind }) => present.add(kind));
     }
@@ -253,15 +354,16 @@ export class InventorySystem {
     }).map((kind) => {
       const { key, keyPlaces } = VEHICLES[kind];
       const place = keyPlaces[Math.floor(random() * keyPlaces.length)] ?? 'town';
-      return { kind: key, quantity: 1, place };
+      return { kind: key, quantity: 1, region: place === 'town' ? state.town : place };
     });
   }
 
-  /** Guns in anyone's bag, in the stash or in a trunk. */
+  /** Guns in anyone's bag, in the stash, in a trunk or in an open container. */
   private gunsOwned(): Set<ItemKind> {
     const { sessions, state } = this.world;
     const kinds = new Set<string>(state.stash.keys());
     state.vehicles.forEach(({ trunk }) => trunk.forEach((_, kind) => kinds.add(kind)));
+    state.containers.forEach(({ items }) => items.forEach((_, kind) => kinds.add(kind)));
     for (const session of sessions.values()) {
       session.state.slots.forEach(({ kind }) => kinds.add(kind));
     }
@@ -280,16 +382,21 @@ export class InventorySystem {
   private storageOf({
     state,
   }: PlayerSession): { items: Stored; roomFor: (kind: ItemKind) => number } | null {
-    const { stash, vehicles } = this.world.state;
+    const { stash, vehicles, containers } = this.world.state;
     const at = storageAt(this.world.state, state);
     if (at?.type === 'stash') return { items: stash, roomFor: () => Infinity };
+    if (at?.type === 'container') {
+      const items = containers.get(at.id)?.items;
+      return items ? { items, roomFor: (kind) => roomAmong(CONTAINER_STACKS, items, kind) } : null;
+    }
     const vehicle = at && vehicles.get(at.id);
     if (!vehicle) return null;
     const { kind, trunk } = vehicle;
     return { items: trunk, roomFor: (item) => roomInTrunk(kind, trunk, item) };
   }
 
-  private putDown({ x, z }: Point, kind: ItemKind, quantity: number, loaded = 0): string {
+  /** Lays something on the floor for whoever comes by. */
+  putDown({ x, z }: Point, kind: ItemKind, quantity: number, loaded = 0): string {
     const id = this.world.createId();
     this.world.state.items.set(id, new ItemState({ kind, quantity, loaded, x, z }));
     return id;
@@ -301,7 +408,7 @@ export class InventorySystem {
       slot.kind = 'emptyBottle';
       slot.quantity = 1;
     } else if (addItem(state, 'emptyBottle', 1) === 0) {
-      this.putDown(state, 'emptyBottle', 1);
+      this.putDown(this.placeBefore(state), 'emptyBottle', 1);
     }
   }
 
@@ -309,7 +416,8 @@ export class InventorySystem {
   private choosePoint(free: readonly ItemSpawn[], kind: ItemKind): number {
     for (const area of ITEMS[kind].areas) {
       const index = free.findIndex((point) => point.area === area);
-      if (index >= 0 && (isKey(kind) || this.world.random() < 0.6)) return index;
+      const isCertain = isKey(kind) || kind === 'ladder' || kind === 'axe';
+      if (index >= 0 && (isCertain || this.world.random() < 0.6)) return index;
     }
     return 0;
   }

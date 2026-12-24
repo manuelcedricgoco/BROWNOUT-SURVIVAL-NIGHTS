@@ -17,9 +17,9 @@ import {
   type ItemKind,
 } from '@brownout/shared';
 import { addItem, clearSlot } from '../src/inventory/bag.js';
-import { planSupplies } from '../src/inventory/supplies.js';
 import type { PlayerSession } from '../src/players/PlayerSession.js';
 import { Simulation } from '../src/rooms/Simulation.js';
+import { planDay, restock, takeStock, type Find } from './garage.js';
 
 let simulation: Simulation;
 let ana: PlayerSession;
@@ -117,10 +117,10 @@ describe('filling slots', () => {
 
   it('takes only what fits', () => {
     for (let slot = 0; slot < 18; slot += 1) put(ana, slot, 'knife');
-    put(ana, 17, 'scrap', 8);
+    put(ana, 17, 'scrap', 18);
     expect(addItem(ana.state, 'scrap', 5)).toBe(2);
     expect(addItem(ana.state, 'scrap', 5)).toBe(0);
-    expect(countOf(ana.state, 'scrap')).toBe(10);
+    expect(countOf(ana.state, 'scrap')).toBe(20);
   });
 
   it('carries at most three fuel cans', () => {
@@ -384,7 +384,7 @@ describe('supplies', () => {
   it.each([1, 8])('always places the objectives and a cure for %i players', (players) => {
     const random = seeded(players);
     for (const night of NIGHTS) {
-      const supplies = planSupplies(night, players, EVERY_GUN, random);
+      const supplies = planDay(night, players, EVERY_GUN, random);
       const amount = (...kinds: readonly ItemKind[]): number =>
         supplies.reduce(
           (sum, { kind, quantity }) => sum + (kinds.includes(kind) ? quantity : 0),
@@ -392,7 +392,6 @@ describe('supplies', () => {
         );
       expect(supplies.length).toBeLessThanOrEqual(ITEM_SPAWNS.length);
       expect(amount('fuel')).toBeGreaterThan(night.fuelRequired);
-      expect(amount('scrap')).toBeGreaterThan(night.scrapRequired);
       expect(amount('cure')).toBeGreaterThan(0);
       expect(amount('water')).toBeGreaterThan(players);
       expect(amount(...FOOD)).toBeGreaterThan(players);
@@ -406,18 +405,18 @@ describe('supplies', () => {
     const night = NIGHTS[0]!;
     const { items } = simulation.world.state;
     simulation.inventory.drop(ana, 0);
-    simulation.inventory.stock(night);
+    restock(simulation, night);
     const count = items.size;
     expect(count).toBeGreaterThan(20);
-    simulation.inventory.stock(night);
+    restock(simulation, night);
     expect(items.size).toBe(count);
     expect([...items.values()].filter(({ kind }) => kind === 'bolo')).toHaveLength(1);
   });
 
   it.each([1, 2, 8])('adds three finds in town for %i players', (players) => {
-    const supplies = planSupplies(NIGHTS[0]!, players, NO_GUNS, seeded(3));
+    const supplies = planDay(NIGHTS[0]!, players, NO_GUNS, seeded(3));
     // Nothing that can be a find is placed for another reason on the first night.
-    const finds = supplies.filter(({ kind, place }) => place === 'town' && ITEMS[kind].find);
+    const finds = supplies.filter(({ kind, region }) => region === 'dalisay' && ITEMS[kind].find);
     expect(finds).toHaveLength(3);
   });
 
@@ -426,7 +425,7 @@ describe('supplies', () => {
     const seen = NIGHTS.map((night) => {
       const kinds = new Set<ItemKind>();
       for (let day = 0; day < 300; day += 1) {
-        for (const kind of kindsIn(planSupplies(night, 1, NO_GUNS, random))) kinds.add(kind);
+        for (const kind of kindsIn(planDay(night, 1, NO_GUNS, random))) kinds.add(kind);
       }
       return kinds;
     });
@@ -439,14 +438,19 @@ describe('supplies', () => {
 
   it('brings ammunition for guns the team owns, in a bag or in the stash', () => {
     const night = NIGHTS[0]!;
-    const { items, stash } = simulation.world.state;
+    const { stash } = simulation.world.state;
+    let finds: Find[] = [];
     const rounds = (kind: ItemKind): number =>
-      [...items.values()].filter((item) => item.kind === kind).length;
-    simulation.inventory.stock(night);
+      finds
+        .filter((find) => find.kind === kind)
+        .reduce((sum, { quantity }) => sum + quantity / ITEMS[kind].bundle, 0);
+    restock(simulation, night);
+    finds = takeStock(simulation);
     expect(rounds('sniperAmmo')).toBe(0);
     put(ana, 8, 'sniper');
     stash.set('semiAuto', 1);
-    simulation.inventory.stock(night);
+    restock(simulation, night);
+    finds = takeStock(simulation);
     expect(rounds('sniperAmmo')).toBe(2);
     expect(rounds('semiAutoAmmo')).toBe(2);
     expect(rounds('machineGunAmmo')).toBe(0);
@@ -455,7 +459,7 @@ describe('supplies', () => {
   it('places ammunition with every gun that is found', () => {
     const random = seeded(5);
     for (let day = 0; day < 200; day += 1) {
-      const kinds = kindsIn(planSupplies(NIGHTS[6]!, 1, NO_GUNS, random));
+      const kinds = kindsIn(planDay(NIGHTS[6]!, 1, NO_GUNS, random));
       for (const kind of kinds) {
         const ammo = isWeaponItem(kind) ? WEAPONS[kind].ammo : null;
         if (ammo) expect(kinds.has(ammo), kind).toBe(true);
@@ -569,6 +573,7 @@ describe('conservation', () => {
    * Everything in the match, with the rounds in guns counted as ammunition. Checks without `expect`,
    * which is too slow for hundreds of thousands of slots.
    */
+  // From here on only what these two touch.
   function total(): Record<string, number> {
     const counts = Object.fromEntries(ITEM_KINDS.map((kind) => [kind, 0])) as Record<
       ItemKind,

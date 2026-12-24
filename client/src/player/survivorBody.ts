@@ -12,6 +12,8 @@ export interface Act {
   /** Metres since the last frame, in the direction they look and to their right. */
   readonly ahead: number;
   readonly aside: number;
+  /** Metres climbed since the last frame by whoever hangs on a ladder or a fence, down less than 0. Null for others. */
+  readonly climbed: number | null;
   /** 1 right after an attack, fading to 0. */
   readonly kick: number;
   readonly deltaSeconds: number;

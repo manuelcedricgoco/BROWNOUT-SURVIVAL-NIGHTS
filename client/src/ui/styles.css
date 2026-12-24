@@ -492,6 +492,11 @@ td:first-child {
   color: var(--lamp);
 }
 
+.compass .urgent {
+  color: var(--lamp);
+  font-weight: 700;
+}
+
 .compass .mark {
   top: 1.05em;
   display: flex;
@@ -706,6 +711,22 @@ td:first-child {
   background: #e2d37a;
 }
 
+/* How far away the dead can hear the player. */
+.noise {
+  margin-top: 0.15em;
+  color: var(--muted);
+  font-size: 0.9em;
+}
+
+.noise.loud {
+  color: var(--lamp);
+}
+
+.noise.hunted {
+  color: #ff8d78;
+  font-weight: 600;
+}
+
 .meter.low span {
   color: #ff8d78;
 }
@@ -836,7 +857,9 @@ td:first-child {
 .lobby,
 .pause,
 .inventory,
-.crafting {
+.crafting,
+.map-panel,
+.keypad {
   position: absolute;
   top: 50%;
   left: 50%;
@@ -1018,6 +1041,16 @@ input[type='range'] {
   --y: 2.68;
 }
 
+.touch-actions .touch-throw {
+  --x: 0.85;
+  --y: 3.24;
+}
+
+.touch-actions .touch-shout {
+  --x: 1.93;
+  --y: 3.76;
+}
+
 .touch button.held,
 .touch button:active,
 .touch-sprint[aria-pressed='true'] {
@@ -1025,7 +1058,7 @@ input[type='range'] {
   background: rgb(255 179 71 / 45%);
 }
 
-.touch :is(.touch-use, .touch-reload).ready {
+.touch :is(.touch-use, .touch-reload, .touch-throw, .touch-jump).ready {
   border-color: var(--lamp);
   background: var(--lamp);
   color: #1b1204;
@@ -1049,23 +1082,32 @@ input[type='range'] {
 /* Only what works in the current situation is on the screen. */
 
 [data-mode='panel'] .touch,
-[data-mode='driving'] .touch :is(.touch-attack, .touch-swap, .touch-jump, .touch-sprint),
+[data-mode='driving'] .touch :is(.touch-throw, .touch-swap, .touch-jump, .touch-sprint),
 [data-mode='riding'] .touch :is(.stick-zone, .touch-sprint),
-[data-mode='downed'] .touch :is(.touch-actions, .touch-light, .touch-bag),
-[data-mode='dead'] .touch :is(.touch-actions :not(.touch-attack), .touch-light, .touch-bag),
+[data-mode='downed']
+  .touch
+  :is(.touch-actions :not(.touch-shout), .touch-light, .touch-map, .touch-bag),
+[data-mode='dead']
+  .touch
+  :is(.touch-actions :not(.touch-attack), .touch-light, .touch-map, .touch-bag),
 :is([data-mode='downed'], [data-mode='dead']) .touch :is(.stick-zone, .touch-sprint) {
   display: none;
 }
 
-/* A driver has two buttons left, which move to where the thumb rests. */
+/* The horn is where the thumb rests, and what a driver has besides moves next to it. */
 [data-mode='driving'] .touch-actions .touch-use {
-  --x: 0.8;
-  --y: 0.8;
+  --x: 2.13;
+  --y: 0.54;
 }
 
 [data-mode='driving'] .touch-actions .touch-reload {
-  --x: 2.05;
-  --y: 0.8;
+  --x: 1.9;
+  --y: 1.62;
+}
+
+[data-mode='driving'] .touch-actions .touch-shout {
+  --x: 0.85;
+  --y: 2.13;
 }
 
 /* The thumbs cover the lower corners, so everything to read sits between and above them. */
@@ -1118,6 +1160,13 @@ input[type='range'] {
 .touch-mode .speed {
   min-width: 4.2em;
   font-size: 1.3em;
+}
+
+.touch-mode .hud-vitals > .noise {
+  flex-basis: 100%;
+  margin: 0;
+  line-height: 1.1;
+  text-align: center;
 }
 
 .touch-mode .hud-vitals > .condition {
@@ -1182,6 +1231,17 @@ input[type='range'] {
 @media (orientation: portrait) {
   .game {
     --across: 5.7;
+  }
+
+  /* The quick bar is right above the buttons, so these stand beside the others. */
+  .touch-actions .touch-throw {
+    --x: 3;
+    --y: 2.14;
+  }
+
+  .touch-actions .touch-shout {
+    --x: 3;
+    --y: 1.08;
   }
 
   .touch-mode .rotate-hint {
@@ -1279,7 +1339,9 @@ input[type='range'] {
   }
 
   .inventory,
-  .crafting {
+  .crafting,
+  .map-panel,
+  .keypad {
     max-height: 97%;
   }
 }

@@ -1,5 +1,6 @@
 import type { Structure, StructureKind } from '@brownout/shared';
 import type { MeshSketch } from './MeshSketch';
+import { biomeAt, type Biome } from './biomes';
 import { PLACE_PAINTERS } from './interiors';
 
 /**
@@ -14,6 +15,13 @@ const GLASS = '#1d2427';
 const LIT_GLASS = '#ffc477';
 const TYRE = '#161616';
 const TRUNK = '#4b4030';
+/** The sides of a mountain and what covers its top. */
+const ROCK: Readonly<Record<Biome, readonly [string, string]>> = {
+  plains: ['#6f6450', '#4a5a30'],
+  highland: ['#5f6259', '#3f5133'],
+  city: ['#6d5a4c', '#59493c'],
+  ash: ['#46443f', '#5b5a57'],
+};
 
 function pick(colors: readonly string[], index: number): string {
   return colors[index % colors.length] ?? '#888888';
@@ -121,8 +129,13 @@ function vehicle(
   };
 }
 
+/** Fittings draws whatever can open, the buildings their roofs, and Constructions what players build. */
+const nothing = (): void => undefined;
+
 export const PAINTERS: Readonly<Record<StructureKind, Painter>> = {
   ...PLACE_PAINTERS,
+  ...{ door: nothing, window: nothing, cabinet: nothing, drawers: nothing, freezer: nothing },
+  ...{ medicineCabinet: nothing, weaponCase: nothing, crate: nothing, roof: nothing },
   church: (sketch, glow, box) => {
     const { x, z, width, depth, height } = box;
     walls(sketch, '#9a8f7a', box);
@@ -160,31 +173,6 @@ export const PAINTERS: Readonly<Record<StructureKind, Painter>> = {
     }
     door(sketch, box, 2, 2.7);
   },
-  clinic: (sketch, glow, box) => {
-    const { x, z, depth } = box;
-    walls(sketch, '#b9c0ba', box);
-    roof(sketch, '#4e6b66', box, 1.4, 1.5);
-    windows(sketch, glow, box, { y: 2, spacing: 3, size: [1.2, 1], offset: 0 });
-    door(sketch, box);
-    const sign = { x: x + 2.6, y: 3, z: z + depth / 2 + 0.08 };
-    sketch.box('#e9efe9', 1.3, 1.3, 0.1, sign);
-    sketch.box('#2f8a5b', 0.95, 0.28, 0.14, sign).box('#2f8a5b', 0.28, 0.95, 0.14, sign);
-  },
-  garage: (sketch, _glow, box) => {
-    const { x, z, width, depth, height } = box;
-    walls(sketch, '#5f6b70', box);
-    sketch.box('#3e464a', width + 0.5, 0.25, depth + 0.5, { x, y: height + 0.1, z });
-    for (const side of [-1, 1]) {
-      for (let slat = 0; slat < 7; slat += 1) {
-        sketch.box(slat % 2 ? '#7d858a' : '#6b7378', 3.6, 0.42, 0.08, {
-          x: x + side * 2.3,
-          y: 0.25 + slat * 0.44,
-          z: z + depth / 2 + 0.03,
-        });
-      }
-    }
-    sketch.box('#c49a34', 5, 0.7, 0.1, { x, y: 3.8, z: z + depth / 2 + 0.06 });
-  },
   sariSari: (sketch, glow, box, index) => {
     const { x, z, width, depth } = box;
     walls(sketch, pick(['#6d7f86', '#7f6d58'], index), box);
@@ -200,32 +188,6 @@ export const PAINTERS: Readonly<Record<StructureKind, Painter>> = {
       });
     }
     sketch.box('#a03a30', width, 0.5, 0.1, { x, y: 2.65, z: z + face * (depth / 2 + 0.1) });
-  },
-  house: (sketch, glow, box, index) => {
-    walls(sketch, pick(['#8a8172', '#7c8a86', '#94806a', '#84876c'], index), box);
-    roof(sketch, pick(['#5b4038', '#4a4f4c', '#6a4632'], index), box, 1.9, index % 2 ? 2 : 0);
-    windows(sketch, glow, box, { y: 1.9, spacing: 3, size: [1.1, 1], offset: index });
-    door(sketch, box);
-  },
-  bahayKubo: (sketch, glow, box, index) => {
-    const { x, z, width, depth, height } = box;
-    sketch.box('#7a6238', width, height - 0.8, depth, { x, y: 0.8 + (height - 0.8) / 2, z });
-    // Raised on posts. The space underneath is dark and still solid.
-    sketch.box('#2b2418', width - 0.5, 0.8, depth - 0.5, { x, y: 0.4, z });
-    for (const [sideX, sideZ] of [
-      [-1, -1],
-      [-1, 1],
-      [1, -1],
-      [1, 1],
-    ] as const) {
-      sketch.box('#5d4a2a', 0.22, 0.9, 0.22, {
-        x: x + sideX * (width / 2 - 0.12),
-        y: 0.45,
-        z: z + sideZ * (depth / 2 - 0.12),
-      });
-    }
-    roof(sketch, '#8a733f', box, 2.8, 1.8);
-    windows(sketch, glow, box, { y: 2.1, spacing: 2.4, size: [1.1, 0.9], offset: index });
   },
   safehouseWall: (sketch, _glow, { x, z, width, depth, height }) => {
     sketch.box('#8d9189', width, height, depth, { x, y: height / 2, z });
@@ -322,10 +284,96 @@ export const PAINTERS: Readonly<Record<StructureKind, Painter>> = {
     sketch.box('#77736a', width, height, depth, { x, y: height / 2, z });
     sketch.box('#8d897e', width + 0.15, 0.15, depth + 0.15, { x, y: height, z });
   },
-  crate: (sketch, _glow, { x, z, width, depth, height }) => {
-    sketch.box('#7a5c36', width - 0.08, height - 0.04, depth - 0.08, { x, y: height / 2, z });
-    for (const up of [0.08, height - 0.06]) {
-      sketch.box('#94724a', width, 0.12, depth, { x, y: up, z });
+  // The ground is drawn with the sea around it.
+  sea: () => undefined,
+  mountain: (sketch, _glow, { x, z, width, depth, height }) => {
+    const [rock, top] = ROCK[biomeAt(x, z)];
+    sketch.box(rock, width, height, depth, { x, y: height / 2, z });
+    sketch.box(top, width + 0.1, 0.6, depth + 0.1, { x, y: height - 0.28, z });
+  },
+  bulwark: (sketch, _glow, { x, z, width, depth, height }) => {
+    sketch.box('#85847c', width, height, depth, { x, y: height / 2, z });
+    sketch.box('#6f6e67', width, 0.6, depth + 0.2, { x, y: 0.3, z });
+    sketch.box('#b58a2e', width, 0.35, depth + 0.06, { x, y: height - 0.6, z });
+  },
+  planWall: (sketch, _glow, box) => walls(sketch, '#9c9281', box),
+  sill: (sketch, _glow, box) => walls(sketch, '#9c9281', box),
+  silo: (sketch, _glow, { x, z, width, height }) => {
+    const wall = height - 1.6;
+    sketch.cylinder('#a9b0ae', { height: wall, bottom: width, sides: 12 }, { x, y: wall / 2, z });
+    sketch.cylinder(
+      '#7d858a',
+      { height: 1.6, bottom: width, top: 0.5, sides: 12 },
+      { x, y: wall + 0.8, z },
+    );
+  },
+  lighthouse: (sketch, glow, { x, z, width, height }) => {
+    const tower = height - 4;
+    for (let band = 0; band < 6; band += 1) {
+      const thick = width - band * 0.35;
+      sketch.cylinder(
+        band % 2 ? '#a5482f' : '#d9d4c2',
+        { height: tower / 6, bottom: thick, top: thick - 0.35, sides: 12 },
+        { x, y: ((band + 0.5) * tower) / 6, z },
+      );
+    }
+    sketch.cylinder('#4b4f52', { height: 0.3, bottom: width - 1, sides: 12 }, { x, y: tower, z });
+    glow.cylinder(LIT_GLASS, { height: 2, bottom: 1.6, sides: 8 }, { x, y: tower + 1.2, z });
+    sketch.cylinder(
+      '#a5482f',
+      { height: 1.7, bottom: 2.4, top: 0.2, sides: 8 },
+      { x, y: tower + 3.1, z },
+    );
+  },
+  boat: (sketch, _glow, { x, z, width, depth, height }) => {
+    const alongX = width > depth;
+    const [length, across] = alongX ? [width, depth] : [depth, width];
+    const part = (color: string, long: number, high: number, wide: number, y: number): void => {
+      sketch.box(color, alongX ? long : wide, high, alongX ? wide : long, { x, y, z });
+    };
+    const hull = height * 0.5;
+    part('#3f6f8a', length * 0.8, hull, across, hull / 2);
+    part('#d9d4c2', length, hull * 0.3, across * 0.7, hull * 0.85);
+    part('#c9c4b4', length * 0.3, height - hull, across * 0.6, (height + hull) / 2);
+  },
+  plane: (sketch, _glow, { x, z, width, depth, height }) => {
+    sketch.box('#b9bfc0', width, height * 0.45, 1.6, { x, y: height * 0.45, z });
+    sketch.box('#a5abac', 2, 0.2, depth, { x: x + width * 0.08, y: height * 0.62, z });
+    sketch.box('#a5482f', 1.2, height * 0.5, 0.16, {
+      x: x - width / 2 + 0.7,
+      y: height * 0.75,
+      z,
+    });
+  },
+  tank: (sketch, _glow, { x, z, width, height }) => {
+    sketch.cylinder('#c2bfb2', { height, bottom: width, sides: 14 }, { x, y: height / 2, z });
+    sketch.cylinder(
+      '#a5482f',
+      { height: 0.5, bottom: width + 0.04, sides: 14 },
+      { x, y: height * 0.7, z },
+    );
+  },
+  rock: (sketch, _glow, { x, z, width, depth, height }) => {
+    sketch.box('#77746a', width, height * 0.6, depth, { x, y: height * 0.3, z });
+    sketch.box('#828074', width * 0.7, height, depth * 0.75, { x, y: height / 2, z });
+  },
+  builtWall: nothing,
+  builtRoof: nothing,
+  barricade: nothing,
+  stump: (sketch, _glow, { x, z }) => {
+    sketch.cylinder(TRUNK, { height: 0.35, bottom: 0.7, top: 0.6 }, { x, y: 0.17, z });
+    sketch.cylinder('#a5865a', { height: 0.04, bottom: 0.56 }, { x, y: 0.36, z });
+  },
+  scrapHeap: (sketch, _glow, { x, z, width, depth, height }, index) => {
+    const colors = ['#7c4a2f', '#6d7579', '#8b5a38', '#565e62'];
+    sketch.box('#4b4640', width * 0.96, height * 0.35, depth * 0.96, { x, y: height * 0.17, z });
+    for (let part = 0; part < 7; part += 1) {
+      const angle = index + part * 0.9;
+      const [across, along] = [Math.sin(part * 2.4) * 0.27, Math.cos(part * 3.7) * 0.27];
+      sketch.box(pick(colors, index + part), width * 0.42, 0.06, depth * 0.34, {
+        ...{ x: x + across * width, y: height * (0.36 + (part % 4) * 0.15), z: z + along * depth },
+        ...{ rotateY: angle, rotateX: 0.35 - (part % 3) * 0.3 },
+      });
     }
   },
   tree: (sketch, _glow, { x, z, height }, index) => {

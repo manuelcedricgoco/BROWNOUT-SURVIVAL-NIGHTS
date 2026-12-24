@@ -88,7 +88,7 @@ export class RemotePlayers {
 
       const pose = poses.get(player.vehicle);
       const seated = pose !== null && player.vehicle !== '';
-      const before = { x: root.position.x, z: root.position.z };
+      const before = { x: root.position.x, y: root.position.y, z: root.position.z };
       let seat: number | null = null;
       if (seated) seat = sit(view, player, pose, deltaSeconds, blend);
       else {
@@ -113,6 +113,7 @@ export class RemotePlayers {
         legs: pose ? angleBetween(root.rotation.y, pose.yaw) : 0,
         ahead: dx * sin + dz * cos,
         aside: dx * cos - dz * sin,
+        climbed: player.climbing && !seated ? root.position.y - before.y : null,
         kick: view.kick,
         deltaSeconds,
       });

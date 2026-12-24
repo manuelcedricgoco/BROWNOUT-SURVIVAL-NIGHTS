@@ -201,7 +201,11 @@ it('fills a room with eight players, turns the ninth away and starts when all ar
   await vi.waitFor(() => {
     for (const room of [host, ...guests]) {
       expect(room.state.phase).not.toBe('lobby');
-      expect(room.state.items.size).toBeGreaterThan(20);
+      const lying = [...room.state.items.values()].map(({ kind }) => kind);
+      expect(lying).toEqual(expect.arrayContaining(['fuel', 'scrap', 'wood']));
+      expect([...room.state.items.keys()].sort()).toEqual([...host.state.items.keys()].sort());
+      expect(room.state.locks.size).toBeGreaterThan(0);
+      expect([...room.state.locks.keys()].sort()).toEqual([...host.state.locks.keys()].sort());
       expect(room.state.zombies.size).toBeGreaterThan(0);
     }
   });

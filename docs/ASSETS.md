@@ -22,23 +22,25 @@ Minecraft or any other game.
 
 ## What there is
 
-All 134 visible things that need a model have one. [ASSET_INVENTORY.md](ASSET_INVENTORY.md) lists each of them, and
+Every visible thing that needs a model has one. [ASSET_INVENTORY.md](ASSET_INVENTORY.md) lists each of them, and
 [ASSET_TRANSFORMATION_REPORT.md](ASSET_TRANSFORMATION_REPORT.md) says how they were checked.
 
-| Files                                                           | What is in them                                    | Size together |
-| --------------------------------------------------------------- | -------------------------------------------------- | ------------- |
-| `zombies/*.glb`                                                 | Nine kinds, 700 to 1500 triangles with both levels | 2.1 MB        |
-| `characters/survivor.glb`                                       | Two men, two women, clothes, vests, backpacks      | 0.4 MB        |
-| `characters/arms.glb`, `weapons/weapons.glb`                    | Hands in five grips, eleven weapons, flash, flames | 0.3 MB        |
-| `tools/tools.glb`, `gameplay/supplies.glb`                      | Everything else that can be picked up              | 0.3 MB        |
-| `buildings/*.glb`                                               | Homes, landmarks, places to enter, safehouse       | 2.4 MB        |
-| `environment/*.glb`, `props/furniture.glb`, `gameplay/base.glb` | Plants, water, streets, furniture, generator       | 1.5 MB        |
-| `vehicles/*.glb`                                                | Four to drive, four kinds of wrecks                | 0.5 MB        |
-| `textures/*.webp`                                               | The one picture on every model, ground, grain, sky | 0.5 MB        |
+| Files                                                           | What is in them                                                        | Size together |
+| --------------------------------------------------------------- | ---------------------------------------------------------------------- | ------------- |
+| `zombies/*.glb`                                                 | Nine kinds, 700 to 1500 triangles with both levels                     | 2.1 MB        |
+| `characters/survivor.glb`                                       | Two men, two women, clothes, vests, backpacks                          | 0.4 MB        |
+| `characters/arms.glb`, `weapons/weapons.glb`                    | Hands in five grips, thirteen weapons, flash, flames                   | 0.3 MB        |
+| `tools/tools.glb`, `gameplay/supplies.glb`                      | Everything else that can be picked up                                  | 0.3 MB        |
+| `buildings/*.glb`                                               | Homes, shops, works, landmarks, places, safehouse, roofs, ruins        | 3.6 MB        |
+| `environment/*.glb`, `props/furniture.glb`, `gameplay/base.glb` | Plants, rocks, cliffs, streets, ships, furniture                       | 2.4 MB        |
+| `props/fittings.glb`                                            | Doors whole and broken, windows, containers, locks, the ladder         | 0.2 MB        |
+| `gameplay/parts.glb`                                            | Walls, windows, doors and roofs of wood and sheet metal, the barricade | 0.2 MB        |
+| `vehicles/*.glb`                                                | Four to drive, four kinds of wrecks, with rounded edges                | 1.1 MB        |
+| `textures/*.webp`                                               | The one picture on every model, grain, sky                             | 0.2 MB        |
 
-All of it is 8 MB, downloaded once and then cached for good, because the names contain a hash.
+All of it is 11.0 MB, downloaded once and then cached for good, because the names contain a hash.
 
-**Still missing:** no models. Sounds are generated in the browser instead of recorded.
+**Still missing:** no models. A key or note that was found has none, because it is never seen: whoever opens the container or puts the zombie down has it at once. Sounds are generated in the browser instead of recorded.
 
 ## Making models
 
@@ -49,7 +51,8 @@ npm run assets -- weapons zombies:dog   # one or more; "zombies:dog" makes one f
 npm run assets                          # everything
 ```
 
-The names are `textures`, `weapons`, `items`, `characters`, `zombies`, `buildings`, `environment`, `props` and `vehicles`. If Blender
+The names are `textures`, `weapons`, `items`, `characters`, `zombies`, `buildings`, `plans`, `environment`, `island`,
+`props`, `fittings`, `construction` and `vehicles`. If Blender
 is not in its usual folder, set `BLENDER` to the full path of the program. The scripts replace files in `client/src/assets` and
 `assets-src/blend`; commit both. Change the script, not the `.blend` file: the next run overwrites it.
 
@@ -70,14 +73,20 @@ import build; build.fresh(); import build; build.run("vehicles:drivable")
 | `town.py`                           | Windows, doors, roofs and signs, and what the town needs from `town.json`                              |
 | `compact.py`                        | Makes the GLB smaller by using shorter numbers                                                         |
 
-A box is one line: `piece.box(tile, colour, (width, height, depth), (x, y, z))`, in the game's own directions and in metres.
+A box is one line: `piece.box(tile, colour, (width, height, depth), (x, y, z))`, in the game's own directions and in metres. Vehicles alone also use `soft`, a box with
+bevelled edges, and `barrel` and `disc` for round wheels and lamps. A vehicle to drive has at most 3,000 triangles.
 
 ### Adding something
 
 - **An item or a weapon:** draw it in `items.py` or `weapons.py` under the name it has in `shared`. The ground, the bag, the hands of
   teammates and the own hands find it by that name.
 - **Something in the town:** list it in `client/src/environment/townPieces.ts` and draw its kind in `buildings.py`, `environment.py`,
-  `props.py` or `vehicles.py`. Its name holds its size, such as `house-9x4x8-1`, so a model is always made for the box players collide with.
+  `island.py`, `props.py` or `vehicles.py`. Its name holds its size, such as `silo-8x12x8-1`, so a model is always made for the box players collide with.
+- **A door, container or lock:** draw it in `fittings.py` and, as a simple shape, in `client/src/environment/fittingShapes.ts` under the same name. A leaf begins at its hinge, and the game stretches doors and
+  windows to their size.
+- **A part that players build:** draw it in `construction.py` under its name in `PARTS` and, as a simple shape, in `client/src/environment/partShapes.ts`. It fills a square of 3 m and is 2.6 m high.
+- **A building with rooms:** add its walls to `PLANS` in `shared/src/constants/island/plans.ts` and its look to `plans.py`. The walls and the openings of the
+  model come from `shared`, so they always fit.
 - **A zombie:** draw it in `zombies.py` and add it to `client/src/models/catalog.ts`. All kinds in `ZOMBIES` need one.
 
 Run `npm run assets` for it, then `npm test`: `client/test/models.test.ts` fails when a model is missing, too large or does not fit.

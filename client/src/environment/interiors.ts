@@ -4,13 +4,17 @@ import {
   BUNKER_STRUCTURES,
   RAMP,
   type Building,
+  type PlacedBuilding,
   type PlaceId,
+  type PlanId,
   type Point,
+  type Rectangle,
+  type Roof,
   type Structure,
 } from '@brownout/shared';
 import type { MeshSketch } from './MeshSketch';
 import type { Painter } from './structures';
-import { lintels } from './townPieces';
+import { lintels, roofOver, type Content } from './townPieces';
 
 /** The places that can be entered: their walls, what stands inside, floors, roofs and the bunker. */
 
@@ -32,7 +36,7 @@ interface Look {
   readonly windows: boolean;
 }
 
-const LOOKS: Readonly<Record<PlaceId, readonly Look[]>> = {
+const LOOKS: Partial<Record<PlaceId, readonly Look[]>> = {
   hospital: [
     { wall: '#b9c4bd', foot: '#5f8a80', roof: '#6f7a76', floor: '#8d9690', windows: true },
   ],
@@ -72,7 +76,6 @@ const LOOKS: Readonly<Record<PlaceId, readonly Look[]>> = {
     },
     { wall: '#6b7358', foot: '#474d32', roof: '#4a4f3c', floor: '#66645a', windows: false },
   ],
-  bunker: [],
 };
 const PLAIN: Look = {
   wall: '#a7a394',
@@ -92,7 +95,7 @@ function buildingAt({ x, z }: Point): Building | undefined {
 
 function lookOf(building: Building | undefined): Look {
   if (!building) return PLAIN;
-  const looks = LOOKS[building.place];
+  const looks = LOOKS[building.place] ?? [];
   const index = BUILDINGS.filter(({ place }) => place === building.place).indexOf(building);
   return looks[index] ?? looks[0] ?? PLAIN;
 }
@@ -133,6 +136,8 @@ function furniture(sketch: MeshSketch, { x, z, width, depth, height, base = 0 }:
 }
 
 type PlaceKind =
+  | 'bambooFence'
+  | 'boardFence'
   | 'bunkerWall'
   | 'earth'
   | 'buildingWall'
@@ -190,6 +195,22 @@ export const PLACE_PAINTERS: Readonly<Record<PlaceKind, Painter>> = {
       part('#d8d2bd', [1.5, 0.08, breadth + 0.1], [along, 1.32, 0]);
       target.part(lit ? LIT_GLASS : GLASS, [1.4, 1.1, breadth + 0.06], [along, 1.9, 0]);
     }
+  },
+  bambooFence: (sketch, _glow, box) => {
+    const { length, breadth, tall, part } = furniture(sketch, box);
+    const count = Math.max(2, Math.round(length / 0.3));
+    for (let index = 0; index < count; index += 1) {
+      const color = index % 2 ? '#b89a62' : '#a68850';
+      const high = tall - (index % 3) * 0.06;
+      const along = ((index + 0.5) / count - 0.5) * length;
+      part(color, [(length / count) * 0.72, high, breadth * 0.5], [along, high / 2, 0]);
+    }
+    for (const up of [0.4, tall - 0.35]) part('#7d6338', [length, 0.09, breadth], [0, up, 0]);
+  },
+  boardFence: (sketch, _glow, box) => {
+    const { length, breadth, tall, part } = furniture(sketch, box);
+    part('#7a6248', [length, tall - 0.12, breadth * 0.6], [0, (tall - 0.12) / 2 + 0.06, 0]);
+    for (const up of [0.4, tall - 0.3]) part('#5b4632', [length, 0.12, breadth], [0, up, 0]);
   },
   fence: (sketch, _glow, box) => {
     const { length, tall, part } = furniture(sketch, box);
@@ -376,50 +397,136 @@ export const PLACE_PAINTERS: Readonly<Record<PlaceKind, Painter>> = {
   },
 };
 
-/** Roofs, and what closes the wall above every doorway. Neither can be touched by anyone. */
+/** Roofs, floors, signs, and what closes the wall above every doorway. */
 export function paintBuildings(
-  sketchAt: (point: Point) => MeshSketch,
-  walls: readonly Structure[],
+  sketch: MeshSketch,
+  content: Content,
+  fallen: ReadonlySet<string>,
 ): void {
-  for (const building of BUILDINGS) {
-    const { x, z, width, depth, height, place } = building;
-    const { roof, pitch } = lookOf(building);
-    const sketch = sketchAt(building);
+  for (const number of content.buildings) {
+    const building = BUILDINGS[number];
+    if (!building) continue;
+    const { x, z, width, depth, place } = building;
+    const { roof, pitch, floor } = lookOf(building);
+    sketch.box(floor, width, 0.08, depth, { x, y: 0.04, z });
     // The shops share walls, so their roofs may not reach over each other.
-    const eaves = place === 'stores' ? 0 : 0.8;
-    if (pitch) {
-      sketch.roof(
-        roof,
-        { width: width + 1, depth: depth + 1, height: pitch, hip: 1 },
-        { x, y: height, z },
-      );
-    } else {
-      sketch.box(roof, width + 0.8, 0.25, depth + eaves, { x, y: height + 0.125, z });
-      sketch.box('#4a4c48', width + 0.8, 0.35, 0.2, {
-        x,
-        y: height + 0.4,
-        z: z - (depth + eaves) / 2 + 0.1,
-      });
-      sketch.box('#4a4c48', width + 0.8, 0.35, 0.2, {
-        x,
-        y: height + 0.4,
-        z: z + (depth + eaves) / 2 - 0.1,
+    const over = roofOver(building);
+    if (over && fallen.has(over.id)) paintRuin(sketch, building, roof);
+    else if (over && over.shape.kind !== 'flat') paintSlopes(sketch, over, roof);
+    else paintRoof(sketch, building, { color: roof, pitch, eaves: place === 'stores' ? 0 : 0.8 });
+    paintSign(sketch, building);
+  }
+  for (const { at, width, depth, height, bottom } of content.lintels) {
+    const { wall } = lookOf(buildingAt(at));
+    sketch.box(wall, width, height - bottom, depth, { ...at, y: (height + bottom) / 2 });
+  }
+}
+
+/** The same for buildings that come from a plan. */
+export function paintPlans(
+  sketch: MeshSketch,
+  plans: readonly PlacedBuilding[],
+  fallen: ReadonlySet<string>,
+): void {
+  for (const building of plans) {
+    const { x, z, width, depth, plan, structures } = building;
+    sketch.box('#77736a', width, 0.08, depth, { x, y: 0.04, z });
+    const pitch = PITCHED[plan];
+    const over = roofOver(building);
+    if (over && fallen.has(over.id)) paintRuin(sketch, building, '#6a4632');
+    else if (over && over.shape.kind !== 'flat') paintSlopes(sketch, over, '#6a4632');
+    else paintRoof(sketch, building, { color: pitch ? '#6a4632' : '#55585a', pitch, eaves: 0.6 });
+    const only = (wanted: 'planWall' | 'sill'): Structure[] =>
+      structures.filter(({ kind }) => kind === wanted);
+    for (const lintel of lintels(only('planWall'), only('sill'))) {
+      const { height, bottom } = lintel;
+      sketch.box('#9c9281', lintel.width, height - bottom, lintel.depth, {
+        ...lintel.at,
+        y: (height + bottom) / 2,
       });
     }
   }
-  for (const { at, width, depth, height, bottom } of lintels(walls)) {
-    const { wall } = lookOf(buildingAt(at));
-    sketchAt(at).box(wall, width, height - bottom, depth, { ...at, y: (height + bottom) / 2 });
-  }
-  paintSigns(sketchAt);
 }
 
-function paintSigns(sketchAt: (point: Point) => MeshSketch): void {
+/** Height of the roof on plans that are too high for a ladder. Flat where it is not listed. */
+const PITCHED: Partial<Record<PlanId, number>> = {
+  barn: 2.2,
+  chapel: 3,
+  warehouse: 1.8,
+};
+
+/** Short enough not to be in the way of whoever comes up a ladder. */
+const EAVES = 0.2;
+
+/** A roof that people can stand on, as steep as the one they walk over. */
+export function paintSlopes(
+  sketch: MeshSketch,
+  { area, base, shape, alongX }: Roof,
+  color: string,
+): void {
+  const { x, z, width, depth } = area;
+  const half = shape.kind === 'hip' ? Math.min(width, depth) / 2 : (alongX ? depth : width) / 2;
+  const drop = (shape.rise * EAVES) / (half * (shape.until ?? 1));
+  const size = { width: width + 2 * EAVES, depth: depth + 2 * EAVES };
+  const hip = shape.kind === 'hip' ? half + EAVES : 0;
+  // A hipped one goes on to a point instead of ending flat.
+  const height = drop * (half / EAVES + 1);
+  sketch.roof(
+    color,
+    { ...size, height, hip, ...(hip === 0 && { alongX }) },
+    { x, y: base - drop, z },
+  );
+}
+
+/** What is left where a roof came down: a few beams over the walls, and rubble that nobody stumbles over. */
+export function paintRuin(
+  sketch: MeshSketch,
+  { x, z, width, depth, height }: Rectangle & { readonly height: number },
+  color: string,
+): void {
+  for (const share of [-0.36, 0.08, 0.3]) {
+    sketch.box('#4b3a28', 0.16, 0.18, depth, { x: x + share * width, y: height - 0.1, z });
+  }
+  for (const [across, along, turn] of [
+    [-0.25, 0.2, 0.4],
+    [0.2, -0.25, 1.1],
+    [0.05, 0.1, 2.2],
+    [0.3, 0.3, 0.1],
+  ] as const) {
+    const at = { x: x + across * width, y: 0.12, z: z + along * depth, rotateY: turn };
+    sketch.box(color, 1.5, 0.08, 0.9, at);
+    sketch.box('#4b3a28', 1.7, 0.1, 0.12, { ...at, y: 0.2, rotateY: turn + 0.7 });
+  }
+}
+
+function paintRoof(
+  sketch: MeshSketch,
+  { x, z, width, depth, height }: Rectangle & { readonly height: number },
+  { color, pitch, eaves }: { color: string; pitch: number | undefined; eaves: number },
+): void {
+  if (pitch) {
+    sketch.roof(
+      color,
+      { width: width + 1, depth: depth + 1, height: pitch, hip: 1 },
+      { x, y: height, z },
+    );
+    return;
+  }
+  sketch.box(color, width + 0.8, 0.25, depth + eaves, { x, y: height + 0.125, z });
+  for (const side of [-1, 1]) {
+    sketch.box('#4a4c48', width + 0.8, 0.35, 0.2, {
+      x,
+      y: height + 0.4,
+      z: z + side * ((depth + eaves) / 2 - 0.1),
+    });
+  }
+}
+
+function paintSign(sketch: MeshSketch, building: Building): void {
   const [hospital, school, market, ...rest] = BUILDINGS;
-  if (hospital) {
+  if (building === hospital) {
     // Over the main door, and on the roof for whoever comes over the road.
     const { x, z, depth, height } = hospital;
-    const sketch = sketchAt(hospital);
     for (const at of [
       { x: x + 4, y: 3.3, z: z - depth / 2 - 0.1 },
       { x, y: height + 1.6, z: z - depth / 2 + 0.6 },
@@ -430,35 +537,29 @@ function paintSigns(sketchAt: (point: Point) => MeshSketch): void {
       sketch.box('#2f8a5b', size * 0.22, size * 0.75, 0.16, at);
     }
   }
-  if (school) {
+  if (building === school) {
     const { x, z, depth } = school;
     const front = z + depth / 2 + 0.06;
-    sketchAt(school).box('#4d6b4a', 9, 0.9, 0.12, { x, y: 3.9, z: front });
-    sketchAt(school).box('#d9d4c2', 7.6, 0.2, 0.16, { x, y: 3.95, z: front });
+    sketch.box('#4d6b4a', 9, 0.9, 0.12, { x, y: 3.9, z: front });
+    sketch.box('#d9d4c2', 7.6, 0.2, 0.16, { x, y: 3.95, z: front });
   }
-  if (market) {
+  if (building === market) {
     const { x, z, depth } = market;
     for (const side of [-1, 1]) {
       const at = { x, y: 4.2, z: z + side * (depth / 2 + 0.06) };
-      sketchAt(market).box('#a03a30', 10, 1, 0.12, at).box('#e2c33b', 8.4, 0.25, 0.16, at);
+      sketch.box('#a03a30', 10, 1, 0.12, at).box('#e2c33b', 8.4, 0.25, 0.16, at);
     }
   }
   rest
     .filter(({ place }) => place === 'stores')
-    .forEach(({ x, z, width, depth, height }, index) => {
+    .forEach((shop, index) => {
+      if (shop !== building) return;
+      const { x, z, width, depth, height } = shop;
       const at = { x: x - width / 2 - 0.5, z };
       const color = pick(['#a03a30', '#2f6f7c', '#c49a34'], index);
-      sketchAt(at).box(color, 0.14, 1, depth - 1, { ...at, y: height - 0.3 });
-      sketchAt(at).box('#e8dfb0', 0.18, 0.22, depth - 3, { ...at, y: height - 0.3 });
+      sketch.box(color, 0.14, 1, depth - 1, { ...at, y: height - 0.3 });
+      sketch.box('#e8dfb0', 0.18, 0.22, depth - 3, { ...at, y: height - 0.3 });
     });
-}
-
-/** Floors inside, just above the grass. */
-export function paintFloors(sketchAt: (point: Point) => MeshSketch): void {
-  for (const building of BUILDINGS) {
-    const { x, z, width, depth } = building;
-    sketchAt(building).box(lookOf(building).floor, width, 0.08, depth, { x, y: 0.04, z });
-  }
 }
 
 /** The floor of the bunker and the way down to it. */

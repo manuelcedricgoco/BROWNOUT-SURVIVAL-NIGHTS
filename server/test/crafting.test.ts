@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  openingAt,
+  safehouseOpening,
   countOf,
   craftSchema,
   ITEM_KINDS,
@@ -17,7 +19,7 @@ import {
 import { addItem, clearSlot } from '../src/inventory/bag.js';
 import type { PlayerSession } from '../src/players/PlayerSession.js';
 import type { Simulation } from '../src/rooms/Simulation.js';
-import { ana, ben, join, newMatch, play, seeded, send, simulation } from './garage.js';
+import { ana, ben, join, newMatch, play, seeded, send, simulation, darken } from './garage.js';
 
 const AT_TABLE = { x: TABLE.x - 1.2, z: TABLE.z };
 
@@ -117,7 +119,7 @@ describe('making things', () => {
     play(1.9);
     expect(makeNoise).not.toHaveBeenCalled();
     play(0.2);
-    expect(makeNoise).toHaveBeenCalledExactlyOnceWith(ana.state, 12);
+    expect(makeNoise).toHaveBeenCalledExactlyOnceWith(ana.state, 12, ana);
   });
 
   it('makes one of two who share the last cloth in the same tick', () => {
@@ -228,12 +230,12 @@ describe('the server', () => {
 });
 
 describe('steel plates', () => {
-  const front = (): number => simulation.world.state.barricades.get('front')!;
+  const front = (): number => openingAt(simulation.world.state.openings, 'dalisay.front').boards;
   const board = (health: number): void => {
-    simulation.barricades.damage('front', front());
-    for (let plank = 0; plank < 3; plank += 1) simulation.barricades.addPlank('front');
-    if (health > 180) simulation.barricades.addPlate('front');
-    simulation.barricades.damage('front', front() - health);
+    simulation.openings.damage('dalisay.front', front());
+    for (let plank = 0; plank < 3; plank += 1) simulation.openings.addPlank('dalisay.front');
+    if (health > 180) simulation.openings.addPlate('dalisay.front');
+    simulation.openings.damage('dalisay.front', front() - health);
     expect(front()).toBe(health);
   };
 
@@ -254,19 +256,21 @@ describe('steel plates', () => {
 
   it('are not taken away by one more board', () => {
     board(230);
-    simulation.barricades.addPlank('front');
+    simulation.openings.addPlank('dalisay.front');
     expect(front()).toBe(230);
     board(150);
-    simulation.barricades.addPlank('front');
+    simulation.openings.addPlank('dalisay.front');
     expect(front()).toBe(180);
   });
 
   it('make a barricade hold two thirds longer', () => {
     const secondsToBreak = (health: number): number => {
       newMatch();
+      darken(simulation);
       Object.assign(ana.state, { x: 0, z: -15 });
       Object.assign(ben.state, { x: 0, z: -18 });
-      for (const id of ['back', 'side'] as const) simulation.barricades.addPlank(id);
+      for (const id of ['back', 'side'] as const)
+        simulation.openings.addPlank(safehouseOpening('dalisay', id));
       board(health);
       const walker = simulation.zombies.spawn('walker', { x: 0, z: -11.2 }, 1);
       simulation.zombies.damage(walker, 1, ana);

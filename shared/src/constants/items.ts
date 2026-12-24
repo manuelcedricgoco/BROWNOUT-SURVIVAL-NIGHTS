@@ -14,6 +14,7 @@ export const CONSUMABLE_KINDS = [
   'fruitCocktail',
   'mre',
   'water',
+  'canteen',
   'energyDrink',
   'cure',
   'bandage',
@@ -49,14 +50,19 @@ export const ITEM_KINDS = [
   ...VEST_KINDS,
   ...BACKPACK_KINDS,
   ...KEY_KINDS,
-  /** What drinking leaves. Filled again at a water source; see WATER_SOURCES. */
+  /** What drinking leaves. Filled again at a water source; see WATER_POINTS. */
   'emptyBottle',
+  'emptyCanteen',
   'wood',
   'scrap',
   'fuel',
   ...MATERIAL_KINDS,
   /** Bolted over a barricade's boards. */
   'steelPlate',
+  'ladder',
+  /** Hung where a door is gone; see HUNG_HEALTH. */
+  'woodenDoor',
+  'metalDoor',
 ] as const;
 export type ItemKind = (typeof ITEM_KINDS)[number];
 
@@ -99,6 +105,9 @@ export const ITEMS: Readonly<Record<ItemKind, ItemDefinition>> = {
   bolo: single(WEAPONS.bolo.name, BLADE_AREAS),
   machete: single(WEAPONS.machete.name, BLADE_AREAS, find(3, 1)),
   sword: single(WEAPONS.sword.name, BLADE_AREAS, find(1, 2)),
+  // In workshops and warehouses, and one in the start town; see CONTAINER_LOOT and supplies.ts.
+  crowbar: single(WEAPONS.crowbar.name, ['garage', 'farm']),
+  axe: single(WEAPONS.axe.name, ['farm', 'garage']),
   // These two are only ever made; see RECIPES.
   spikedBat: single(WEAPONS.spikedBat.name, []),
   molotov: { name: WEAPONS.molotov.name, stack: 3, bundle: 1, areas: [] },
@@ -124,6 +133,8 @@ export const ITEMS: Readonly<Record<ItemKind, ItemDefinition>> = {
     bundle: 1,
     areas: ['church', 'home'],
   },
+  /** `loaded` counts the drinks that are gone, so whatever is found is full. */
+  canteen: single('Military canteen', ['plaza']),
   energyDrink: {
     name: 'Energy drink',
     stack: 5,
@@ -154,8 +165,9 @@ export const ITEMS: Readonly<Record<ItemKind, ItemDefinition>> = {
   sportsKey: single('Sports car key', []),
 
   emptyBottle: { name: 'Empty bottle', stack: 5, bundle: 1, areas: [] },
-  wood: { name: 'Wood', stack: 5, bundle: 1, areas: ['farm', 'home', 'church'] },
-  scrap: { name: 'Scrap', stack: 10, bundle: 1, areas: ['garage', 'plaza', 'home'] },
+  emptyCanteen: single('Empty canteen', []),
+  wood: { name: 'Wood', stack: 10, bundle: 1, areas: ['farm', 'home', 'church'] },
+  scrap: { name: 'Scrap', stack: 20, bundle: 1, areas: ['garage', 'plaza', 'home'] },
   // One can to a slot and three to a player, so that fetching fuel stays work for the team.
   fuel: single('Fuel can', ['garage', 'farm', 'plaza'], { limit: 3 }),
 
@@ -164,6 +176,9 @@ export const ITEMS: Readonly<Record<ItemKind, ItemDefinition>> = {
   nails: { name: 'Nails', stack: 10, bundle: 2, areas: ['garage'] },
   gunpowder: { name: 'Gunpowder', stack: 10, bundle: 1, areas: ['plaza'] },
   steelPlate: { name: 'Steel plate', stack: 3, bundle: 1, areas: [] },
+  ladder: single('Ladder', ['garage'], { limit: 1 }),
+  woodenDoor: single('Wooden door', []),
+  metalDoor: single('Metal door', []),
 };
 
 /** What one unit does to whoever uses it. */
@@ -185,6 +200,7 @@ export const CONSUMABLES: Readonly<Record<ConsumableKind, ConsumableEffect>> = {
   fruitCocktail: { hunger: 25, thirst: 15 },
   mre: { hunger: 90 },
   water: { thirst: 50 },
+  canteen: { thirst: 100 },
   energyDrink: { boostSeconds: 45 },
   cure: { cures: true },
   bandage: { health: 15, bandageSeconds: 120 },
@@ -192,6 +208,9 @@ export const CONSUMABLES: Readonly<Record<ConsumableKind, ConsumableEffect>> = {
   pills: { health: 25 },
   battery: { battery: 60 },
 };
+
+/** Drinks in a full canteen. */
+export const CANTEEN_DRINKS = 3;
 
 /** `protection` is the share of a hit that does no harm. */
 export const CLOTHING: Readonly<

@@ -7,6 +7,7 @@ import {
   countOf,
   FUEL_SECONDS_PER_CAN,
   ItemState,
+  NOISE,
   PLANK_HEALTH,
   ServerMessage,
   STASH,
@@ -159,6 +160,9 @@ it('lets zombies hunt and hurt a player, and shows everyone the same', async () 
   const { state: victim } = session(ben);
   const zombie = simulation.zombies.spawn('walker', { x: victim.x, z: victim.z + 5 }, 1);
   zombie.state.yaw = Math.PI;
+  // By day it cannot see Ben, but hear him.
+  ben.send(ClientMessage.Shout);
+  await everyone((state) => expect(state.players.get(ben.sessionId)?.noise).toBe(NOISE.shout));
   await vi.waitFor(() => expect(victim.health).toBeLessThan(100), { timeout: 10_000 });
   simulation.zombies.clear();
   await everyone((state) => {
@@ -176,7 +180,8 @@ it('gives an item two players grab at once to only one of them', async () => {
   send(ana, { interact: true });
   send(carla, { interact: true });
   await everyone((state) => {
-    expect(state.items.size).toBe(0);
+    // Walking there brought out the finds of that land, so others may lie around.
+    expect(state.items.has('prize')).toBe(false);
     const held = [ana, carla].map(({ sessionId }) => {
       const player = state.players.get(sessionId);
       return player ? countOf(player, 'scrap') : 0;
@@ -200,7 +205,7 @@ it('repairs and refuels the generator, boards a door and fills the stash for eve
   await everyone((state) => {
     expect(state.scrapDelivered).toBe(state.scrapRequired);
     expect(state.generatorFuel).toBe(FUEL_SECONDS_PER_CAN);
-    expect(state.barricades.get('front')).toBe(PLANK_HEALTH);
+    expect(state.openings.get('dalisay.front')?.boards).toBe(PLANK_HEALTH);
     expect(state.stash.get('pistolAmmo')).toBe(24);
   });
 });

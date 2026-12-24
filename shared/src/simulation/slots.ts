@@ -78,16 +78,21 @@ export function stacksIn(stored: ReadableMap<number>): number {
   return stacks;
 }
 
+/** How many more units of an item fit where there is room for so many stacks. */
+export function roomAmong(stacks: number, stored: ReadableMap<number>, kind: ItemKind): number {
+  const { stack } = ITEMS[kind];
+  const quantity = stored.get(kind) ?? 0;
+  const started = Math.ceil(quantity / stack) * stack - quantity;
+  return started + Math.max(0, stacks - stacksIn(stored)) * stack;
+}
+
 /** How many more units of an item fit into a vehicle's trunk. */
 export function roomInTrunk(
   vehicle: VehicleKind,
   stored: ReadableMap<number>,
   kind: ItemKind,
 ): number {
-  const { stack } = ITEMS[kind];
-  const quantity = stored.get(kind) ?? 0;
-  const started = Math.ceil(quantity / stack) * stack - quantity;
-  return started + Math.max(0, VEHICLES[vehicle].trunkStacks - stacksIn(stored)) * stack;
+  return roomAmong(VEHICLES[vehicle].trunkStacks, stored, kind);
 }
 
 /** Whether everything still has a place after changing to this backpack. */

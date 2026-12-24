@@ -2,9 +2,10 @@ import { RAMP } from '../constants/bunker.js';
 import { TICK_SECONDS } from '../constants/game.js';
 import { BUILDINGS } from '../constants/places.js';
 import { REVERSE_SPEED, VEHICLES, type VehicleKind } from '../constants/vehicles.js';
-import { PLAZA, ROADS, SAFEHOUSE, type Point, type Structure } from '../constants/world.js';
+import { HEARTS } from '../constants/heart.js';
+import { PLAN_BUILDINGS, ROADS, type Point, type Structure } from '../constants/world.js';
 import { pushOut, resolveCircle, type Obstacle, type Vec3 } from './collision.js';
-import { TOWN } from './StructureSet.js';
+import { StructureSet, TOWN } from './StructureSet.js';
 
 export interface Pose extends Point {
   readonly yaw: number;
@@ -42,7 +43,11 @@ const solid = (
 
 /** The town as it is for a vehicle: people can enter buildings and the bunker, vehicles cannot. */
 export const DRIVABLE = TOWN.with([
-  ...[...BUILDINGS, SAFEHOUSE].map((building) => solid(building, building.height)),
+  ...[
+    ...BUILDINGS,
+    ...PLAN_BUILDINGS,
+    ...Object.values(HEARTS).map(({ safehouse }) => safehouse),
+  ].map((building) => solid(building, building.height)),
   solid(
     {
       x: (RAMP.fromX + RAMP.toX) / 2,
@@ -54,8 +59,12 @@ export const DRIVABLE = TOWN.with([
   ),
 ]);
 
+const PAVED = new StructureSet(
+  [...Object.values(HEARTS).map(({ plaza }) => plaza), ...ROADS].map((road) => solid(road, 0)),
+);
+
 export function isPaved({ x, z }: Point): boolean {
-  return [PLAZA, ...ROADS].some(
+  return PAVED.at(x, z).some(
     (road) => Math.abs(x - road.x) <= road.width / 2 && Math.abs(z - road.z) <= road.depth / 2,
   );
 }

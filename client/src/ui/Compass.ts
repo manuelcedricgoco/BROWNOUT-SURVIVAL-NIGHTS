@@ -1,15 +1,22 @@
 import {
+  MAX_PLAYERS_PER_ROOM,
   PLACE_IDS,
   placeAt,
   PLACES,
   RAMP,
-  SAFEHOUSE,
+  heartOf,
+  TOWN_IDS,
+  TOWN_SITES,
+  townAt,
+  TOWNS,
   VEHICLE_KINDS,
   VEHICLES,
   type PlaceId,
   type Point,
   type ReadableMap,
   type Rectangle,
+  type StartTownId,
+  type TownId,
   type VehicleKind,
   type VehicleView,
 } from '@brownout/shared';
@@ -26,6 +33,8 @@ export interface Mark extends Point {
   readonly name: string;
   /** Nobody needs the way to where they already are. */
   readonly area?: Rectangle;
+  /** Someone calls from there, so its name is not left out for anything nearer. */
+  readonly urgent?: true;
 }
 
 interface Bearing {
@@ -34,6 +43,7 @@ interface Bearing {
   /** From -1 at the left edge to 1 at the right. */
   readonly offset: number;
   readonly metres: number;
+  readonly urgent: boolean;
 }
 
 /** Shorter than on the signs, so that several fit next to each other. */
@@ -44,16 +54,41 @@ const NAMES: Readonly<Record<PlaceId, string>> = {
   stores: 'Stores',
   base: 'Base',
   bunker: 'Bunker',
+  lighthouse: 'Lighthouse',
+  pier: 'Pier',
+  radio: 'Radio',
+  mill: 'Mill',
+  dam: 'Dam',
+  airfield: 'Airfield',
+  navalBase: 'Navy',
+  gate: 'Gate',
+  refinery: 'Refinery',
+  fishPort: 'Fish port',
+  jungleCamp: 'Camp',
+  volcano: 'Volcano',
+  ferry: 'Ferry',
+  cityHall: 'City hall',
+  tradeCenter: 'Trade',
+  terminal: 'Terminal',
+  cityHospital: 'Clinic',
 };
 
+/** Everything further away is left to the map, or names would cover each other. In metres. */
+const RANGE = 300;
+
+/** The special places, by their short names. */
+export const PLACE_MARKS: readonly Mark[] = PLACE_IDS.map((id) => {
+  const area = PLACES[id];
+  // The way into the bunker is some way off from its rooms.
+  const { x, z } = id === 'bunker' ? { x: RAMP.fromX, z: RAMP.z } : area;
+  return { name: NAMES[id], x, z, area };
+});
 const MARKS: readonly Mark[] = [
-  { name: 'Safehouse', x: SAFEHOUSE.x, z: SAFEHOUSE.z, area: SAFEHOUSE },
-  ...PLACE_IDS.map((id): Mark => {
-    const area = PLACES[id];
-    // The way into the bunker is some way off from its rooms.
-    const { x, z } = id === 'bunker' ? { x: RAMP.fromX, z: RAMP.z } : area;
-    return { name: NAMES[id], x, z, area };
+  ...TOWN_IDS.map((id): Mark => {
+    const area = TOWN_SITES[id];
+    return { name: TOWNS[id].name, x: area.x, z: area.z, area };
   }),
+  ...PLACE_MARKS,
 ];
 /** Someone this close to a vehicle sees it, in metres to each side. */
 const BESIDE = 5;
@@ -86,35 +121,41 @@ export function bearings(
   view: Point & { readonly yaw: number },
   marks: readonly Mark[],
 ): Bearing[] {
-  const shown = marks.flatMap(({ name, x, z, area }) => {
+  const shown = marks.flatMap(({ name, x, z, area, urgent = false }) => {
     const isHere =
       area !== undefined &&
       Math.abs(view.x - area.x) <= area.width / 2 &&
       Math.abs(view.z - area.z) <= area.depth / 2;
     const [dx, dz] = [x - view.x, z - view.z];
     const offset = isHere ? null : offsetOf(Math.atan2(dx, dz), view.yaw);
-    return offset === null ? [] : [{ name, offset, metres: Math.hypot(dx, dz) }];
+    return offset === null ? [] : [{ name, offset, metres: Math.hypot(dx, dz), urgent }];
   });
   return shown.map((mark) => {
     const covered = shown.some(
-      (other) => other.metres < mark.metres && Math.abs(other.offset - mark.offset) < NAME_SPACE,
+      (other) =>
+        (other.urgent === mark.urgent ? other.metres < mark.metres : other.urgent) &&
+        Math.abs(other.offset - mark.offset) < NAME_SPACE,
     );
     return covered ? { ...mark, name: '' } : mark;
   });
 }
 
-/** Says where a player is when they walk into a place. */
+/** Says where a player is when they walk into a place or another town. */
 export class PlaceNames {
   private current: PlaceId | null = null;
+  private town: TownId | null = null;
   private readonly shownAt = new Map<PlaceId, number>();
 
   /** The name to show now, if any. `seconds` is any clock that keeps running. */
   enter(at: Point, seconds: number): string | null {
+    const town = townAt(at);
+    const arrived = town !== null && town !== this.town ? TOWNS[town].name : null;
+    this.town = town ?? this.town;
     const place = placeAt(at);
-    if (place === this.current) return null;
+    if (place === this.current) return arrived;
     this.current = place;
-    if (place === null) return null;
-    if (seconds - (this.shownAt.get(place) ?? -Infinity) < REPEAT_SECONDS) return null;
+    if (place === null) return arrived;
+    if (seconds - (this.shownAt.get(place) ?? -Infinity) < REPEAT_SECONDS) return arrived;
     this.shownAt.set(place, seconds);
     return PLACES[place].name;
   }
@@ -126,6 +167,18 @@ interface Tick {
   readonly distance: HTMLElement;
 }
 
+/** What the compass shows from somewhere: the safehouse always, and the towns, places and vehicles around. */
+export function marksAround(at: Point, home: StartTownId, others: readonly Mark[]): Mark[] {
+  const { safehouse } = heartOf(home);
+  return [
+    { name: 'Safehouse', x: safehouse.x, z: safehouse.z, area: safehouse },
+    ...[...MARKS, ...others].filter(({ x, z }) => Math.hypot(x - at.x, z - at.z) <= RANGE),
+  ];
+}
+
+/** The safehouse, and everything else that can be shown at once. */
+const MOST_MARKS = 1 + MARKS.length + VEHICLE_KINDS.length + MAX_PLAYERS_PER_ROOM;
+
 /** A strip at the top of the screen with the safehouse, the places, the vehicles and north. */
 export class Compass {
   /** It changes with every movement, which would drown out everything else in a screen reader. */
@@ -135,22 +188,23 @@ export class Compass {
     this.root.append(root);
     return root;
   });
-  private readonly ticks: readonly Tick[] = [...MARKS, ...VEHICLE_KINDS].map(() => {
+  private readonly ticks: readonly Tick[] = Array.from({ length: MOST_MARKS }, () => {
     const [name, distance] = [el('span'), el('span', { class: 'distance' })];
     const root = el('span', { class: 'mark' }, [name, distance]);
     this.root.append(root);
     return { root, name, distance };
   });
 
-  update(view: Point & { readonly yaw: number }, vehicles: readonly Mark[]): void {
+  update(view: Point & { readonly yaw: number }, home: StartTownId, others: readonly Mark[]): void {
     this.directions.forEach((root, index) => {
       place(root, offsetOf((index * Math.PI) / 2, view.yaw));
     });
-    const shown = bearings(view, [...MARKS, ...vehicles]);
+    const shown = bearings(view, marksAround(view, home, others));
     this.ticks.forEach(({ root, name, distance }, index) => {
       const mark = shown[index];
       place(root, mark?.offset ?? null);
       if (!mark) return;
+      root.classList.toggle('urgent', mark.urgent);
       setText(name, mark.name);
       setText(distance, mark.name ? `${Math.round(mark.metres)} m` : '');
     });

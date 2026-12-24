@@ -8,37 +8,48 @@ import {
   VEHICLES,
   type VehicleKind,
 } from '../constants/vehicles.js';
-import { INTERACT_RANGE } from '../constants/player.js';
-import { WATER_SOURCES } from '../constants/places.js';
-import {
-  BARRICADE_MAX_HEALTH,
-  PLATE_HEALTH,
-  REINFORCED_MAX_HEALTH,
-} from '../constants/safehouse.js';
-import {
-  BARRICADE_IDS,
-  BARRICADES,
-  GENERATOR,
-  STASH,
-  type BarricadeId,
-  type Point,
-} from '../constants/world.js';
+import { BITE_HEIGHT } from '../constants/climbing.js';
+import { INTERACT_RANGE, PLAYER_RADIUS } from '../constants/player.js';
+import { SALVAGE } from '../constants/gathering.js';
+import { PARTS, type PartId } from '../constants/building.js';
+import { heartOf } from '../constants/heart.js';
+import type { StartTownId } from '../constants/island/layout.js';
+import { OPENING_REACH, type Opening } from '../constants/openings.js';
+import type { Container } from '../constants/containers.js';
+import { WATER_POINTS, type Point, type Structure } from '../constants/world.js';
 import type { GamePhase, PlayerStatus } from '../types/game.js';
 import {
+  canReach,
+  directionFromAngles,
   distanceSquared,
   distanceToStructure,
-  hasLineOfSight,
+  heightAbove,
   nearestEdge,
+  rayBox,
   type Standing,
 } from './collision.js';
+import { mendsWith, type HungDoor } from './construction.js';
 import { atTable } from './crafting.js';
 import { bodyOf, toVehicle } from './driving.js';
+import { findLadderSpot, ladderInReach, type LadderView } from './ladders.js';
 import { canPickUp, countOf, type Outfit } from './slots.js';
+import type { Surroundings } from './StructureSet.js';
+import {
+  boardsWanted,
+  containersNear,
+  openingAt,
+  openingsNear,
+  surroundings,
+  type Changes,
+  type OpeningView,
+} from './surroundings.js';
 import { freeSeat, type ReadableMap, type Rider, type VehicleView } from './vehicles.js';
 
-/** Hands reach over anything lower than this, but not through walls. In metres above the floor. */
-const REACH_HEIGHT = 1.2;
+/** Doors and containers are used by whoever looks at them, up to this far beside, in radians. */
+const FACING = (50 * Math.PI) / 180;
 
+/** What goes over a door: planks, and a plate on top of all three. */
+export type Board = 'wood' | 'steelPlate';
 /** What the interact button does for a player right now. */
 export type Interaction =
   | { type: 'revive'; id: string }
@@ -46,28 +57,68 @@ export type Interaction =
   | { type: 'refuel' }
   | { type: 'pickUp'; id: string }
   | { type: 'refill' }
-  | { type: 'barricade' | 'plate'; id: BarricadeId }
+  /** Taking a heap of metal or a wreck apart. */
+  | { type: 'salvage'; id: string }
+  /** Putting a door where one is gone. */
+  | { type: 'hang'; id: string; door: HungDoor }
+  /** A wall that players built. */
+  | { type: 'fix'; id: string; with: 'wood' | 'scrap' }
+  /** Holding the button. */
+  | { type: 'board'; id: string; board: Board }
+  /** A tap. Holding boards it up, if the player has what that takes. */
+  | { type: 'door'; id: string; open: boolean; board: Board | null }
+  /** The ID of a lock: that of a building or a weapon case. */
+  | { type: 'openLock' | 'pry' | 'keypad'; id: string }
+  /** Opening a container takes a while the first time. After that it is a menu. */
+  | { type: 'search' | 'container'; id: string }
   | { type: 'stash' }
   | { type: 'table' }
   | { type: 'unlock' | 'enter' | 'mend' | 'trunk'; id: VehicleKind }
   | { type: 'exit' }
+  /** Holding the button. */
+  | { type: 'raiseLadder' }
+  | { type: 'takeLadder'; id: string }
   /** Something is in reach, but the player lacks what it needs. Only used for prompts. */
   | {
       type: 'unavailable';
-      reason: 'needsScrap' | 'needsFuel' | 'needsWood' | 'noRoom' | 'needsBottle' | 'tooFast';
+      reason:
+        | 'needsScrap'
+        | 'needsFuel'
+        | 'needsWood'
+        | 'mendWood'
+        | 'mendScrap'
+        | 'noRoom'
+        | 'needsBottle'
+        | 'tooFast'
+        | 'tooHigh';
     }
+  | { type: 'unavailable'; reason: 'locked'; id: string }
   | { type: 'unavailable'; reason: 'needsKey' | 'noSeat' | 'wrecked'; id: VehicleKind };
 
 /** The parts of the room state this needs, so both the server and the client can pass theirs. */
 interface InteractionState {
+  /** Where the match began. Only the safehouse and the generator there are of any use. */
+  readonly town: StartTownId;
   readonly scrapDelivered: number;
   readonly scrapRequired: number;
   readonly generatorFuel: number;
   readonly players: ReadableMap<Standing & Rider & { readonly status: PlayerStatus }>;
   readonly items: ReadableMap<Point & { readonly kind: ItemKind }>;
-  readonly barricades: ReadableMap<number>;
+  readonly openings: Pick<ReadableMap<OpeningView>, 'get'>;
+  readonly roofs: Changes['roofs'];
+  readonly ladders: ReadableMap<LadderView>;
+  readonly containers: Pick<ReadableMap<unknown>, 'get'>;
+  readonly locks: Pick<ReadableMap<string>, 'get'>;
+  readonly clues: Pick<ReadableMap<string>, 'get'>;
   readonly vehicles: ReadableMap<VehicleView>;
+  readonly built: Changes['built'];
+  readonly builtVersion: number;
+  readonly felled: Changes['felled'];
+  readonly stripped: Pick<ReadableMap<boolean>, 'get'>;
 }
+
+/** Someone on foot who looks somewhere. */
+export type Looking = Standing & { readonly yaw: number; readonly climbing?: boolean };
 
 /**
  * Finds the most important thing in reach. The server acts on the result and the client shows it as
@@ -75,7 +126,7 @@ interface InteractionState {
  */
 export function findInteraction(
   state: InteractionState,
-  player: Standing & Outfit & Rider,
+  player: Looking & Outfit & Rider,
   sessionId: string,
 ): Interaction | null {
   if (player.vehicle !== '') {
@@ -83,17 +134,23 @@ export function findInteraction(
     const speed = Math.abs(state.vehicles.get(player.vehicle)?.speed ?? 0);
     return speed > EXIT_SPEED ? { type: 'unavailable', reason: 'tooFast' } : { type: 'exit' };
   }
+  // Hands that hold on do nothing else.
+  if (player.climbing) return null;
+  const { generator, stash } = heartOf(state.town);
   const range = INTERACT_RANGE ** 2;
+  const around = surroundings(state);
   let unavailable: Interaction | null = null;
 
-  const reachable = (at: Standing): boolean => canReach(player, at);
+  const reachable = (at: Standing): boolean => canReach(player, at, around);
 
   const downed = nearest(state.players, player, range, (other, id) => {
     return id !== sessionId && other.status === 'downed' && reachable(other);
   });
   if (downed !== null) return { type: 'revive', id: downed };
+  // Nothing else is ever up there.
+  if (heightAbove(player) > BITE_HEIGHT) return useLadder(state, player, around);
 
-  if (distanceToStructure(player, GENERATOR) <= INTERACT_RANGE) {
+  if (distanceToStructure(player, generator) <= INTERACT_RANGE) {
     const broken = state.scrapDelivered < state.scrapRequired;
     if (broken && countOf(player, 'scrap') > 0) return { type: 'repair' };
     if (countOf(player, 'fuel') > 0) return { type: 'refuel' };
@@ -105,37 +162,47 @@ export function findInteraction(
   });
   if (item !== null) return { type: 'pickUp', id: item };
 
-  const atWater = WATER_SOURCES.some((source) => {
+  const atWater = WATER_POINTS.some((source) => {
     return (
       distanceToStructure(player, source) <= INTERACT_RANGE &&
       reachable(nearestEdge(source, player))
     );
   });
-  if (atWater && countOf(player, 'emptyBottle') > 0) return { type: 'refill' };
+  if (atWater && hasEmpty(player)) return { type: 'refill' };
 
-  const vehicle = nearestVehicle(state.vehicles, player);
+  const faced = facedThing(state, player, around);
+  if (faced?.ahead) {
+    const use = useFaced(state, player, faced);
+    if (use && use.type !== 'unavailable') return use;
+    unavailable ??= use;
+  }
+
+  const vehicle = nearestVehicle(state.vehicles, player, around);
   if (vehicle) {
     const use = useVehicle(vehicle, player, state.players);
     if (use.type !== 'unavailable') return use;
     unavailable ??= use;
   }
 
-  if (distanceToStructure(player, STASH) <= INTERACT_RANGE) return { type: 'stash' };
+  if (distanceToStructure(player, stash) <= INTERACT_RANGE) return { type: 'stash' };
 
-  for (const id of BARRICADE_IDS) {
-    if (distanceToStructure(player, BARRICADES[id]) > INTERACT_RANGE) continue;
-    const health = state.barricades.get(id) ?? 0;
-    if (health >= BARRICADE_MAX_HEALTH) {
-      // A new plate would mostly be wasted while more than half of the old one is left.
-      const fits = health <= REINFORCED_MAX_HEALTH - PLATE_HEALTH / 2;
-      if (fits && countOf(player, 'steelPlate') > 0) return { type: 'plate', id };
-      continue;
-    }
-    if (countOf(player, 'wood') > 0) return { type: 'barricade', id };
-    unavailable ??= { type: 'unavailable', reason: 'needsWood' };
+  if (faced && !faced.ahead) {
+    const use = useFaced(state, player, faced);
+    if (use && use.type !== 'unavailable') return use;
+    unavailable ??= use;
   }
 
-  if (atTable(player)) return { type: 'table' };
+  if (atTable(state.town, player)) return { type: 'table' };
+
+  for (const { id, box } of SALVAGE.values()) {
+    if (distanceToStructure(player, box) > INTERACT_RANGE) continue;
+    if (state.stripped.get(id) !== undefined || !reachable(nearestEdge(box, player))) continue;
+    return { type: 'salvage', id };
+  }
+
+  const ladder = useLadder(state, player, around);
+  if (ladder && ladder.type !== 'unavailable') return ladder;
+  unavailable ??= ladder;
 
   if (nearest(state.items, player, range, reachable) !== null) {
     unavailable ??= { type: 'unavailable', reason: 'noRoom' };
@@ -144,14 +211,145 @@ export function findInteraction(
   return unavailable;
 }
 
-/** The stash or the trunk that a player stands at, to move things into and out of. */
+/** Whether something in the bag can be filled at a tap. */
+export function hasEmpty({ slots }: Pick<Outfit, 'slots'>): boolean {
+  for (let index = 0; index < slots.length; index += 1) {
+    const slot = slots[index];
+    if (slot?.kind === 'emptyBottle' || slot?.kind === 'emptyCanteen') return true;
+    if (slot?.kind === 'canteen' && slot.loaded > 0) return true;
+  }
+  return false;
+}
+
+/** Taking a ladder away, or putting up the one in the bag. */
+function useLadder(
+  { ladders }: Pick<InteractionState, 'ladders'>,
+  player: Looking & Outfit,
+  around: Surroundings,
+): Interaction | null {
+  const id = ladderInReach(player, ladders);
+  if (countOf(player, 'ladder') === 0) {
+    if (id === null) return null;
+    if (canPickUp(player, 'ladder')) return { type: 'takeLadder', id };
+    return { type: 'unavailable', reason: 'noRoom' };
+  }
+  const spot = id === null ? findLadderSpot(player, around) : null;
+  if (spot === 'tooHigh') return { type: 'unavailable', reason: 'tooHigh' };
+  return spot ? { type: 'raiseLadder' } : null;
+}
+
+/** A door, window or container that someone looks at. */
+type Faced = (
+  | { readonly type: 'opening'; readonly opening: Opening }
+  | { readonly type: 'container'; readonly container: Container }
+) & {
+  /** Right in front, and not only somewhere there. */
+  readonly ahead: boolean;
+};
+
+/** What a player means who looks somewhere: the first thing in that direction, or else the least far beside it. */
+function facedThing(
+  state: Pick<InteractionState, 'built' | 'builtVersion'>,
+  player: Looking,
+  around: Surroundings,
+): Faced | null {
+  const direction = directionFromAngles(player.yaw, 0);
+  let best: Faced | null = null;
+  let bestScore = Infinity;
+  const consider = (box: Structure, faced: (ahead: boolean) => Faced): void => {
+    const distance = distanceToStructure(player, box);
+    if (distance > OPENING_REACH) return;
+    const height = ((box.base ?? 0) + box.height) / 2;
+    const hit = rayBox({ x: player.x, y: height, z: player.z }, direction, box);
+    const [dx, dz] = [box.x - player.x, box.z - player.z];
+    const cosine = (dx * direction.x + dz * direction.z) / (Math.hypot(dx, dz) || 1);
+    if (hit === null && cosine < Math.cos(FACING)) return;
+    // What is straight ahead always comes before what is beside it.
+    const score = hit ?? 2 * OPENING_REACH - cosine;
+    if (score >= bestScore || !canReach(player, nearestEdge(box, player), around)) return;
+    bestScore = score;
+    best = faced(hit !== null);
+  };
+  for (const opening of openingsNear(player, state)) {
+    consider(opening.passage, (ahead) => ({ type: 'opening', opening, ahead }));
+  }
+  for (const container of containersNear(player)) {
+    consider(container.box, (ahead) => ({ type: 'container', container, ahead }));
+  }
+  return best;
+}
+
+function useFaced(
+  state: Pick<InteractionState, 'openings' | 'containers' | 'locks' | 'clues' | 'built'>,
+  player: Looking & Outfit,
+  faced: Faced,
+): Interaction | null {
+  if (faced.type === 'container') {
+    const { id } = faced.container;
+    if (state.containers.get(id) !== undefined) return { type: 'container', id };
+    return useLock(state, player, id) ?? { type: 'search', id };
+  }
+  const { opening } = faced;
+  const { id } = opening;
+  const view = openingAt(state.openings, id);
+  if (opening.kind === 'wall' || opening.kind === 'barricade') {
+    if (view.health >= opening.health) return null;
+    const material = mendsWith(PARTS[state.built.get(id) as PartId].material);
+    return countOf(player, material) > 0
+      ? { type: 'fix', id, with: material }
+      : { type: 'unavailable', reason: material === 'wood' ? 'mendWood' : 'mendScrap' };
+  }
+  if (opening.kind === 'door' && view.health <= 0) {
+    const door = (['metalDoor', 'woodenDoor'] as const).find((kind) => countOf(player, kind) > 0);
+    if (door) return { type: 'hang', id, door };
+  }
+  const wanted = boardsWanted(view);
+  const board = wanted && countOf(player, wanted) > 0 ? wanted : null;
+  const isDoor = opening.kind === 'door' && view.health > 0;
+  if (!isDoor) {
+    if (board) return { type: 'board', id, board };
+    return wanted === 'wood' ? { type: 'unavailable', reason: 'needsWood' } : null;
+  }
+  const lock = view.open ? null : useLock(state, player, opening.building);
+  if (lock) return lock;
+  // Nobody can close a door on themselves.
+  const isInside = distanceToStructure(player, opening.passage) < PLAYER_RADIUS;
+  if (view.open && isInside) return board ? { type: 'board', id, board } : null;
+  return { type: 'door', id, open: view.open, board };
+}
+
+/** How to deal with a lock, or null when there is none. */
+function useLock(
+  { locks, clues }: Pick<InteractionState, 'locks' | 'clues'>,
+  player: Outfit,
+  id: string,
+): Interaction | null {
+  const kind = locks.get(id);
+  if (kind === undefined) return null;
+  if (kind === 'pin') return { type: 'keypad', id };
+  if (clues.get(id) !== undefined) return { type: 'openLock', id };
+  if (countOf(player, 'crowbar') > 0) return { type: 'pry', id };
+  return { type: 'unavailable', reason: 'locked', id };
+}
+
+/** The stash, trunk or open container that a player stands at, to move things into and out of. */
 export function storageAt(
-  { vehicles }: Pick<InteractionState, 'vehicles'>,
-  player: Standing & Pick<Rider, 'vehicle'>,
-): { type: 'stash' } | { type: 'trunk'; id: VehicleKind } | null {
-  if (player.vehicle !== '') return null;
-  if (distanceToStructure(player, STASH) <= INTERACT_RANGE) return { type: 'stash' };
-  const vehicle = nearestVehicle(vehicles, player);
+  state: Pick<InteractionState, 'town' | 'vehicles' | 'containers' | keyof Changes>,
+  player: Looking & Pick<Rider, 'vehicle'>,
+):
+  | { type: 'stash' }
+  | { type: 'trunk'; id: VehicleKind }
+  | { type: 'container'; id: string }
+  | null {
+  const { town, vehicles, containers } = state;
+  if (player.vehicle !== '' || player.climbing || heightAbove(player) > BITE_HEIGHT) return null;
+  if (distanceToStructure(player, heartOf(town).stash) <= INTERACT_RANGE) return { type: 'stash' };
+  const around = surroundings(state);
+  const faced = facedThing(state, player, around);
+  if (faced?.type === 'container' && containers.get(faced.container.id) !== undefined) {
+    return { type: 'container', id: faced.container.id };
+  }
+  const vehicle = nearestVehicle(vehicles, player, around);
   if (!vehicle || vehicle.locked || !isBehind(vehicle, player)) return null;
   return { type: 'trunk', id: vehicle.kind };
 }
@@ -191,10 +389,6 @@ export function isGeneratorRunning(state: {
   );
 }
 
-function canReach(from: Standing, at: Standing): boolean {
-  return hasLineOfSight(from, at, REACH_HEIGHT);
-}
-
 /** Where someone stands along a vehicle, from -0.5 at its back to 0.5 at its front. */
 function placeAlong(vehicle: VehicleView, at: Point): number {
   return toVehicle(vehicle, at).z / VEHICLES[vehicle.kind].length;
@@ -205,13 +399,17 @@ function isBehind(vehicle: VehicleView, at: Point): boolean {
 }
 
 /** The nearest vehicle in reach, but not through a wall. */
-function nearestVehicle(vehicles: ReadableMap<VehicleView>, from: Standing): VehicleView | null {
+function nearestVehicle(
+  vehicles: ReadableMap<VehicleView>,
+  from: Standing,
+  around: Surroundings,
+): VehicleView | null {
   let best: VehicleView | null = null;
   let bestDistance: number = VEHICLE_REACH;
   vehicles.forEach((vehicle) => {
     for (const { x, z, radius } of bodyOf(vehicle.kind, vehicle)) {
       const distance = Math.sqrt(distanceSquared(from, { x, z })) - radius;
-      if (distance > bestDistance || !canReach(from, vehicle)) continue;
+      if (distance > bestDistance || !canReach(from, vehicle, around)) continue;
       bestDistance = distance;
       best = vehicle;
     }

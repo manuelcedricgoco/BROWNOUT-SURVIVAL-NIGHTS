@@ -8,9 +8,16 @@ export type ControlAction =
   | { type: 'heal' }
   | { type: 'loadBatteries' }
   | { type: 'nextWeapon' }
+  /** Takes something in hand to throw it, or puts it away. */
+  | { type: 'throw' }
+  | { type: 'shout' }
   /** Pressing the interact button, as opposed to holding it. */
   | { type: 'interact' }
   | { type: 'inventory' }
+  | { type: 'map' }
+  /** Opens the list of what can be built, or stops building. */
+  | { type: 'build' }
+  | { type: 'stopBuilding' }
   | { type: 'menu' };
 
 /** What the player is asking for right now, whichever device they use. */

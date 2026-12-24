@@ -1,25 +1,37 @@
 import {
-  BARRICADES,
+  CONTAINER_NAMES,
+  CONTAINERS,
   driverOf,
   findInteraction,
+  findOpening,
   isDriver,
   ITEMS,
   refuelProblem,
+  roofUnder,
+  SALVAGE,
+  surroundings,
   VEHICLES,
+  type Board,
   type Interaction,
   type PlayerState,
   type RefuelProblem,
   type SurvivalState,
 } from '@brownout/shared';
+import { lockedThing } from './locks';
 
 type Unavailable = Interaction & { type: 'unavailable' };
 
-const MISSING: Readonly<Record<Exclude<Unavailable['reason'], 'needsKey' | 'tooFast'>, string>> = {
+const MISSING: Readonly<
+  Record<Exclude<Unavailable['reason'], 'needsKey' | 'tooFast' | 'locked'>, string>
+> = {
   needsScrap: 'The generator is broken. Bring scrap to repair it.',
   needsFuel: 'The generator needs fuel.',
   needsWood: 'Wood is needed to board this up.',
   noRoom: 'You cannot carry more of this.',
-  needsBottle: 'Empty bottles can be filled here.',
+  mendWood: 'Wood mends this.',
+  mendScrap: 'Scrap mends this.',
+  needsBottle: 'Empty bottles and canteens can be filled here.',
+  tooHigh: 'This roof is too high for the ladder.',
   noSeat: 'Every seat is taken.',
   wrecked: 'A wreck. Scrap repairs it.',
 };
@@ -43,7 +55,7 @@ export function interactionPrompt(
     const text = missing(interaction);
     return text === null ? null : { text, available: false };
   }
-  return { text: describe(state, interaction), available: true };
+  return { text: describe(state, interaction, player.y < 1), available: true };
 }
 
 /** The same with the key or button to press, for the middle of the screen. */
@@ -87,6 +99,10 @@ export const REFUEL_PROBLEMS: Readonly<Record<RefuelProblem, string>> = {
 /** Null for what would be in the way all the time one is driving. */
 function missing(interaction: Unavailable): string | null {
   if (interaction.reason === 'tooFast') return null;
+  if (interaction.reason === 'locked') {
+    const place = lockedThing(interaction.id)?.place;
+    return `Locked. Find the key${place ? ` in ${place}` : ' nearby'}, or a crowbar.`;
+  }
   if (interaction.reason !== 'needsKey') return MISSING[interaction.reason];
   return `Locked. Find the ${VEHICLES[interaction.id].name} key.`;
 }
@@ -94,6 +110,7 @@ function missing(interaction: Unavailable): string | null {
 function describe(
   state: SurvivalState,
   interaction: Exclude<Interaction, { type: 'unavailable' }>,
+  onGround: boolean,
 ): string {
   switch (interaction.type) {
     case 'revive':
@@ -102,12 +119,35 @@ function describe(
       return `Hold to repair the generator (${state.scrapDelivered}/${state.scrapRequired})`;
     case 'refuel':
       return 'Hold to refuel the generator';
-    case 'barricade':
-      return `Hold to board up the ${BARRICADES[interaction.id].name}`;
-    case 'plate':
-      return `Hold to bolt a steel plate over the ${BARRICADES[interaction.id].name}`;
+    case 'board':
+      return `Hold to ${BOARDING[interaction.board]} the ${nameOf(state, interaction.id)}`;
+    case 'door': {
+      const { id, open, board } = interaction;
+      const hold = board === null ? '' : `. ${HOLDING[board]}`;
+      return `${open ? 'Close' : 'Open'} the ${nameOf(state, id)}${hold}`;
+    }
+    case 'openLock':
+      return `Hold to unlock the ${lockedThing(interaction.id)?.name ?? 'door'}`;
+    case 'pry':
+      return `Hold to pry the ${lockedThing(interaction.id)?.name ?? 'door'} open. It is loud.`;
+    case 'keypad':
+      return 'Use the keypad';
+    case 'search':
+      return `Hold to open the ${containerName(interaction.id)}`;
+    case 'container':
+      return `Look into the ${containerName(interaction.id)}`;
     case 'refill':
-      return 'Hold to refill bottles';
+      return 'Hold to fill bottles and canteens';
+    case 'salvage':
+      return `Hold to take scrap from the ${SALVAGE.get(interaction.id)?.kind ?? 'heap'}. It is loud.`;
+    case 'hang':
+      return `Hold to hang the ${ITEMS[interaction.door].name.toLowerCase()}`;
+    case 'fix':
+      return `Hold to mend the ${nameOf(state, interaction.id)} with ${interaction.with}`;
+    case 'raiseLadder':
+      return 'Hold to put up the ladder';
+    case 'takeLadder':
+      return onGround ? 'Take the ladder. Walk against it to climb.' : 'Take the ladder';
     case 'stash':
       return 'Open the team stash';
     case 'table':
@@ -135,6 +175,35 @@ function describe(
       return `Pick up ${ITEMS[item.kind].name}${count}`;
     }
   }
+}
+
+const BOARDING: Readonly<Record<Board, string>> = {
+  wood: 'board up',
+  steelPlate: 'bolt a steel plate over',
+};
+
+/** The same at a door, which a tap opens. */
+const HOLDING: Readonly<Record<Board, string>> = {
+  wood: 'Hold to board it up',
+  steelPlate: 'Hold to bolt a steel plate over it',
+};
+
+function nameOf(state: SurvivalState, opening: string): string {
+  return findOpening(state, opening)?.name ?? 'door';
+}
+
+function containerName(id: string): string {
+  const kind = CONTAINERS.get(id)?.kind;
+  return kind ? CONTAINER_NAMES[kind] : 'container';
+}
+
+/** Told to whoever stands on a roof that will not hold much longer. */
+export function roofWarning(state: SurvivalState, player: PlayerState): string {
+  if (player.status === 'dead' || player.vehicle !== '') return '';
+  const roof = roofUnder(player, player.y, surroundings(state));
+  if (!roof) return '';
+  const health = state.roofs.get(roof.id) ?? roof.strength;
+  return health <= roof.strength / 2 ? 'The roof is giving way' : '';
 }
 
 /** What is wrong with a player, or nothing. */

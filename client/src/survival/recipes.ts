@@ -20,6 +20,7 @@ const ANSWER_MS = 700;
 const PLURALS: Partial<Readonly<Record<RecipeId, string>>> = {
   bandage: 'bandages',
   molotov: 'molotov cocktails',
+  nails: 'nails',
   pistolAmmo: 'pistol rounds',
   shotgunAmmo: 'shotgun shells',
 };

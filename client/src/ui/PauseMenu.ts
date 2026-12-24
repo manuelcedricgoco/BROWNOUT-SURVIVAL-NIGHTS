@@ -13,14 +13,18 @@ const DESKTOP_KEYS: readonly (readonly [string, string])[] = [
   ['WASD', 'Move or steer'],
   ['Shift', 'Sprint'],
   ['Space', 'Jump'],
-  ['Mouse', 'Aim and attack'],
+  ['Mouse', 'Aim and attack, or sound the horn'],
   ['E', 'Interact'],
   ['Tab', 'Bag'],
+  ['G', 'Map'],
   ['1 to 6', 'Use a quick slot'],
   ['Q', 'Next weapon'],
-  ['R', 'Reload, or refuel a vehicle'],
+  ['T', 'Take something to throw, or put it away'],
+  ['C', 'Shout to teammates; the dead hear it too'],
+  ['B', 'Build, or stop building'],
+  ['R', 'Reload, refuel a vehicle, or turn what you build'],
   ['F', 'Flashlight or headlights'],
-  ['H, B', 'Heal, load batteries'],
+  ['H, L', 'Heal, load batteries'],
   ['M, N', 'Microphone, speaker'],
   ['V', 'Hold to talk'],
   ['Esc', 'This menu'],
@@ -36,6 +40,9 @@ export class PauseMenu {
   constructor(options: {
     settings: Settings;
     changeSettings: (settings: Settings) => void;
+    /** Whether the dead hear the microphone. */
+    attracts: boolean;
+    setAttracts: (attracts: boolean) => void;
     resume: () => void;
     leave: () => void;
     logout: () => void;
@@ -62,6 +69,10 @@ export class PauseMenu {
     frameRate.checked = settings.showPerformance;
     frameRate.addEventListener('change', () => change({ showPerformance: frameRate.checked }));
 
+    const attracts = el('input', { attributes: { type: 'checkbox' } });
+    attracts.checked = options.attracts;
+    attracts.addEventListener('change', () => options.setAttracts(attracts.checked));
+
     this.touchOnly = [
       slider(
         'Button size',
@@ -72,7 +83,7 @@ export class PauseMenu {
       ),
       el('p', {
         class: 'muted',
-        text: 'Move with your left thumb; tap Sprint, or push well past the stick, to run. Tap a slot at the bottom to use what is in it. Drag anywhere else to look around. You can keep aiming while you hold Attack. In a vehicle, the stick is throttle, brake and steering.',
+        text: 'Move with your left thumb; tap Sprint, or push well past the stick, to run. Tap a slot at the bottom to use what is in it. Drag anywhere else to look around. You can keep aiming while you hold Attack. Throw takes something in hand, and Attack throws it. In a vehicle, the stick is throttle, brake and steering.',
       }),
     ];
     this.desktopOnly = [
@@ -95,6 +106,10 @@ export class PauseMenu {
       slider('Volume', settings.volume, 0, 1, (volume) => change({ volume })),
       el('label', { class: 'field' }, [el('span', { text: 'Graphics' }), quality]),
       el('label', { class: 'check' }, [frameRate, el('span', { text: 'Show frame rate' })]),
+      el('label', { class: 'check' }, [
+        attracts,
+        el('span', { text: 'The dead hear my microphone' }),
+      ]),
       ...this.touchOnly,
       ...this.desktopOnly,
       el('div', { class: 'row' }, [

@@ -1,12 +1,12 @@
-import { BARRICADE_IDS, type SurvivalState } from '@brownout/shared';
+import { BARRICADE_IDS, openingAt, safehouseOpening, type SurvivalState } from '@brownout/shared';
 
 export interface Objective {
   readonly text: string;
   readonly done: boolean;
 }
 
-/** Long enough to walk back from the furthest place, for whoever leaves at once. */
-const DUSK_WARNING_SECONDS = 45;
+/** Long enough to come back from the next town, for whoever leaves at once. */
+const DUSK_WARNING_SECONDS = 75;
 
 /** What to tell everyone shortly before dusk, or null while there is time. */
 export function duskWarning({
@@ -23,7 +23,9 @@ export function currentObjectives(state: SurvivalState): Objective[] {
   if (phase === 'lobby' || phase === 'ended') return [];
   if (phase === 'dawn') return [{ text: 'You made it. Catch your breath.', done: true }];
 
-  const boarded = BARRICADE_IDS.filter((id) => (state.barricades.get(id) ?? 0) > 0).length;
+  const boarded = BARRICADE_IDS.filter((side) => {
+    return openingAt(state.openings, safehouseOpening(state.town, side)).boards > 0;
+  }).length;
   const objectives: Objective[] = [
     {
       text: `Repair the generator with scrap ${state.scrapDelivered}/${state.scrapRequired}`,

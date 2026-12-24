@@ -1,0 +1,280 @@
+/* The map of the island, in the lobby and during a match */
+
+.island-map {
+  position: relative;
+  flex: none;
+  aspect-ratio: 880 / 1248;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  overflow: hidden;
+  background: #1c2f36;
+}
+
+.game .island-map canvas {
+  position: static;
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+/* The lobby: the island beside the people, or above them where it is narrow. */
+
+.lobby {
+  display: grid;
+  grid-template-columns: 17rem minmax(0, 1fr);
+  grid-template-rows: auto auto 1fr;
+  align-items: start;
+  gap: 0.8rem 1.4rem;
+  width: min(94%, 45rem);
+}
+
+.lobby > :is(h2, .room-code) {
+  grid-column: 2;
+}
+
+.lobby .town-choice {
+  grid-area: 1 / 1 / span 3 / 1;
+}
+
+.lobby > .lobby-people {
+  grid-column: 2;
+}
+
+.lobby-people,
+.town-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+}
+
+.town-about p {
+  margin: 0;
+}
+
+.town-about p:first-child {
+  display: flex;
+  justify-content: space-between;
+}
+
+.difficulty {
+  text-transform: capitalize;
+  color: var(--lamp);
+}
+
+.difficulty[data-difficulty='easy'] {
+  color: var(--stamina);
+}
+
+.difficulty[data-difficulty='hard'] {
+  color: #ff8d78;
+}
+
+/* The button is as large as a finger; only the dot in its middle and the name show. */
+.game .map-town {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  min-height: 0;
+  padding: 0;
+  transform: translate(-50%, -50%);
+  background: none;
+  border: 0;
+  color: var(--text);
+}
+
+.map-town::before {
+  content: '';
+  width: 0.8rem;
+  height: 0.8rem;
+  background: var(--night);
+  border: 2px solid var(--text);
+  border-radius: 2px;
+}
+
+.map-town span {
+  position: absolute;
+  top: calc(50% + 0.5rem);
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.map-town span,
+.map-mark b {
+  font: 600 0.72rem/1.2 var(--display);
+  letter-spacing: 0.02em;
+  text-shadow:
+    0 0 3px #000,
+    0 0 3px #000,
+    0 0 2px #000;
+}
+
+.map-town:hover:not(:disabled)::before {
+  background: var(--muted);
+}
+
+.map-town:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
+.map-town[aria-pressed='true'] {
+  color: var(--lamp);
+  z-index: 1;
+}
+
+.map-town[aria-pressed='true']::before {
+  background: var(--lamp);
+  border-color: var(--night);
+  outline: 2px solid var(--lamp);
+}
+
+/* During a match the whole island fits on a screen that is high enough. A phone scrolls instead. */
+
+.map-panel {
+  /* Its height is that of the screen less the heading. */
+  width: min(94%, max(26rem, (94vh - 7rem) * 0.705 + 2.8rem));
+}
+
+/* Stays on the screen while the map scrolls below it. */
+.map-panel .inventory-head {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--panel);
+}
+
+.map-mark {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+.map-mark b {
+  position: absolute;
+  left: 0;
+  transform: translate(-50%, 0.3rem);
+  white-space: nowrap;
+}
+
+.map-mark i {
+  position: absolute;
+  left: -0.25rem;
+  top: -0.25rem;
+  width: 0.5rem;
+  height: 0.5rem;
+}
+
+.map-mark.town i {
+  display: none;
+}
+
+.map-mark.town b {
+  transform: translate(-50%, -110%);
+  font-size: 0.95rem;
+  text-transform: uppercase;
+}
+
+.map-mark.place i {
+  background: var(--text);
+  border: 1px solid var(--night);
+}
+
+.map-mark.place b {
+  color: #d9d3c2;
+  font-weight: 400;
+}
+
+.map-mark.safehouse {
+  color: var(--lamp);
+}
+
+.map-mark.safehouse i {
+  background: var(--lamp);
+  border: 1px solid var(--night);
+  transform: rotate(45deg);
+}
+
+.map-mark.vehicle {
+  color: #9fd0e6;
+}
+
+.map-mark.vehicle i {
+  background: #9fd0e6;
+  border: 1px solid var(--night);
+  border-radius: 50%;
+}
+
+.map-mark.clue {
+  color: #f2d15c;
+}
+
+.map-mark.clue i {
+  left: -0.2rem;
+  width: 0.4rem;
+  background: #f2d15c;
+  border: 1px solid var(--night);
+}
+
+.map-clues {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0.7rem 0 0;
+  padding: 0;
+  color: #f2d15c;
+  list-style: none;
+}
+
+.map-clues:empty {
+  display: none;
+}
+
+.map-mark:is(.teammate, .me) {
+  color: var(--stamina);
+  z-index: 1;
+}
+
+/* An arrow that points north until it is turned. */
+.map-mark:is(.teammate, .me) i {
+  left: -0.45rem;
+  top: -0.55rem;
+  width: 0.9rem;
+  height: 1.1rem;
+  background: currentcolor;
+  clip-path: polygon(50% 0, 100% 100%, 50% 76%, 0 100%);
+}
+
+.map-mark.me {
+  color: #fff;
+  z-index: 2;
+}
+
+.map-mark:is(.teammate, .me) b {
+  transform: translate(-50%, 0.6rem);
+}
+
+@media (max-height: 520px) and (min-width: 560px) {
+  .game .lobby {
+    grid-template-columns: 11.5rem minmax(0, 1fr);
+    width: min(94%, 40rem);
+  }
+
+  .map-panel {
+    width: min(94%, 38rem);
+  }
+}
+
+@media (max-width: 559px) {
+  .lobby {
+    display: flex;
+    width: min(94%, 24rem);
+  }
+
+  .lobby .town-choice .island-map {
+    align-self: center;
+    width: min(100%, 15rem);
+  }
+}

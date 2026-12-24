@@ -15,7 +15,7 @@ const DARKNESS = 0.1;
 const STEP = 4;
 /** Below this the sun is too weak for its shadows to be seen, so they are not drawn. */
 const FAINTEST_SUN = 0.2;
-const CASTERS = ['district-', 'zombie-', 'teammate-', 'vehicle-body', 'vehicle-wheel'];
+const CASTERS = ['district-', 'fitting-', 'zombie-', 'teammate-', 'vehicle-body', 'vehicle-wheel'];
 
 /** Real shadows from the sun, for devices that can afford drawing the town a second time. */
 export class SunShadows {

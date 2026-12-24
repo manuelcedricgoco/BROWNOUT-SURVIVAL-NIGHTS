@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
+  safehouseOpening,
   BARRICADE_IDS,
   BARRICADES,
   bodyOf,
@@ -31,6 +32,8 @@ import {
   simulation,
   standAt,
   vehicle,
+  boardUp,
+  darken,
 } from './garage.js';
 
 beforeEach(newMatch);
@@ -207,12 +210,15 @@ describe('an engine', () => {
   /** Whether a zombie this far from the police car comes to look. */
   function isHeard(distance: number, prepare: () => void): boolean {
     newMatch();
+    darken(simulation);
     onRoad('policeCar', 0, -60);
     prepare();
-    const zombie = spawn('walker', -63 - distance, -60);
-    zombie.state.yaw = -Math.PI / 2;
+    // Down the road, with nothing in between, and looking the other way.
+    const zombie = spawn('walker', -63, -60 - distance);
+    zombie.state.yaw = Math.PI;
     play(0.3);
-    return zombie.state.mode === 'investigate';
+    // Once it turned round it may see who sits in it.
+    return zombie.state.mode !== 'idle';
   }
 
   it('is heard while driving, half as far while standing, and not without a driver', () => {
@@ -331,6 +337,7 @@ describe('the dead', () => {
 
   it('charge into the body of a car too', () => {
     newMatch();
+    darken(simulation);
     board('policeCar', ana);
     onRoad('policeCar', 0, -60);
     spawn('carabao', -63, -72);
@@ -482,7 +489,9 @@ describe('nights', () => {
       z: z + outside[1]!,
       yaw: opening === 'side' ? 0 : Math.PI / 2,
     });
-    for (const id of BARRICADE_IDS) if (id !== opening) state.barricades.set(id, 180);
+    for (const id of BARRICADE_IDS) {
+      if (id !== opening) boardUp(match, safehouseOpening('dalisay', id));
+    }
     Object.assign(player!.state, { x: 0, z: -17 });
     const isInside = (): boolean =>
       [...match.world.zombies.values()].some(

@@ -3,6 +3,8 @@ import {
   floorHeight,
   PLAYER_EYE_HEIGHT,
   raycastStructures,
+  surroundings,
+  type Changes,
   type SurvivalState,
 } from '@brownout/shared';
 import type { CameraView } from '../scenes/TownScene';
@@ -28,6 +30,7 @@ export class Spectator {
 
   /** Behind and above the teammate, but never on the other side of a wall. */
   view(
+    state: Changes,
     position: { readonly x: number; readonly y: number; readonly z: number },
     yaw: number,
     pitch: number,
@@ -39,7 +42,9 @@ export class Spectator {
     const back = { x: -forward.x, y: -forward.y, z: -forward.z };
     const distance = Math.max(
       0.3,
-      raycastStructures(eye, back, riding ? RIDING.distance : DISTANCE) - 0.3,
+      raycastStructures(
+        ...([eye, back, riding ? RIDING.distance : DISTANCE, surroundings(state)] as const),
+      ) - 0.3,
     );
     const [x, z] = [eye.x + back.x * distance, eye.z + back.z * distance];
     return {

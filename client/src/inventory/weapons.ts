@@ -1,4 +1,5 @@
 import {
+  CANTEEN_DRINKS,
   CONSUMABLES,
   countOf,
   heldWeapon,
@@ -67,13 +68,17 @@ export function slotActionLabel(kind: ItemKind): 'Hold' | 'Eat' | 'Drink' | 'Use
   if (isWeaponItem(kind)) return 'Hold';
   if (isClothing(kind) || isVest(kind) || isBackpack(kind)) return 'Wear';
   if (!isConsumable(kind)) return null;
-  if (kind === 'water' || kind === 'energyDrink') return 'Drink';
+  if (['water', 'canteen', 'energyDrink'].includes(kind)) return 'Drink';
   return CONSUMABLES[kind].hunger === undefined ? 'Use' : 'Eat';
 }
 
 export function describeSlot({ kind, quantity, loaded }: Readonly<Slot>): string {
   if (kind === '') return 'Empty';
   const count = quantity > 1 ? ` x${quantity}` : '';
+  if (kind === 'canteen') {
+    const left = CANTEEN_DRINKS - loaded;
+    return `${ITEMS[kind].name}, ${left} ${left === 1 ? 'drink' : 'drinks'} left`;
+  }
   return ITEMS[kind].name + count + (isGun(kind) ? `, ${loaded} loaded` : '');
 }
 

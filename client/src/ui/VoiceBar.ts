@@ -1,5 +1,5 @@
 import type { VoiceView } from '../voice/VoiceChat';
-import { describeTrouble, PRIVACY_NOTICE } from '../voice/words';
+import { DEAD_NOTICE, describeTrouble, PRIVACY_NOTICE } from '../voice/words';
 import { button, el, setText } from './dom';
 import { voiceIcon } from './icons';
 
@@ -86,26 +86,37 @@ export class VoiceBar {
     if (text !== this.shown.text) this.shown = { text, until: now + TROUBLE_MS };
     // It must be read, but not cover the street for the rest of the night.
     const open = trouble !== null && now < this.shown.until;
-    const key = JSON.stringify([view.microphone, view.speaker, view.asking, trouble, open]);
+    const key = JSON.stringify([
+      ...[view.microphone, view.speaker, view.asking, view.attracting],
+      ...[trouble, open],
+    ]);
     if (key === this.key) return;
     this.key = key;
     show(this.microphone, 'microphone', view.microphone, MICROPHONE_STATES[view.microphone]);
+    this.microphone.classList.toggle('attracting', view.attracting);
+    if (view.attracting) {
+      this.microphone.append(voiceIcon('ear', true));
+      this.microphone.title += '. The dead can hear you.';
+    }
     show(this.speaker, 'speaker', view.speaker, SPEAKER_STATES[view.speaker]);
     this.hold.classList.toggle('held', view.microphone === 'talking');
     // Whoever is on all the time has nothing to hold.
     this.hold.hidden = view.microphone === 'on' || view.microphone === 'waiting';
 
-    this.notice.hidden = !view.asking && !open;
-    this.more.hidden = view.asking || trouble === null || open;
-    this.notice.classList.toggle('trouble', !view.asking);
-    setText(this.text, view.asking ? PRIVACY_NOTICE : text);
+    const asking = view.asking !== null;
+    this.notice.hidden = !asking && !open;
+    this.more.hidden = asking || trouble === null || open;
+    this.notice.classList.toggle('trouble', !asking);
+    const question =
+      view.asking === 'microphone' ? `${PRIVACY_NOTICE} ${DEAD_NOTICE}` : PRIVACY_NOTICE;
+    setText(this.text, asking ? question : text);
     setText(
       this.hint,
-      view.asking ? 'Press the same key again to agree.' : 'Esc frees the mouse for this button.',
+      asking ? 'Press the same key again to agree.' : 'Esc frees the mouse for this button.',
     );
-    this.hint.hidden = !view.asking && !trouble?.canRetry;
-    this.questionButtons.hidden = !view.asking;
-    this.retryButton.hidden = view.asking || !trouble?.canRetry;
+    this.hint.hidden = !asking && !trouble?.canRetry;
+    this.questionButtons.hidden = !asking;
+    this.retryButton.hidden = asking || !trouble?.canRetry;
   }
 
   private showTrouble(): void {

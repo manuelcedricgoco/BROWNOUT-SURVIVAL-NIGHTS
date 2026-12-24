@@ -40,17 +40,30 @@ Cooperative first-person zombie survival for PC and Android browsers. npm worksp
 - Vehicles differ only in `VEHICLES` in `shared/src/constants/vehicles.ts` and in their drawing. Riders do not walk: their
   position is their seat's, so move them only through `VehicleSystem`.
 - Recipes are data in `RECIPES` in `shared/src/constants/recipes.ts`; `missingFor` decides what can be made, for the server and the list alike.
+- Whatever is loud goes through `World.makeNoise` with a reach from `NOISE` in `shared/src/constants/hearing.ts`. By day zombies are blind (`isBlinding`), so a test that needs to be seen
+  uses `darken(simulation)` from `garage.ts`. The microphone only ever sends one of three words, never a level or sound.
+- Every door, window and gap is in `OPENINGS` (`shared/src/constants/openings.ts`), every cabinet or crate in `CONTAINERS`. The room state holds only what changed: read it with `openingAt`, and
+  use `surroundings(state)` for walking, sight and flight, never `STRUCTURES` alone. Codes nobody found and the contents of closed containers stay on the server.
+- Doors, windows, boards, containers, locks and ladders are drawn only by `client/src/environment/Fittings.ts`, walls and roofs that players built only by `Constructions.ts`.
 - `findInteraction` in `shared` decides what the interact button does. The server acts on it and the
   client shows its prompt, so change it there.
 - Balance numbers live in `shared/src/constants/`. Bump `PROTOCOL_VERSION` for incompatible changes
   to messages, room state or shared simulation.
 - The display name rule exists in both `shared/src/schemas/messages.ts` and `firebase/firestore.rules`.
-- Every position has one height, from `floorHeight` in `shared`. Never send heights of zombies or items, and never
-  place something to walk on above something else.
+- The ground has one height at every position, from `floorHeight` in `shared`, and zombies and items are always on it: never send their heights. Only players have one of their own. Never place something to
+  walk on above something else, except roofs, which exist only for players, sight and what flies.
+- What can be climbed is `CLIMBABLE` in `shared/src/constants/climbing.ts`. A roof is `ROOFS` (`roofs.ts`) and has to look as `roofHeight` says, as a model and as a simple shape: `client/test/climbing.test.ts` checks it.
+  Nothing taller than a step stands on one, because people would walk through it. Nothing but a roof may be higher than zombies reach (`biteHeight`).
+- The land is only described in `shared/src/constants/island/`: `layout.ts` (towns, places, roads), `shape.ts` (coast, mountains), `plans.ts` (buildings with rooms),
+  `towns.ts`. A match begins in one of six towns: use `heartOf(state.town)` for the safehouse and the generator, never fixed coordinates.
+- Nothing is built, painted or stocked for the whole island at once: the client goes through `Districts`, the server through `LandSystem`.
+- What players build is in `shared/src/constants/building.ts`: parts on squares of 3 m whose ID says where they stand, and houses as lists of parts. `spotAhead` and `whyNot` decide where one goes, for the
+  outline and the server alike. Change `built` only through `BuildingSystem.place` and `remove`, never directly. No built house may be a place to wait out a night.
+- Trees, heaps and wrecks have IDs that follow from the land (`gathering.ts`). The state holds only what was felled or emptied, and a stump blocks the dead where its tree did.
 - The special places, their finds and their residents are in `shared/src/constants/places.ts`; `shared/test/places.test.ts` and
   `server/test/paths.test.ts` check that everything placed there can be reached.
 - Models and textures in `client/src/assets` are made by `npm run assets -- <name>` from `assets-src/blender`; change the script, not
-  the file. The look is cubic, with one picture (`blocks.webp`) for every model; `assets-src/realistic` is an archive.
+  the file. The look is cubic, only vehicles have rounded edges, with one picture (`blocks.webp`) for every model; `assets-src/realistic` is an archive.
   A model is optional: the simple shapes it replaces must stay as a fallback. What stands in the town is listed in
   `client/src/environment/townPieces.ts`; run `npm run assets` after a change there. See `docs/ASSETS.md`, and keep its
   list of missing models honest.

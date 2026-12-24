@@ -68,6 +68,20 @@
   color: #10140f;
 }
 
+/* An ear in the corner while the dead can hear the player. */
+.voice .voice-switch svg + svg {
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  width: 17px;
+  height: 17px;
+  color: #ff8d78;
+}
+
+.voice .voice-switch.attracting {
+  border-color: #ff8d78;
+}
+
 .voice .voice-switch[data-state='waiting'],
 .voice .voice-more {
   border-color: var(--lamp);
@@ -180,7 +194,7 @@
     --voice-room: calc(var(--left) + 44px);
   }
 
-  .game :is(.lobby, .pause, .inventory, .crafting) {
+  .game :is(.lobby, .pause, .inventory, .crafting, .map-panel, .keypad) {
     left: calc(50% + var(--voice-room) / 2);
     max-width: calc(100% - var(--voice-room) - 1rem);
   }
@@ -219,7 +233,7 @@
     flex-direction: row;
   }
 
-  .game :is(.lobby, .pause, .inventory, .crafting) {
+  .game :is(.lobby, .pause, .inventory, .crafting, .map-panel, .keypad) {
     --voice-room: calc(var(--top) + 44px);
     top: calc(50% + var(--voice-room) / 2);
     max-height: calc(100% - var(--voice-room) - 1rem);

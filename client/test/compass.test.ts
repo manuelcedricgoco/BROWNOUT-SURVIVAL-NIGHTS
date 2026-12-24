@@ -1,4 +1,5 @@
 import {
+  HEARTS,
   PLACES,
   SAFEHOUSE,
   VEHICLE_KINDS,
@@ -9,7 +10,7 @@ import {
 } from '@brownout/shared';
 import { describe, expect, it } from 'vitest';
 import { duskWarning } from '../src/survival/objectives';
-import { bearings, PlaceNames, vehicleMarks } from '../src/ui/Compass';
+import { bearings, marksAround, PlaceNames, vehicleMarks } from '../src/ui/Compass';
 
 const DEGREE = Math.PI / 180;
 /** A mark at an angle from north and a distance from the origin. */
@@ -100,7 +101,7 @@ describe('vehicles on the compass', () => {
 describe('names of places', () => {
   it('appear on entering, and not again within 30 seconds', () => {
     const names = new PlaceNames();
-    expect(names.enter(SAFEHOUSE, 0)).toBeNull();
+    expect(names.enter(SAFEHOUSE, 0)).toBe('San Dalisay');
     expect(names.enter(PLACES.hospital, 1)).toBe('San Dalisay Hospital');
     expect(names.enter(PLACES.hospital, 2)).toBeNull();
     expect(names.enter(SAFEHOUSE, 10)).toBeNull();
@@ -111,11 +112,47 @@ describe('names of places', () => {
   });
 });
 
+describe('names of towns', () => {
+  it('appear on arriving from another town, but not on the way back from the fields', () => {
+    const names = new PlaceNames();
+    const between = { x: 13, z: 128 };
+    expect(names.enter(SAFEHOUSE, 0)).toBe('San Dalisay');
+    expect(names.enter(between, 1)).toBeNull();
+    expect(names.enter(SAFEHOUSE, 2)).toBeNull();
+    expect(names.enter(HEARTS.ulap.safehouse, 3)).toBe('Baryo Ulap');
+    expect(names.enter(HEARTS.ulap.safehouse, 4)).toBeNull();
+    expect(names.enter(SAFEHOUSE, 5)).toBe('San Dalisay');
+  });
+});
+
+describe('what the compass shows', () => {
+  it('is the safehouse of the match from everywhere, and the rest within 300 metres', () => {
+    const names = (at: Point) => marksAround(at, 'habagat', []).map(({ name }) => name);
+    const far = names(HEARTS.abuhan.safehouse);
+    expect(far).toContain('Safehouse');
+    expect(far).toContain('Volcano');
+    expect(far).not.toContain('Hospital');
+    expect(names(SAFEHOUSE)).toEqual(
+      expect.arrayContaining(['Safehouse', 'Hospital', 'Baryo Ulap']),
+    );
+    const [home] = marksAround(SAFEHOUSE, 'habagat', []);
+    expect(home?.z).toBeGreaterThan(400);
+  });
+});
+
+describe('a shout', () => {
+  it('is named also when something nearer is in the same direction', () => {
+    const marks = [at('Hospital', 2, 20), { ...at('Ana', 0, 55), urgent: true as const }];
+    const named = bearings(facing(0), marks).filter(({ name }) => name !== '');
+    expect(named.map(({ name }) => name)).toEqual(['Ana']);
+  });
+});
+
 describe('the warning before dusk', () => {
-  it('comes 45 seconds ahead, by day only', () => {
-    expect(duskWarning({ phase: 'day', phaseRemaining: 45.2 })).toBeNull();
-    expect(duskWarning({ phase: 'day', phaseRemaining: 44.95 })).toBe(
-      'Dusk in 45 seconds. Head back.',
+  it('comes 75 seconds ahead, by day only', () => {
+    expect(duskWarning({ phase: 'day', phaseRemaining: 75.2 })).toBeNull();
+    expect(duskWarning({ phase: 'day', phaseRemaining: 74.95 })).toBe(
+      'Dusk in 75 seconds. Head back.',
     );
     // For someone who joins late.
     expect(duskWarning({ phase: 'day', phaseRemaining: 12 })).toBe(

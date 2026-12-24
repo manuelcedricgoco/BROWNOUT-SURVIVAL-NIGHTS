@@ -30,13 +30,17 @@ import {
   TOTAL_NIGHTS,
   VEHICLES,
   WALK_SPEED,
-  WATER_SOURCES,
-  WORLD_HALF_SIZE,
+  WATER_POINTS,
+  limitToWorld,
+  TOWN,
   ZOMBIE_KINDS,
   ZOMBIE_SPAWNS,
   ZOMBIES,
   type GamePhase,
   type ItemKind,
+  type Looking,
+  type LadderView,
+  type OpeningView,
   type MovementState,
   type Outfit,
   type PlayerStatus,
@@ -47,6 +51,7 @@ import {
   type VehicleView,
   type ZombieKind,
 } from '../src/index';
+import { untouched } from './untouched';
 
 const idle = { moveX: 0, moveZ: 0, yaw: 0, sprint: false, jump: false };
 const start: MovementState = {
@@ -59,6 +64,8 @@ const start: MovementState = {
   weakened: false,
   boosted: false,
   slowed: false,
+  climbing: false,
+  gripping: false,
 };
 
 describe('world data', () => {
@@ -72,19 +79,20 @@ describe('world data', () => {
     ['item', ITEM_SPAWNS],
     ['lamp', [...PLAZA_LAMPS, ...STREET_LAMPS]],
   ])('keeps every %s position clear of structures', (name, points) => {
+    const wrong: string[] = [];
     for (const point of points) {
-      expect(Math.max(Math.abs(point.x), Math.abs(point.z))).toBeLessThan(WORLD_HALF_SIZE);
-      for (const structure of STRUCTURES) {
+      const { x, z } = limitToWorld(point, 2);
+      if (x !== point.x || z !== point.z) wrong.push(`${JSON.stringify(point)} is off the map`);
+      for (const structure of TOWN.at(point.x, point.z)) {
         // What is on the other level, above or below, is not in the way.
         const floor = floorHeight(point);
         if (structure.walkOver || (structure.base ?? 0) > floor) continue;
-        expect(
-          distanceToStructure(point, structure),
-          `${JSON.stringify(point)} is too close to ${JSON.stringify(structure)}`,
-          // Shelves and beds may be close, but there has to be room to stand.
-        ).toBeGreaterThan(name === 'item' ? 0.5 : 0.75);
+        // Shelves and beds may be close, but there has to be room to stand.
+        if (distanceToStructure(point, structure) > (name === 'item' ? 0.5 : 0.75)) continue;
+        wrong.push(`${JSON.stringify(point)} is too close to ${JSON.stringify(structure)}`);
       }
     }
+    expect(wrong).toEqual([]);
   });
 
   it('does not overlap structures or block a barricade', () => {
@@ -92,11 +100,17 @@ describe('world data', () => {
       Math.abs(a.x - b.x) < (a.width + b.width) / 2 - 0.45 &&
       Math.abs(a.z - b.z) < (a.depth + b.depth) / 2 - 0.45 &&
       Math.max(a.base ?? 0, b.base ?? 0) < Math.min(a.height, b.height);
-    STRUCTURES.forEach((a, index) => {
-      for (const b of STRUCTURES.slice(index + 1)) {
-        expect(overlaps(a, b), `${JSON.stringify(a)} overlaps ${JSON.stringify(b)}`).toBe(false);
+    // From west to east, so each is compared only with those that begin before it ends.
+    const sorted = [...STRUCTURES].sort((a, b) => a.x - a.width / 2 - (b.x - b.width / 2));
+    const wrong: string[] = [];
+    sorted.forEach((a, index) => {
+      for (let next = index + 1; next < sorted.length; next += 1) {
+        const b = sorted[next]!;
+        if (b.x - b.width / 2 >= a.x + a.width / 2) break;
+        if (overlaps(a, b)) wrong.push(`${JSON.stringify(a)} overlaps ${JSON.stringify(b)}`);
       }
     });
+    expect(wrong).toEqual([]);
     for (const id of BARRICADE_IDS) {
       const { x, z } = BARRICADES[id];
       expect(resolveCircle({ x, z }, 0.7)).toEqual({ x, z });
@@ -261,15 +275,27 @@ describe('jumping', () => {
 
 describe('findInteraction', () => {
   const state = {
+    town: 'dalisay' as const,
     scrapDelivered: 0,
     scrapRequired: 2,
     generatorFuel: 0,
-    players: new Map<string, { x: number; z: number; status: PlayerStatus }>(),
+    players: new Map<string, Point & Rider & { status: PlayerStatus }>(),
     items: new Map<string, { x: number; z: number; kind: ItemKind }>(),
-    barricades: new Map([['front', 0]]),
+    ...untouched(),
+    openings: new Map<string, OpeningView>(),
+    roofs: new Map<string, number>(),
+    ladders: new Map<string, LadderView>(),
+    containers: new Map<string, unknown>(),
+    locks: new Map<string, string>(),
+    clues: new Map<string, string>(),
     vehicles: new Map<VehicleKind, VehicleView>(),
   };
-  const carrying = (at: Point, ...kinds: ItemKind[]): Outfit & Point & Rider => ({
+  /** Looks north, unless told otherwise. */
+  const carrying = (
+    at: Point & { readonly yaw?: number },
+    ...kinds: ItemKind[]
+  ): Outfit & Looking & Rider => ({
+    yaw: 0,
     ...at,
     vehicle: '',
     seat: 0,
@@ -283,10 +309,11 @@ describe('findInteraction', () => {
     activeSlot: 0,
   });
   const generator = { x: 0, z: 4 };
-  const door = { x: 0, z: -11 };
+  /** In front of the broken wall of the safehouse, and looking at it. */
+  const hole = { x: -7, z: -17, yaw: Math.PI / 2 };
 
   it('puts teammates first, then the generator, then supplies', () => {
-    const players = new Map([['b', { x: 1, z: 4, status: 'downed' as const }]]);
+    const players = new Map([['b', { ...carrying({ x: 1, z: 4 }), status: 'downed' as const }]]);
     const items = new Map([['i', { x: 0, z: 3.5, kind: 'sardines' as const }]]);
     const supplier = carrying(generator, 'scrap', 'fuel');
     const everything = { ...state, players, items };
@@ -307,7 +334,7 @@ describe('findInteraction', () => {
       { x: 6.8, z: -13.4 },
     ];
     const items = new Map([['i', { ...outside, kind: 'sardines' as const }]]);
-    const players = new Map([['b', { ...outside, status: 'downed' as const }]]);
+    const players = new Map([['b', { ...carrying(outside), status: 'downed' as const }]]);
     expect(findInteraction({ ...state, items, players }, carrying(inside), 'a')).toBeNull();
     const beside = carrying({ x: 6.8, z: -14.9 });
     expect(findInteraction({ ...state, items }, beside, 'a')).toEqual({ type: 'pickUp', id: 'i' });
@@ -324,26 +351,30 @@ describe('findInteraction', () => {
     });
   });
 
+  /** On the road, away from everything. */
+  const EMPTY = { x: 0, z: 14 };
+
   it('explains what is missing', () => {
     expect(findInteraction(state, carrying(generator), 'a')).toEqual({
       type: 'unavailable',
       reason: 'needsScrap',
     });
-    expect(findInteraction(state, carrying(door), 'a')).toEqual({
+    expect(findInteraction(state, carrying(hole), 'a')).toEqual({
       type: 'unavailable',
       reason: 'needsWood',
     });
-    expect(findInteraction(state, carrying(door, 'wood'), 'a')).toEqual({
-      type: 'barricade',
-      id: 'front',
+    expect(findInteraction(state, carrying(hole, 'wood'), 'a')).toEqual({
+      type: 'board',
+      id: 'dalisay.side',
+      board: 'wood',
     });
-    expect(findInteraction(state, carrying({ x: 40, z: -2 }), 'a')).toBeNull();
+    expect(findInteraction(state, carrying(EMPTY), 'a')).toBeNull();
   });
 
   const FOUNTAIN = { x: -8.5, z: -2.6 };
 
   it('refills bottles at every water source, but only with an empty one', () => {
-    for (const source of WATER_SOURCES) {
+    for (const source of WATER_POINTS) {
       const { x, z, width, depth, kind } = source;
       const around = [
         { x: x - width / 2 - 0.6, z },
@@ -384,8 +415,8 @@ describe('findInteraction', () => {
   });
 
   it('says when an item does not fit', () => {
-    const items = new Map([['i', { x: 40, z: -2, kind: 'water' as const }]]);
-    const full = carrying({ x: 40, z: -2 }, ...Array<ItemKind>(18).fill('knife'));
+    const items = new Map([['i', { ...EMPTY, kind: 'water' as const }]]);
+    const full = carrying(EMPTY, ...Array<ItemKind>(18).fill('knife'));
     expect(findInteraction({ ...state, items }, full, 'a')).toEqual({
       type: 'unavailable',
       reason: 'noRoom',
@@ -414,14 +445,22 @@ describe('using a vehicle', () => {
     activeSlot: 0,
     vehicle: '' as const,
     seat: 0,
+    yaw: 0,
     ...more,
   });
   const state = (vehicle: VehicleView, riders = 0) => ({
+    town: 'dalisay' as const,
     scrapDelivered: 0,
     scrapRequired: 0,
     generatorFuel: 0,
     items: new Map<string, { x: number; z: number; kind: ItemKind }>(),
-    barricades: new Map<string, number>(),
+    ...untouched(),
+    openings: new Map<string, OpeningView>(),
+    roofs: new Map<string, number>(),
+    ladders: new Map<string, LadderView>(),
+    containers: new Map<string, unknown>(),
+    locks: new Map<string, string>(),
+    clues: new Map<string, string>(),
     vehicles: new Map([[vehicle.kind, vehicle]]),
     players: new Map(
       Array.from({ length: riders }, (_, seat) => [

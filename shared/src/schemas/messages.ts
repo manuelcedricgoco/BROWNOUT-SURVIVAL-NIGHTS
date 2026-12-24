@@ -1,6 +1,9 @@
 import { z } from 'zod';
+import { BUILD_IDS } from '../constants/building.js';
 import { PROTOCOL_VERSION, TOTAL_NIGHTS } from '../constants/game.js';
+import { START_TOWN_IDS } from '../constants/island/layout.js';
 import { ITEM_KINDS } from '../constants/items.js';
+import { PIN_LENGTH } from '../constants/locks.js';
 import { MAX_PITCH } from '../constants/player.js';
 import { RECIPE_IDS } from '../constants/recipes.js';
 import { MAX_SLOTS } from '../simulation/slots.js';
@@ -29,6 +32,7 @@ export type PlayerInput = z.infer<typeof inputSchema>;
 /** Firebase ID tokens are about 1 KB. The limit keeps the message under the server's 4 KB. */
 export const authenticateSchema = z.object({ idToken: z.string().min(1).max(3500) });
 
+/** Where a player aims. It uses whatever is in hand, also something to throw. */
 export const attackSchema = z.object({ yaw, pitch });
 export type AttackPayload = z.infer<typeof attackSchema>;
 
@@ -42,13 +46,35 @@ export const useSlotSchema = z.object({ slot });
 export const moveSlotSchema = z.object({ from: slot, to: slot });
 export type MoveSlotPayload = z.infer<typeof moveSlotSchema>;
 export const dropSlotSchema = z.object({ slot });
+/** Without a slot, whatever was ready is put away. */
+export const readyThrowSchema = z.object({ slot: slot.nullable() });
 export const storeSlotSchema = z.object({ slot });
 export const takeItemSchema = z.object({ item: z.enum(ITEM_KINDS) });
 /** A backpack can only be exchanged for another one. */
 export const takeOffSchema = z.object({ place: z.enum(['vest', 'clothing']) });
 export type RemovablePlace = z.infer<typeof takeOffSchema>['place'];
 
+/** Typed at the keypad of the door in front of the player. Only the server knows the right one. */
+export const enterPinSchema = z.object({
+  code: z.string().regex(new RegExp(`^[0-9]{${PIN_LENGTH}}$`)),
+});
+
 export const craftSchema = z.object({ recipe: z.enum(RECIPE_IDS) });
+
+/** Nothing ends building. `turn` counts quarter turns from the way the player looks. */
+export const buildSchema = z.object({
+  what: z.enum([...BUILD_IDS, 'takeDown']).nullable(),
+  turn: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]),
+});
+export type BuildPayload = z.infer<typeof buildSchema>;
+
+/** The horn sounds for as long as the driver holds the button. */
+export const hornSchema = z.object({ on: z.boolean() });
+
+/** How loud a player is, for zombies. Their browser measures it, and tells nothing else about the sound. */
+export const VOICE_LEVELS = ['quiet', 'talking', 'shouting'] as const;
+export type VoiceLevel = (typeof VOICE_LEVELS)[number];
+export const voiceLevelSchema = z.object({ level: z.enum(VOICE_LEVELS) });
 
 /** Whether a player can be heard and wants to hear. The sound itself never passes the server. */
 export const voiceSchema = z.object({ microphone: z.boolean(), speaker: z.boolean() });
@@ -76,6 +102,8 @@ export function shareVoice(a: VoiceSwitches, b: VoiceSwitches): boolean {
 }
 
 export const setReadySchema = z.object({ ready: z.boolean() });
+
+export const chooseTownSchema = z.object({ town: z.enum(START_TOWN_IDS) });
 
 export const DISPLAY_NAME_MIN = 3;
 export const DISPLAY_NAME_MAX = 20;

@@ -2,6 +2,7 @@ import {
   isDriver,
   obstaclesOnFoot,
   stepMovement,
+  surroundings,
   TICK_SECONDS,
   type MovementState,
   type PlayerInput,
@@ -148,10 +149,15 @@ export class LocalPlayer {
 }
 
 function walk(from: MovementState, input: PlayerInput, state: SurvivalState): MovementState {
-  return stepMovement(from, input, obstaclesOnFoot(state, from));
+  const around = surroundings(state);
+  return stepMovement(from, input, obstaclesOnFoot(state, from), around);
 }
 
 function pickMovement(state: MovementState): MovementState {
   const { x, y, z, velocityY, stamina, exhausted, weakened, boosted, slowed } = state;
-  return { x, y, z, velocityY, stamina, exhausted, weakened, boosted, slowed };
+  const { climbing, gripping } = state;
+  return {
+    ...{ x, y, z, velocityY, stamina, exhausted, weakened, boosted, slowed },
+    ...{ climbing, gripping },
+  };
 }

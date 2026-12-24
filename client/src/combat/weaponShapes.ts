@@ -44,6 +44,19 @@ const WEAPON_SHAPES: Readonly<Record<WeaponId, (sketch: MeshSketch) => void>> = 
     sketch.box(EDGE, 0.006, 0.012, 0.44, { y: -0.036, z: 0.21 });
     sketch.box('#5a3d22', 0.03, 0.045, 0.14, { z: -0.07 });
   },
+  crowbar: (sketch) => {
+    sketch.box('#a33a2b', 0.028, 0.028, 0.6, { z: 0.16 });
+    sketch.box('#a33a2b', 0.028, 0.09, 0.028, { y: 0.036, z: 0.46 });
+    sketch.box(STEEL, 0.032, 0.02, 0.1, { y: 0.082, z: 0.42, rotateX: 0.3 });
+    sketch.box(STEEL, 0.036, 0.014, 0.08, { y: 0.008, z: -0.17, rotateX: 0.35 });
+  },
+  axe: (sketch) => {
+    sketch.box('#8a6a40', 0.03, 0.045, 0.62, { z: 0.14 });
+    sketch.box('#6f5230', 0.034, 0.05, 0.12, { z: -0.12 });
+    sketch.box('#6f777b', 0.036, 0.1, 0.1, { y: -0.01, z: 0.4 });
+    sketch.box(STEEL, 0.02, 0.09, 0.13, { y: -0.08, z: 0.4 });
+    sketch.box(EDGE, 0.008, 0.03, 0.17, { y: -0.135, z: 0.4 });
+  },
   machete: (sketch) => {
     sketch.box('#6f777b', 0.01, 0.05, 0.36, { z: 0.18 });
     sketch.box('#6f777b', 0.01, 0.078, 0.16, { y: -0.008, z: 0.43 });
@@ -157,6 +170,8 @@ export function drawHands(id: WeaponId, sketch: MeshSketch): void {
     case 'machete':
     case 'sword':
     case 'spikedBat':
+    case 'crowbar':
+    case 'axe':
       sketch.box(HAND, 0.055, 0.07, 0.08, { z: -0.07 });
       sketch.box(SLEEVE, 0.07, 0.08, 0.2, { y: -0.03, z: -0.2, rotateX: 0.2 });
       return;
@@ -187,6 +202,8 @@ export const MUZZLE_Z: Readonly<Record<WeaponId, number>> = {
   machete: 0,
   sword: 0,
   spikedBat: 0,
+  crowbar: 0,
+  axe: 0,
   molotov: 0,
   pistol: 0.15,
   shotgun: 0.47,

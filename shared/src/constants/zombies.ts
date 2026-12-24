@@ -1,3 +1,5 @@
+import { SPRINT_SPEED } from './player.js';
+
 export const ZOMBIE_KINDS = [
   'walker',
   'runner',
@@ -37,8 +39,10 @@ export interface ChargeDefinition {
  */
 export interface ZombieDefinition {
   readonly health: number;
-  /** Chasing speed. Other states move at a fraction of it. */
+  /** Chasing speed by day. Other states move at a fraction of it, also at night. */
   readonly speed: number;
+  /** Chasing speed at night. The quick ones keep up with a sprinting player; see SPRINT_SPEED. */
+  readonly nightSpeed: number;
   readonly damage: number;
   /** Chance that a hit infects, before clothing. */
   readonly infectionChance: number;
@@ -52,7 +56,7 @@ export interface ZombieDefinition {
   /** Used in place of the radius for being hit, by long bodies that still have to fit a door. */
   readonly hitRadius?: number;
   readonly height: number;
-  /** How far it sees a player at night, in metres. */
+  /** How far it sees a player, in metres. Daylight blinds it; see isBlinding. */
   readonly sight: number;
   /** Multiplies the distance at which it hears noises. */
   readonly hearing: number;
@@ -69,6 +73,7 @@ export const ZOMBIES: Readonly<Record<ZombieKind, ZombieDefinition>> = {
   walker: {
     health: 80,
     speed: 1.9,
+    nightSpeed: SPRINT_SPEED,
     damage: 12,
     infectionChance: 0.12,
     barricadeDamage: 9,
@@ -84,6 +89,7 @@ export const ZOMBIES: Readonly<Record<ZombieKind, ZombieDefinition>> = {
   runner: {
     health: 55,
     speed: 4.4,
+    nightSpeed: SPRINT_SPEED,
     damage: 9,
     infectionChance: 0.1,
     barricadeDamage: 6,
@@ -99,6 +105,7 @@ export const ZOMBIES: Readonly<Record<ZombieKind, ZombieDefinition>> = {
   brute: {
     health: 340,
     speed: 1.5,
+    nightSpeed: 3.5,
     damage: 34,
     infectionChance: 0.05,
     barricadeDamage: 36,
@@ -114,6 +121,7 @@ export const ZOMBIES: Readonly<Record<ZombieKind, ZombieDefinition>> = {
   crawler: {
     health: 45,
     speed: 1.5,
+    nightSpeed: 2.5,
     damage: 14,
     infectionChance: 0.2,
     barricadeDamage: 4,
@@ -129,6 +137,7 @@ export const ZOMBIES: Readonly<Record<ZombieKind, ZombieDefinition>> = {
   dog: {
     health: 35,
     speed: 4.9,
+    nightSpeed: SPRINT_SPEED,
     damage: 8,
     infectionChance: 0.22,
     barricadeDamage: 3,
@@ -145,6 +154,7 @@ export const ZOMBIES: Readonly<Record<ZombieKind, ZombieDefinition>> = {
   mushroom: {
     health: 70,
     speed: 1.6,
+    nightSpeed: SPRINT_SPEED,
     damage: 10,
     infectionChance: 0.15,
     barricadeDamage: 8,
@@ -161,6 +171,7 @@ export const ZOMBIES: Readonly<Record<ZombieKind, ZombieDefinition>> = {
   root: {
     health: 160,
     speed: 1.3,
+    nightSpeed: 3.5,
     damage: 10,
     infectionChance: 0.08,
     barricadeDamage: 14,
@@ -177,6 +188,7 @@ export const ZOMBIES: Readonly<Record<ZombieKind, ZombieDefinition>> = {
   carabao: {
     health: 300,
     speed: 1.8,
+    nightSpeed: 4,
     damage: 22,
     infectionChance: 0.05,
     barricadeDamage: 30,
@@ -204,6 +216,7 @@ export const ZOMBIES: Readonly<Record<ZombieKind, ZombieDefinition>> = {
   mutation: {
     health: 800,
     speed: 1.7,
+    nightSpeed: 3.5,
     damage: 30,
     infectionChance: 0.15,
     barricadeDamage: 45,
@@ -235,17 +248,8 @@ export const ZOMBIES: Readonly<Record<ZombieKind, ZombieDefinition>> = {
 export const ZOMBIE_VIEW_HALF_ANGLE = Math.PI / 3;
 /** Within this distance a zombie notices a player it is not facing. */
 export const ZOMBIE_SENSE_DISTANCE = 2.5;
-/** Zombies see worse in daylight... */
-export const DAY_SIGHT_FACTOR = 0.6;
-/** ...and a lit flashlight gives a player away. */
+/** A lit flashlight gives a player away. */
 export const FLASHLIGHT_SIGHT_FACTOR = 1.35;
 
 /** Zombies in the light of the running generator move at this fraction of their speed. */
 export const LIT_AREA_SPEED_FACTOR = 0.6;
-
-/** How far each noise carries, in metres. Weapons have their own; see constants/weapons.ts. */
-export const NOISE = {
-  walk: 4,
-  sprint: 11,
-  work: 12,
-} as const;

@@ -16,12 +16,17 @@ export class TouchControls {
   private readonly useButton: HTMLElement;
   private readonly reloadButton: HTMLElement;
   private readonly jumpButton: HTMLElement;
+  private climbable = false;
+  private readonly attackButton: HTMLElement;
+  private readonly throwButton: HTMLElement;
   private readonly listeners = new AbortController();
   /** Lets go of everything a finger is still holding. */
   private readonly releases: (() => void)[] = [];
   /** The Sprint button stays on until the stick is let go, because one thumb cannot hold both. */
   private sprintOn = false;
   private pushed = false;
+  private throwing = false;
+  private building = false;
 
   constructor(
     container: HTMLElement,
@@ -44,19 +49,27 @@ export class TouchControls {
     this.reloadButton = this.tapButton('Reload', 'touch-reload', { type: 'reload' });
     this.jumpButton = this.holdButton('Jump', 'touch-jump', (held) => this.controls.setJump(held));
 
+    this.attackButton = this.createAttackButton();
+    this.throwButton = this.tapButton('Throw', 'touch-throw', { type: 'throw' }, () =>
+      this.building ? { type: 'stopBuilding' } : null,
+    );
+
     this.root = el('div', { class: 'touch' }, [
       look,
       this.createStick(),
       this.sprintButton,
       el('div', { class: 'touch-actions' }, [
-        this.createAttackButton(),
+        this.attackButton,
         this.jumpButton,
         this.useButton,
         this.reloadButton,
         this.tapButton('Swap', 'touch-swap', { type: 'nextWeapon' }),
+        this.throwButton,
+        this.tapButton('Shout', 'touch-shout', { type: 'shout' }),
       ]),
       el('div', { class: 'touch-utility' }, [
         this.tapButton('Light', 'touch-light', { type: 'flashlight' }),
+        this.tapButton('Map', 'touch-map', { type: 'map' }),
         this.tapButton('Bag', 'touch-bag', { type: 'inventory' }),
         this.tapButton('Menu', 'touch-menu', { type: 'menu' }),
       ]),
@@ -77,15 +90,35 @@ export class TouchControls {
     this.useButton.classList.toggle('ready', usable);
   }
 
+  /** Lights up the jump button when it would climb. */
+  setClimbable(climbable: boolean): void {
+    this.jumpButton.classList.toggle('ready', climbable);
+    this.climbable = climbable;
+  }
+
+  /** Whether something is in hand to be thrown. Then the big button throws it. */
+  setThrowing(throwing: boolean): void {
+    this.throwButton.classList.toggle('ready', throwing);
+    this.throwing = throwing;
+  }
+
+  /** While building, three buttons do something else: they build, turn and stop. */
+  setBuilding(building: boolean): void {
+    this.building = building;
+  }
+
   /**
    * What the buttons do depends on the seat. A passenger has no use for Jump, unless nobody drives: then it
    * takes the wheel. Which buttons a driver has is in ui/styles.css.
    */
   setRiding(role: Riding, { canTakeWheel = false, canRefuel = false } = {}): void {
-    setText(this.useButton, role === 'none' ? 'Use' : 'Exit');
-    setText(this.reloadButton, role === 'driver' ? 'Fuel' : 'Reload');
+    setText(this.attackButton, role === 'driver' ? 'Horn' : this.throwing ? 'Throw' : 'Attack');
+    const { building } = this;
+    setText(this.useButton, role !== 'none' ? 'Exit' : building ? 'Build' : 'Use');
+    setText(this.reloadButton, role === 'driver' ? 'Fuel' : building ? 'Turn' : 'Reload');
+    setText(this.throwButton, building ? 'Stop' : 'Throw');
     this.reloadButton.classList.toggle('ready', canRefuel);
-    setText(this.jumpButton, role === 'none' ? 'Jump' : 'Drive');
+    setText(this.jumpButton, role !== 'none' ? 'Drive' : this.climbable ? 'Climb' : 'Jump');
     this.jumpButton.hidden = role === 'passenger' && !canTakeWheel;
   }
 
@@ -212,13 +245,19 @@ export class TouchControls {
     };
   }
 
-  private tapButton(label: string, className: string, action: ControlAction): HTMLElement {
+  /** `instead` may name another action for now. */
+  private tapButton(
+    label: string,
+    className: string,
+    action: ControlAction,
+    instead: () => ControlAction | null = () => null,
+  ): HTMLElement {
     const element = el('button', {
       text: label,
       class: className,
       attributes: { type: 'button' },
     });
-    element.addEventListener('pointerdown', () => this.controls.act(action));
+    element.addEventListener('pointerdown', () => this.controls.act(instead() ?? action));
     return element;
   }
 

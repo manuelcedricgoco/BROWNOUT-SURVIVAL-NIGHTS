@@ -1,56 +1,32 @@
-// Writes down for Blender what the town is made of. Runs through tsx: see scripts/assets.mjs.
+// Writes down for Blender what the island is made of. Runs through tsx: see scripts/assets.mjs.
 import { writeFileSync } from 'node:fs';
-import {
-  BUILDINGS,
-  BUNKER,
-  PLACES,
-  PLAZA,
-  RAMP,
-  ROADS,
-  SAFEHOUSE,
-  WATER_SOURCES,
-} from '@brownout/shared';
-import { PADDIES, townPieces } from '../client/src/environment/townPieces.ts';
+import { BUNKER, PLANS, RAMP } from '@brownout/shared';
+import { lintels, townPieces } from '../client/src/environment/townPieces.ts';
 
 const placed = townPieces();
 const pieces = [...new Map(placed.map(({ piece }) => [piece.name, piece])).values()];
-const box = ({ x, z, width, depth }) => ({ x, z, width, depth });
-const town = {
-  pieces,
-  buildings: BUILDINGS.map(({ place, ...building }) => ({ place, ...box(building) })),
-  bunker: BUNKER,
-  ramp: RAMP,
-  ground: {
-    roads: ROADS.map(box),
-    plaza: box(PLAZA),
-    paddies: PADDIES,
-    lakes: WATER_SOURCES.filter(({ kind }) => kind === 'water').map(box),
-    base: box(PLACES.base),
-    yards: [
-      box(SAFEHOUSE),
-      ...placed
-        .filter(({ piece }) =>
-          [
-            'house',
-            'bahayKubo',
-            'sariSari',
-            'church',
-            'municipalHall',
-            'clinic',
-            'garage',
-            'fillingStation',
-          ].includes(piece.kind),
-        )
-        .map(({ piece, x, z, turn }) => {
-          const sideways = Math.abs(Math.sin(turn)) > 0.5;
-          return { x, z, width: piece.size[sideways ? 2 : 0], depth: piece.size[sideways ? 0 : 2] };
-        }),
-      ...BUILDINGS.map(box),
-    ],
-  },
-};
+/** Seen from above, without the noise of adding up fractions. */
+const box = ({ x, z, width, depth }) =>
+  Object.fromEntries(
+    Object.entries({ x, z, width, depth }).map(([key, value]) => [
+      key,
+      Math.round(value * 1e4) / 1e4,
+    ]),
+  );
+const plans = Object.fromEntries(
+  Object.entries(PLANS).map(([id, { structures }]) => {
+    const [walls, sills] = ['planWall', 'sill'].map((wanted) =>
+      structures.filter(({ kind }) => kind === wanted),
+    );
+    const gaps = lintels(walls, sills).map(({ at, bottom, ...size }) => ({
+      ...box({ ...at, ...size }),
+      bottom,
+    }));
+    return [id, { walls: walls.map(box), sills: sills.map(box), lintels: gaps }];
+  }),
+);
 writeFileSync(
   new URL('../assets-src/blender/town.json', import.meta.url),
-  `${JSON.stringify(town, null, 1)}\n`,
+  `${JSON.stringify({ pieces, plans, bunker: BUNKER, ramp: RAMP }, null, 1)}\n`,
 );
 console.log(`${pieces.length} pieces, ${placed.length} places`);

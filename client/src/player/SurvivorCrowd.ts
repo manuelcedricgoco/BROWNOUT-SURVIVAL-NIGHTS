@@ -35,6 +35,8 @@ const HOLDS: Readonly<Record<WeaponId, string>> = {
   machete: 'hold-blade',
   sword: 'hold-blade',
   spikedBat: 'hold-blade',
+  crowbar: 'hold-blade',
+  axe: 'hold-blade',
   molotov: 'hold-blade',
   pistol: 'hold-pistol',
   shotgun: 'hold-long',
@@ -42,6 +44,11 @@ const HOLDS: Readonly<Record<WeaponId, string>> = {
   machineGun: 'hold-long',
   sniper: 'hold-long',
 };
+/** Whoever climbs reaches up this far, in radians, and with one hand further than with the other. */
+const REACH_UP = 1.35;
+const ONE_HAND = 0.35;
+/** Metres of climbing that look like one of walking. */
+const CLIMB_STRIDE = 1.5;
 /** Weapons in the hands of others are a little larger, to be told apart from a distance. */
 const HELD_SCALE = 1.15;
 /** The lens has to stand out in the dark. */
@@ -179,8 +186,9 @@ class Survivor implements SurvivorBody {
       this.weapon?.mesh?.dispose();
       this.weapon = { id: weapon, mesh: this.crowd.thing(weapon, this.root) };
     }
-    this.weapon.mesh?.setEnabled(!downed && !driving);
-    this.flashlight?.setEnabled(player.flashlightOn && !downed && !driving);
+    const free = !downed && !driving && act.climbed === null;
+    this.weapon.mesh?.setEnabled(free);
+    this.flashlight?.setEnabled(player.flashlightOn && free);
 
     this.walk(act, downed);
     this.hold(act, downed);
@@ -197,13 +205,15 @@ class Survivor implements SurvivorBody {
   /** Trunk and legs. Whoever walks sideways turns their legs that way. */
   private walk(act: Act, downed: boolean): void {
     const { clips } = this.crowd.model;
-    const { ahead, aside, deltaSeconds, seat } = act;
+    const { deltaSeconds, seat, climbed } = act;
+    const [ahead, aside] = climbed === null ? [act.ahead, act.aside] : [climbed * CLIMB_STRIDE, 0];
     const moved = Math.hypot(ahead, aside);
     const speed = moved / Math.max(deltaSeconds, 1e-3);
     const moves = seat === null && !downed && speed > STANDING;
     let name = 'idle';
     if (downed) name = 'downed';
     else if (seat !== null) name = 'sit';
+    else if (climbed !== null) name = 'walk';
     else if (moves) name = speed > RUNNING ? 'run' : 'walk';
     const clip = clips.get(name);
     if (!clip) return;
@@ -232,7 +242,8 @@ class Survivor implements SurvivorBody {
   }
 
   /** The arms follow the trunk and point to where someone looks, and what they hold follows the hands. */
-  private hold({ player, weapon, driving, seat, kick, deltaSeconds }: Act, downed: boolean): void {
+  private hold(act: Act, downed: boolean): void {
+    const { player, weapon, driving, seat, climbed, kick, deltaSeconds } = act;
     const { model } = this.crowd;
     const { values, rowSize } = this.poses;
     const start = this.row * rowSize;
@@ -258,14 +269,26 @@ class Survivor implements SurvivorBody {
     }
     if (downed) return;
 
-    const grip = model.clips.get(driving ? 'hold-wheel' : HOLDS[weapon]);
+    const grip = model.clips.get(
+      driving ? 'hold-wheel' : HOLDS[climbed === null ? weapon : 'fists'],
+    );
     if (!grip) return;
     mixPose(this.holding, 0, grip, 0, this.fresh ? 1 : smoothing(14, deltaSeconds));
     const melee = WEAPONS[weapon].ammo === null;
     const pitch = driving ? 0 : player.pitch - kick * (melee ? -0.9 : 0.25);
     const follow = Matrix.Invert(read(this.holding, chest)).multiply(read(this.moving, chest));
     const aim = around(SHOULDERS, pitch, melee && !driving ? -kick : 0).multiply(follow);
-    for (const bone of arms) write(read(this.holding, bone).multiply(aim), bone);
+    if (climbed === null) {
+      for (const bone of arms) write(read(this.holding, bone).multiply(aim), bone);
+    } else {
+      // One hand after the other, in time with the feet.
+      const swing = Math.sin(this.share * Math.PI * 2) * ONE_HAND;
+      for (const bone of arms) {
+        const side = model.bones[bone]?.endsWith('.L') ? -1 : 1;
+        const up = around(SHOULDERS, side * swing - REACH_UP).multiply(follow);
+        write(read(this.holding, bone).multiply(up), bone);
+      }
+    }
     if (!driving) {
       write(around(NECK, player.pitch * 0.6).multiply(read(this.moving, head)), head);
     }

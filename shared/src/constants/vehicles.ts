@@ -1,5 +1,7 @@
+import { TOWN_SITES, type StartTownId } from './island/layout.js';
 import type { KeyKind } from './items.js';
 import type { PlaceId } from './places.js';
+import type { Point } from './world.js';
 
 export const VEHICLE_KINDS = ['tricycle', 'motorcycle', 'policeCar', 'sportsCar'] as const;
 export type VehicleKind = (typeof VEHICLE_KINDS)[number];
@@ -16,7 +18,7 @@ export interface Seat {
 export interface VehicleDefinition {
   readonly name: string;
   readonly key: KeyKind;
-  /** Where its key may lie. `town` is around the plaza. */
+  /** Where its key may lie. `town` is the one the match begins in. */
   readonly keyPlaces: readonly (PlaceId | 'town')[];
   /** The first one is the driver's. */
   readonly seats: readonly Seat[];
@@ -37,8 +39,13 @@ export interface VehicleDefinition {
   readonly ramDamage: number;
   /** Whether hits land on the vehicle instead of on whoever sits in it. */
   readonly protects: boolean;
-  /** Where it stands when a match begins. */
-  readonly parked: { readonly x: number; readonly z: number; readonly yaw: number };
+  /** Where it stands when a match begins. From the plaza of the start town when it waits `inTown`. */
+  readonly parked: {
+    readonly x: number;
+    readonly z: number;
+    readonly yaw: number;
+    readonly inTown: boolean;
+  };
 }
 
 export const VEHICLES: Readonly<Record<VehicleKind, VehicleDefinition>> = {
@@ -63,12 +70,12 @@ export const VEHICLES: Readonly<Record<VehicleKind, VehicleDefinition>> = {
     noise: 40,
     ramDamage: 12,
     protects: false,
-    parked: { x: 4, z: -4, yaw: Math.PI / 2 },
+    parked: { x: 4, z: -4, yaw: Math.PI / 2, inTown: true },
   },
   motorcycle: {
     name: 'motorcycle',
     key: 'motorcycleKey',
-    keyPlaces: ['market', 'stores'],
+    keyPlaces: ['town'],
     seats: [
       { x: 0, y: -0.2, z: -0.05 },
       { x: 0, y: -0.1, z: -0.65 },
@@ -84,7 +91,7 @@ export const VEHICLES: Readonly<Record<VehicleKind, VehicleDefinition>> = {
     noise: 45,
     ramDamage: 8,
     protects: false,
-    parked: { x: 17, z: 5, yaw: Math.PI },
+    parked: { x: 14.5, z: -6.3, yaw: Math.PI / 2, inTown: true },
   },
   policeCar: {
     name: 'police car',
@@ -107,12 +114,13 @@ export const VEHICLES: Readonly<Record<VehicleKind, VehicleDefinition>> = {
     noise: 40,
     ramDamage: 16,
     protects: true,
-    parked: { x: -18, z: 7, yaw: Math.PI },
+    // At the Bulwark gate
+    parked: { x: 14, z: -127, yaw: 0, inTown: false },
   },
   sportsCar: {
     name: 'sports car',
     key: 'sportsKey',
-    keyPlaces: ['hospital', 'bunker'],
+    keyPlaces: ['cityHall', 'terminal'],
     seats: [
       { x: -0.42, y: -0.65, z: -0.15 },
       { x: 0.42, y: -0.65, z: -0.15 },
@@ -128,9 +136,17 @@ export const VEHICLES: Readonly<Record<VehicleKind, VehicleDefinition>> = {
     noise: 55,
     ramDamage: 12,
     protects: true,
-    parked: { x: 18, z: 88.5, yaw: -Math.PI / 2 },
+    // In a street of Kalawang
+    parked: { x: 118, z: -219, yaw: 0, inTown: false },
   },
 };
+
+/** Where a vehicle stands when a match begins in this town. */
+export function parkedAt(kind: VehicleKind, town: StartTownId): Point & { readonly yaw: number } {
+  const { x, z, yaw, inTown } = VEHICLES[kind].parked;
+  const middle = inTown ? TOWN_SITES[town] : { x: 0, z: 0 };
+  return { x: middle.x + x, z: middle.z + z, yaw };
+}
 
 export const REVERSE_SPEED = 4;
 /** Nobody gets out of anything faster, in metres per second. */

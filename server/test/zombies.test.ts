@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
+  openingAt,
   BUNKER,
   distanceSquared,
   floorHeight,
@@ -22,6 +23,7 @@ import {
 } from '@brownout/shared';
 import type { PlayerSession } from '../src/players/PlayerSession.js';
 import { Simulation } from '../src/rooms/Simulation.js';
+import { boardUp, darken, wakeAll } from './garage.js';
 import type { ZombieEntity } from '../src/rooms/World.js';
 
 let simulation: Simulation;
@@ -32,7 +34,7 @@ let roll = 0.5;
 
 beforeEach(() => {
   roll = 0.5;
-  // The clock of the campaign stands still, so it stays day and nobody attacks.
+  // The clock of the campaign stands still.
   simulation = new Simulation({ random: () => roll, timeScale: 0 });
   ana = simulation.addPlayer({ sessionId: 'a', uid: 'uid-ana', displayName: 'Ana' });
   ben = simulation.addPlayer({ sessionId: 'b', uid: 'uid-ben', displayName: 'Ben' });
@@ -161,6 +163,7 @@ describe('a charge', () => {
 
   /** Ana stands in the open street, ten metres in front of a carabao. */
   beforeEach(() => {
+    darken(simulation);
     place(ana, -4, -5);
     carabao = spawnAt('carabao', -14, -5, EAST);
   });
@@ -203,12 +206,13 @@ describe('a charge', () => {
 
   it('breaks one plank and hurts nobody behind the boards', () => {
     simulation.zombies.clear();
-    for (let plank = 0; plank < 3; plank += 1) simulation.barricades.addPlank('front');
+    simulation.openings.toggle('dalisay.front');
+    boardUp(simulation, 'dalisay.front');
     place(ana, 0, -14);
     place(ben, 0, -12.8);
     const zombie = spawnAt('carabao', 0, -4, Math.PI);
     runUntil(zombie, 'recover');
-    expect(simulation.world.state.barricades.get('front')).toBe(120);
+    expect(openingAt(simulation.world.state.openings, 'dalisay.front').boards).toBe(120);
     expect([ana.state.health, ben.state.health]).toEqual([100, 100]);
   });
 
@@ -377,7 +381,9 @@ describe('residents', () => {
   it.each(NIGHTS.map(({ night }) => night))(
     'wait inside before night %i with its kinds, and none that charge',
     (night) => {
-      const { world } = matchAt([PLAZA, PLAZA, PLAZA], night, 0);
+      const match = matchAt([PLAZA, PLAZA, PLAZA], night, 0);
+      wakeAll(match);
+      const { world } = match;
       const zombies = [...world.zombies.values()];
       for (const id of PLACE_IDS) {
         const residents = zombies.filter(({ home }) => placeAt(home) === id);

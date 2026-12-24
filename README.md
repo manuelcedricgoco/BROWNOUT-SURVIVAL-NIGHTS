@@ -6,12 +6,12 @@
 minute.
 
 A cooperative first-person zombie survival horror game that runs in PC and Android browsers. Up to
-eight players hold San Dalisay, a fictional rural town inspired by Occidental Mindoro, through
+eight players choose one of six towns on a fictional Philippine island and hold it through
 seven increasingly difficult nights.
 
-**Status:** playable. Lobbies with room codes, the town with its safehouse, hospital, army base and bunker,
-four vehicles with keys and trunks, scavenging, a shared stash, a crafting table, barricades, the generator, nine kinds of zombies, the seven-night campaign and
-saved progress all work. Everything in the town is a [cubic model made in Blender](docs/ASSETS.md). Sounds are generated; balance still needs playtesting,
+**Status:** playable. Lobbies with room codes and a choice of town, an island of 880 x 1240 m with seven towns and 23 special places,
+doors that open, break and lock, containers to search, yards, ladders and roofs to climb, trees to fell, scrap to collect, houses to build, four vehicles with keys and trunks, scavenging, a shared stash, a crafting table, barricades, the generator, nine kinds of zombies, the seven-night campaign and
+saved progress all work. Everything on the island is a [cubic model made in Blender](docs/ASSETS.md). Sounds are generated; balance still needs playtesting,
 and it has not been played on a physical Android phone yet, only with emulated touch. See the
 [roadmap](docs/GDD.md#roadmap).
 
@@ -55,35 +55,44 @@ phone, connect a [real Firebase project](docs/DEPLOYMENT.md#1-create-the-firebas
 
 ## Controls
 
-| Action                                              | PC                 | Android                                 |
-| --------------------------------------------------- | ------------------ | --------------------------------------- |
-| Move                                                | WASD or arrow keys | Left stick                              |
-| Sprint                                              | Shift              | Tap Sprint, or push well past the stick |
-| Look                                                | Mouse              | Drag anywhere else, or on Attack        |
-| Attack, or throw a molotov cocktail                 | Left mouse button  | Attack                                  |
-| Jump                                                | Space              | Jump                                    |
-| Pick up; hold to repair, refuel, board up or revive | E                  | Use                                     |
-| Use the crafting table                              | E                  | Use                                     |
-| Unlock a vehicle, get in, open its trunk; get out   | E                  | Use; Exit                               |
-| Drive: throttle, brake and steer                    | WASD or arrow keys | Left stick                              |
-| Refuel, at the wheel of a standing vehicle by day   | R                  | Fuel                                    |
-| Take the wheel when nobody drives                   | Space              | Drive                                   |
-| Reload                                              | R                  | Reload                                  |
-| Flashlight, or headlights while driving             | F                  | Light                                   |
-| Bag, and the stash or trunk when next to it         | Tab or I           | Bag                                     |
-| Use a quick slot: weapon, food, medicine, clothing  | 1 to 6             | Tap the slot                            |
-| Best medicine / batteries                           | H / B              | From the bag                            |
-| Watch another teammate when dead                    | Left mouse button  | Attack                                  |
-| Next weapon                                         | Q                  | Swap                                    |
-| Voice chat: microphone / speaker on or off          | M / N              | The two buttons on the left             |
-| Hold to talk while the microphone is off            | V                  | Talk                                    |
-| Release the mouse and open the menu                 | Esc                | Menu                                    |
+| Action                                                                        | PC                 | Android                                 |
+| ----------------------------------------------------------------------------- | ------------------ | --------------------------------------- |
+| Move                                                                          | WASD or arrow keys | Left stick                              |
+| Sprint                                                                        | Shift              | Tap Sprint, or push well past the stick |
+| Look                                                                          | Mouse              | Drag anywhere else, or on Attack        |
+| Attack, or throw a molotov cocktail                                           | Left mouse button  | Attack                                  |
+| Take something in hand to throw, or put it away                               | T                  | Throw                                   |
+| Shout to teammates; the dead hear it too                                      | C                  | Shout                                   |
+| Horn, at the wheel                                                            | Left mouse button  | Horn                                    |
+| Jump; hold it to climb a fence, a crate or a wreck                            | Space              | Jump                                    |
+| Put up a ladder, take it down; walk against it                                | Hold E; E          | Hold Use; Use                           |
+| Fell a tree, with a blade in hand                                             | Left mouse button  | Attack                                  |
+| Choose what to build, or stop building                                        | B                  | Build in the bag; Stop                  |
+| Build it; turn it                                                             | Hold E; R          | Hold Build; Turn                        |
+| Pick up; hold to repair, refuel, board up, revive, take scrap or fill bottles | E                  | Use                                     |
+| Use the crafting table                                                        | E                  | Use                                     |
+| Unlock a vehicle, get in, open its trunk; get out                             | E                  | Use; Exit                               |
+| Drive: throttle, brake and steer                                              | WASD or arrow keys | Left stick                              |
+| Refuel, at the wheel of a standing vehicle by day                             | R                  | Fuel                                    |
+| Take the wheel when nobody drives                                             | Space              | Drive                                   |
+| Reload                                                                        | R                  | Reload                                  |
+| Flashlight, or headlights while driving                                       | F                  | Light                                   |
+| Bag, and the stash or trunk when next to it                                   | Tab or I           | Bag                                     |
+| Map of the island                                                             | G                  | Map                                     |
+| Use a quick slot: weapon, food, medicine, clothing                            | 1 to 6             | Tap the slot                            |
+| Best medicine / batteries                                                     | H / L              | From the bag                            |
+| Watch another teammate when dead                                              | Left mouse button  | Attack                                  |
+| Next weapon                                                                   | Q                  | Swap                                    |
+| Voice chat: microphone / speaker on or off                                    | M / N              | The two buttons on the left             |
+| Hold to talk while the microphone is off                                      | V                  | Talk                                    |
+| Release the mouse and open the menu                                           | Esc                | Menu                                    |
 
 On a phone the match goes full screen and sideways when you tap Start or Ready; portrait works too. The
 button size, look speed, graphics level and a frame rate display are in the menu.
 
 Voice chat is off until you switch it on, and then stays on in every menu, through the night and on your next visit. It goes
 straight from browser to browser, so others in the room could find out your IP address; nothing is recorded.
+The dead hear your microphone too. Your browser only tells the server whether you are quiet, talking or shouting, and the menu has a switch for it.
 
 Without a connection the game shows a warning and holds your place for 30 seconds.
 

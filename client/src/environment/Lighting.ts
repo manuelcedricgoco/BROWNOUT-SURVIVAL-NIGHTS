@@ -7,19 +7,22 @@ import type { StandardMaterial } from '@babylonjs/core/Materials/standardMateria
 import { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Scene } from '@babylonjs/core/scene';
 import {
   BUNKER,
-  PLAZA_LAMPS,
+  HEARTS,
   RAMP,
   raycastStructures,
-  SAFEHOUSE,
   type GamePhase,
+  type Heart,
+  type Surroundings,
 } from '@brownout/shared';
 import type { Headlights } from '../vehicles/headlights';
 import { smoothing } from './interpolation';
 import { Sky } from './Sky';
 import { SunShadows } from './SunShadows';
+import { BUNKER_NAME } from './Town';
 
 interface Mood {
   /** Of the fog and the horizon. */
@@ -146,17 +149,19 @@ export class Lighting {
     this.flashlight.diffuse = Color3.FromHexString('#fff1d0');
     this.flashlight.range = FLASHLIGHT.range;
 
-    this.lamps = PLAZA_LAMPS.map(({ x, z }, index) =>
-      this.createLamp(`plaza-${index}`, new Vector3(x > 0 ? x - 1 : x + 1, 5, z), LAMP_RANGE),
+    this.lamps = HEARTS.dalisay.lamps.map((_, index) =>
+      this.createLamp(`plaza-${index}`, Vector3.Zero(), LAMP_RANGE),
     );
-    const { x, z, height } = SAFEHOUSE;
-    this.interior = this.createLamp('safehouse', new Vector3(x, height - 0.5, z), 13);
+    this.interior = this.createLamp('safehouse', Vector3.Zero(), 13);
+    this.follow(HEARTS.dalisay, []);
 
     // Red, in the hall of the bunker, near the way out. It never fails, but only just shows the way.
     const exit = new Vector3(BUNKER.x + BUNKER.width / 2 - 2, BUNKER.ceiling - 0.6, RAMP.z);
     this.emergency = this.createLamp('emergency', exit, 13);
     this.emergency.diffuse = Color3.FromHexString('#ff4030');
     this.emergency.intensity = EMERGENCY_POWER;
+    // Without any mesh in its list, a light would reach everything.
+    this.emergency.includedOnlyMeshes = [new Mesh('underground', scene)];
 
     scene.fogMode = Scene.FOGMODE_EXP2;
     scene.fogDensity = DUSK.fog;
@@ -167,21 +172,23 @@ export class Lighting {
     this.flashlight.excludedMeshes.push(...meshes);
   }
 
-  /** Every light costs time on every pixel, so lamps skip the districts they cannot reach. */
-  limitLamps(districts: readonly AbstractMesh[], bunker: readonly AbstractMesh[]): void {
-    this.emergency.includedOnlyMeshes = [...bunker];
-    for (const mesh of districts) this.limitLampsOn(mesh, [mesh]);
+  /** Puts the lamps into the town where the match takes place. `meshes` is everything drawn of the island so far. */
+  follow({ lamps, safehouse }: Heart, meshes: Iterable<AbstractMesh>): void {
+    lamps.forEach(({ x, z }, index) => {
+      this.lamps[index]?.position.set(x > safehouse.x ? x - 1 : x + 1, 5, z);
+    });
+    this.interior.position.set(safehouse.x, safehouse.height - 0.5, safehouse.z);
+    for (const lamp of [...this.lamps, this.interior]) lamp.excludedMeshes = [];
+    for (const mesh of meshes) this.lightUp(mesh);
   }
 
-  /** The same for a mesh that stands in several places. Its copies share their lights. */
-  limitLampsOn(source: AbstractMesh, places: readonly AbstractMesh[]): void {
+  /** Every light costs time on every pixel, so lamps skip the parts of the island they cannot reach. */
+  lightUp(mesh: AbstractMesh): void {
+    if (mesh.name.endsWith(BUNKER_NAME)) this.emergency.includedOnlyMeshes.push(mesh);
+    const { minimumWorld, maximumWorld } = mesh.getBoundingInfo().boundingBox;
     for (const lamp of [...this.lamps, this.interior]) {
-      const inReach = places.some((mesh) => {
-        const { minimumWorld, maximumWorld } = mesh.getBoundingInfo().boundingBox;
-        const nearest = Vector3.Clamp(lamp.position, minimumWorld, maximumWorld);
-        return Vector3.Distance(nearest, lamp.position) <= lamp.range;
-      });
-      if (!inReach) lamp.excludedMeshes.push(source);
+      const nearest = Vector3.Clamp(lamp.position, minimumWorld, maximumWorld);
+      if (Vector3.Distance(nearest, lamp.position) > lamp.range) lamp.excludedMeshes.push(mesh);
     }
   }
 
@@ -205,6 +212,8 @@ export class Lighting {
   }
 
   update(options: {
+    /** What the flashlight shines on, with the doors that are closed now. */
+    around: Surroundings;
     phase: GamePhase;
     generatorOn: boolean;
     flashlightOn: boolean;
@@ -263,15 +272,18 @@ export class Lighting {
     this.interior.intensity = level * INTERIOR_POWER;
     this.glow.emissiveColor.set(level, level * 0.75, level * 0.45);
 
-    this.shine(options.flashlightOn, options.headlights ?? null, camera, deltaSeconds);
+    this.shine(options, options.headlights ?? null);
   }
 
   /** There is one beam: a second light would cost time on every pixel. */
   private shine(
-    flashlightOn: boolean,
+    {
+      around,
+      flashlightOn,
+      camera,
+      deltaSeconds,
+    }: { around: Surroundings; flashlightOn: boolean; camera: Camera; deltaSeconds: number },
     headlights: Headlights | null,
-    camera: Camera,
-    deltaSeconds: number,
   ): void {
     const { power, angle, exponent, range } = headlights ? HEADLIGHTS : FLASHLIGHT;
     const { position, direction } = this.flashlight;
@@ -288,7 +300,7 @@ export class Lighting {
       position.copyFrom(camera.globalPosition);
       camera.getDirectionToRef(Vector3.Forward(), direction);
     }
-    const distance = raycastStructures(position, direction, FLASHLIGHT_FULL_DISTANCE);
+    const distance = raycastStructures(position, direction, FLASHLIGHT_FULL_DISTANCE, around);
     this.exposure +=
       (0.16 + 0.84 * (distance / FLASHLIGHT_FULL_DISTANCE) - this.exposure) *
       smoothing(9, deltaSeconds);

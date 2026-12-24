@@ -11,12 +11,13 @@ import {
   STRUCTURES,
   StructureSet,
   TOWN,
-  WORLD_HALF_SIZE,
+  TOWN_HALF_SIZE,
+  WORLD,
   type Structure,
 } from '../src/index';
 
 describe('collision', () => {
-  const box: Structure = { kind: 'house', x: 10, z: 10, width: 4, depth: 4, height: 3 };
+  const box: Structure = { kind: 'church', x: 10, z: 10, width: 4, depth: 4, height: 3 };
 
   it('pushes a circle out of a box, even from its centre', () => {
     expect(resolveCircle({ x: 7.9, z: 10 }, PLAYER_RADIUS, new StructureSet([box])).x).toBeCloseTo(
@@ -27,10 +28,10 @@ describe('collision', () => {
   });
 
   it('keeps everyone inside the world', () => {
-    const edge = resolveCircle({ x: 500, z: -500 }, PLAYER_RADIUS, new StructureSet([]));
+    const edge = resolveCircle({ x: 900, z: -900 }, PLAYER_RADIUS, new StructureSet([]));
     expect(edge).toEqual({
-      x: WORLD_HALF_SIZE - PLAYER_RADIUS,
-      z: PLAYER_RADIUS - WORLD_HALF_SIZE,
+      x: WORLD.maxX - PLAYER_RADIUS,
+      z: WORLD.minZ + PLAYER_RADIUS,
     });
   });
 
@@ -87,16 +88,19 @@ describe('structure grid', () => {
 
   it('finds the same as looking at every structure', () => {
     const next = numbers(7);
-    const each = STRUCTURES.map((box) => ({ box, single: new StructureSet([box]) }));
-    const anywhere = (): number => (next() * 2 - 1) * (WORLD_HALF_SIZE - 1);
+    // San Dalisay and what can be seen from it.
+    const around = STRUCTURES.filter(({ x, z }) => Math.max(Math.abs(x), Math.abs(z)) < 220);
+    const each = around.map((box) => ({ box, single: new StructureSet([box]) }));
+    const anywhere = (): number => (next() * 2 - 1) * (TOWN_HALF_SIZE - 1);
     for (let index = 0; index < 1000; index += 1) {
       const point = { x: anywhere(), z: anywhere() };
-      const inside = STRUCTURES.some((box) => distanceToStructure(point, box) === 0);
+      // Every ray ends here, and nobody is pushed further than 8 metres.
+      const seen = each.filter(({ box }) => distanceToStructure(point, box) <= 60);
+      const inside = seen.some(({ box }) => distanceToStructure(point, box) === 0);
       if (!inside) {
         for (const feet of [0, 0.8]) {
           let plain = { ...point };
-          // Nobody is pushed further than this, so the rest cannot matter.
-          const close = each.filter(({ box }) => distanceToStructure(point, box) < 8);
+          const close = seen.filter(({ box }) => distanceToStructure(point, box) < 8);
           for (const { single } of [...close, ...close]) {
             plain = resolveCircle(plain, 0.7, single, feet);
           }
@@ -107,7 +111,7 @@ describe('structure grid', () => {
       const direction = directionFromAngles(next() * 7, next() - 0.5);
       const origin = { x: point.x, y: 1.65, z: point.z };
       const nearest = Math.min(
-        ...each.map(({ single }) => raycastStructures(origin, direction, 60, single)),
+        ...seen.map(({ single }) => raycastStructures(origin, direction, 60, single)),
       );
       expect(raycastStructures(origin, direction, 60)).toBeCloseTo(nearest, 6);
     }

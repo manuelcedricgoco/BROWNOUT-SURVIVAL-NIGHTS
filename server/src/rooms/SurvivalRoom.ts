@@ -11,9 +11,12 @@ import {
 import {
   attackSchema,
   authenticateSchema,
+  buildSchema,
+  chooseTownSchema,
   ClientMessage,
   craftSchema,
   dropSlotSchema,
+  enterPinSchema,
   inputSchema,
   JoinErrorCode,
   joinOptionsSchema,
@@ -22,6 +25,9 @@ import {
   REAUTHENTICATE_SECONDS,
   RECONNECT_SECONDS,
   RESULTS_SECONDS,
+  readyThrowSchema,
+  hornSchema,
+  voiceLevelSchema,
   ServerMessage,
   setReadySchema,
   storeSlotSchema,
@@ -34,6 +40,7 @@ import {
   voiceSchema,
   voiceSignalSchema,
   type AttackPayload,
+  type BuildPayload,
   type ItemKind,
   type MatchResult,
   type MoveSlotPayload,
@@ -42,9 +49,11 @@ import {
   type RemovablePlace,
   type ServerMessagePayloads,
   type SurvivalState,
+  type VoiceLevel,
   type VoiceSignal,
   type VoiceSignalPayload,
   type VoiceSwitches,
+  type StartTownId,
 } from '@brownout/shared';
 import { InvalidMatchResultError } from '../database/MatchRepository.js';
 import {
@@ -116,6 +125,12 @@ export class SurvivalRoom extends Room<{ state: SurvivalState; client: SurvivalC
     [ClientMessage.DropSlot]: validate(dropSlotSchema, (client: Client, { slot }: SlotPayload) => {
       this.withSession(client, (session) => this.simulation.inventory.drop(session, slot));
     }),
+    [ClientMessage.ReadyThrow]: validate(
+      readyThrowSchema,
+      (client: Client, { slot }: { slot: number | null }) => {
+        this.withSession(client, (session) => this.simulation.throwing.ready(session, slot));
+      },
+    ),
     [ClientMessage.StoreSlot]: validate(
       storeSlotSchema,
       (client: Client, { slot }: SlotPayload) => {
@@ -126,6 +141,15 @@ export class SurvivalRoom extends Room<{ state: SurvivalState; client: SurvivalC
       takeItemSchema,
       (client: Client, { item }: { item: ItemKind }) => {
         this.withSession(client, (session) => this.simulation.inventory.take(session, item));
+      },
+    ),
+    [ClientMessage.TakeAll]: (client: Client) => {
+      this.withSession(client, (session) => this.simulation.inventory.takeAll(session));
+    },
+    [ClientMessage.EnterPin]: validate(
+      enterPinSchema,
+      (client: Client, { code }: { code: string }) => {
+        this.withSession(client, (session) => this.simulation.enterPin(session, code));
       },
     ),
     [ClientMessage.TakeOff]: validate(
@@ -140,6 +164,9 @@ export class SurvivalRoom extends Room<{ state: SurvivalState; client: SurvivalC
         this.withSession(client, (session) => this.simulation.crafting.start(session, recipe));
       },
     ),
+    [ClientMessage.Build]: validate(buildSchema, (client: Client, { what, turn }: BuildPayload) => {
+      this.withSession(client, (session) => this.simulation.building.choose(session, what, turn));
+    }),
     [ClientMessage.Reload]: (client: Client) => {
       this.withSession(client, (session) => this.simulation.reload(session));
     },
@@ -150,6 +177,24 @@ export class SurvivalRoom extends Room<{ state: SurvivalState; client: SurvivalC
       setReadySchema,
       (client: Client, { ready }: { ready: boolean }) => {
         this.withSession(client, ({ sessionId }) => this.simulation.setReady(sessionId, ready));
+      },
+    ),
+    [ClientMessage.ChooseTown]: validate(
+      chooseTownSchema,
+      (client: Client, { town }: { town: StartTownId }) => {
+        this.withSession(client, ({ sessionId }) => this.simulation.chooseTown(sessionId, town));
+      },
+    ),
+    [ClientMessage.Shout]: (client: Client) => {
+      this.withSession(client, (session) => this.simulation.calls.shout(session));
+    },
+    [ClientMessage.Horn]: validate(hornSchema, (client: Client, { on }: { on: boolean }) => {
+      this.withSession(client, (session) => this.simulation.calls.honk(session, on));
+    }),
+    [ClientMessage.VoiceLevel]: validate(
+      voiceLevelSchema,
+      (client: Client, { level }: { level: VoiceLevel }) => {
+        this.withSession(client, (session) => this.simulation.calls.speak(session, level));
       },
     ),
     [ClientMessage.Voice]: validate(voiceSchema, (client: Client, switches: VoiceSwitches) => {

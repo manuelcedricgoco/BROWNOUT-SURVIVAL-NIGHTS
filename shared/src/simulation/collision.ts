@@ -1,7 +1,11 @@
+import type { Rectangle } from '../constants/buildings.js';
 import { BUNKER, RAMP } from '../constants/bunker.js';
+import { BITE_HEIGHT, HAND_HEIGHT, SHEER, WALLS } from '../constants/climbing.js';
+import { LOWEST_ROOF, ROOFS, roofHeight, type Roof } from '../constants/roofs.js';
 import { PLAYER_RADIUS } from '../constants/player.js';
-import { WORLD_HALF_SIZE, type Point, type Structure } from '../constants/world.js';
-import { SQUARE_SIZE, TOWN, type StructureSet } from './StructureSet.js';
+import { WORLD } from '../constants/island/layout.js';
+import type { Point, Structure } from '../constants/world.js';
+import { SQUARE_SIZE, TOWN, type Surroundings } from './StructureSet.js';
 
 export interface Vec3 {
   x: number;
@@ -40,12 +44,12 @@ export function isUnderground(point: Point): boolean {
 
 /**
  * Moves a circle out of every structure it overlaps and keeps it inside the world. Structures no
- * higher than `feet` are ignored, because the circle is on top of them, and so is what is overhead.
+ * higher than `feet` are ignored, because the circle is on top of them, and so is what is overhead. Nobody gets over the sea or a cliff.
  */
 export function resolveCircle(
   position: Point,
   radius: number,
-  structures: StructureSet = TOWN,
+  structures: Surroundings = TOWN,
   feet = 0,
 ): { x: number; z: number } {
   let { x, z } = position;
@@ -53,7 +57,8 @@ export function resolveCircle(
   // Two passes settle the corner case of being pushed from one box into its neighbour.
   for (let pass = 0; pass < 2; pass += 1) {
     for (const box of structures.at(x, z)) {
-      if (box.walkOver || box.height <= feet + STEP_TOLERANCE || (box.base ?? 0) > feet) continue;
+      if (box.walkOver || (box.base ?? 0) > feet) continue;
+      if (box.height <= feet + STEP_TOLERANCE && !SHEER.has(box.kind)) continue;
       const halfWidth = box.width / 2;
       const halfDepth = box.depth / 2;
       const nearestX = clamp(x, box.x - halfWidth, box.x + halfWidth);
@@ -77,8 +82,15 @@ export function resolveCircle(
     }
   }
 
-  const limit = WORLD_HALF_SIZE - radius;
-  return { x: clamp(x, -limit, limit), z: clamp(z, -limit, limit) };
+  return limitToWorld({ x, z }, radius);
+}
+
+/** Keeps a point so far from the edge of the world. */
+export function limitToWorld({ x, z }: Point, margin: number): { x: number; z: number } {
+  return {
+    x: clamp(x, WORLD.minX + margin, WORLD.maxX - margin),
+    z: clamp(z, WORLD.minZ + margin, WORLD.maxZ - margin),
+  };
 }
 
 /** Something round that people and vehicles go around, such as a part of a vehicle. */
@@ -114,7 +126,7 @@ export function pushAside(
   wanted: Point,
   radius: number,
   obstacles: readonly Obstacle[],
-  structures: StructureSet = TOWN,
+  structures: Surroundings = TOWN,
 ): Point {
   if (obstacles.length === 0) return wanted;
   // The second time settles being pushed from one into its neighbour.
@@ -128,16 +140,51 @@ export function groundHeight(
   position: Point,
   radius: number,
   feet: number,
-  structures: StructureSet = TOWN,
+  structures: Surroundings = TOWN,
 ): number {
   let ground = floorHeight(position);
   // By far the most common case: standing on the ground, where nothing can be underneath.
   if (feet <= ground) return ground;
   for (const box of structures.at(position.x, position.z)) {
     if (box.walkOver || box.height > feet + STEP_TOLERANCE || box.height <= ground) continue;
+    if (WALLS.has(box.kind) || SHEER.has(box.kind)) continue;
     if (distanceToStructure(position, box) < radius) ground = box.height;
   }
-  return ground;
+  const roof = roofUnder(position, feet, structures);
+  return roof ? Math.max(ground, roofHeight(roof, position)) : ground;
+}
+
+/** Feet stay on a roof up to this far beyond its walls, in metres. */
+const ROOF_EDGE = 0.5;
+/** Whoever is no further below the top of the walls than this is not in the room under the roof, in metres. */
+const ROOF_TOLERANCE = 0.3;
+
+/** The roof that someone with their feet at this height stands on or falls onto, if it is still there. */
+export function roofUnder(
+  position: Point,
+  feet: number,
+  structures: Surroundings = TOWN,
+): Roof | null {
+  if (feet < LOWEST_ROOF - ROOF_TOLERANCE) return null;
+  for (const box of structures.at(position.x, position.z)) {
+    if (box.roof === undefined || feet < (box.base ?? 0) - ROOF_TOLERANCE) continue;
+    if (distanceToStructure(position, box) < ROOF_EDGE) return ROOFS.get(box.roof) ?? null;
+  }
+  return null;
+}
+
+/** Height of the ceiling over someone's head, or infinity under the sky. */
+export function ceilingOver(position: Point, feet: number, structures: Surroundings): number {
+  if (isUnderground(position)) return BUNKER.ceiling;
+  for (const box of structures.at(position.x, position.z)) {
+    if (
+      (box.kind !== 'roof' && box.kind !== 'builtRoof') ||
+      feet >= (box.base ?? 0) - ROOF_TOLERANCE
+    )
+      continue;
+    if (distanceToStructure(position, box) === 0) return box.base ?? 0;
+  }
+  return Infinity;
 }
 
 /** Unit view direction. Yaw 0 faces +z, positive yaw turns towards +x, positive pitch looks down. */
@@ -160,7 +207,7 @@ export function raycastStructures(
   origin: Vec3,
   direction: Vec3,
   maxDistance: number,
-  structures: StructureSet = TOWN,
+  structures: Surroundings = TOWN,
   passes: (box: Structure) => boolean = isSeeThrough,
 ): number {
   let nearest = maxDistance;
@@ -187,7 +234,8 @@ function toNextSquare(position: number, slope: number): number {
   return Math.max(0, (square * SQUARE_SIZE - position) / slope);
 }
 
-function rayBox(origin: Vec3, direction: Vec3, box: Structure): number | null {
+/** Distance along a ray to a structure, or null when it passes by. */
+export function rayBox(origin: Vec3, direction: Vec3, box: Structure): number | null {
   let enter = 0;
   let exit = Infinity;
   // Zombies cast many of these every tick, so this avoids creating objects.
@@ -258,6 +306,9 @@ export function rayCylinder(
   return { distance: down, height: clamp(above - (direction.y * b) / a, 0, height) };
 }
 
+/** Hands reach over anything lower than this, but not through walls. In metres above the floor. */
+const REACH_HEIGHT = 1.2;
+
 /** A player, whose feet can be on top of something, or anything that is always on the floor. */
 export type Standing = Point & { readonly y?: number };
 
@@ -277,14 +328,43 @@ export function hasLineOfSight(
   from: Standing,
   to: Standing,
   height: number,
-  structures: StructureSet = TOWN,
+  structures: Surroundings = TOWN,
+  passes: (box: Structure) => boolean = isSeeThrough,
 ): boolean {
   return !isBlocked(
     from,
     to,
     height,
     structures,
-    (box) => isSeeThrough(box) || isOnTop(from, box) || isOnTop(to, box),
+    (box) => passes(box) || isOnTop(from, box) || isOnTop(to, box),
+  );
+}
+
+/** Whether two people, or someone and a thing on the floor, are about as high as each other. */
+export function isLevel(from: Standing, to: Standing): boolean {
+  return Math.abs(feetOf(from) - feetOf(to)) <= HAND_HEIGHT;
+}
+
+function feetOf(at: Standing): number {
+  return at.y ?? floorHeight(at);
+}
+
+/** How far above the floor someone stands. */
+export function heightAbove(at: Standing): number {
+  return feetOf(at) - floorHeight(at);
+}
+
+/** Whether hands get there. Nobody reaches through glass, or down from a roof. */
+export function canReach(from: Standing, to: Standing, structures: Surroundings): boolean {
+  if (!isLevel(from, to)) return false;
+  // On a roof there are no walls.
+  if (heightAbove(from) > BITE_HEIGHT) return true;
+  return hasLineOfSight(
+    from,
+    to,
+    REACH_HEIGHT,
+    structures,
+    (box) => isSeeThrough(box) && box.kind !== 'window',
   );
 }
 
@@ -292,7 +372,7 @@ function isBlocked(
   from: Point,
   to: Point,
   height: number,
-  structures: StructureSet,
+  structures: Surroundings,
   passes: (box: Structure) => boolean,
 ): boolean {
   const dx = to.x - from.x;
@@ -308,7 +388,7 @@ function isBlocked(
 }
 
 /** Whether one can walk straight from one point to another. Fences and water count here. */
-export function isWayClear(from: Point, to: Point, structures: StructureSet = TOWN): boolean {
+export function isWayClear(from: Point, to: Point, structures: Surroundings = TOWN): boolean {
   return !isBlocked(from, to, ANKLE_HEIGHT, structures, () => false);
 }
 
@@ -319,7 +399,7 @@ export function distanceSquared(a: Point, b: Point): number {
 }
 
 /** Distance from a point to the nearest edge of a structure's footprint. */
-export function distanceToStructure(point: Point, box: Structure): number {
+export function distanceToStructure(point: Point, box: Rectangle): number {
   const dx = Math.max(0, Math.abs(point.x - box.x) - box.width / 2);
   const dz = Math.max(0, Math.abs(point.z - box.z) - box.depth / 2);
   return Math.hypot(dx, dz);

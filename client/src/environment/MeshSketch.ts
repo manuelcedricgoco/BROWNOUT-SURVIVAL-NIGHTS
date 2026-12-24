@@ -75,11 +75,11 @@ export class MeshSketch {
   /** A roof with a ridge along its longer side. `hip` pulls the ridge in from both ends. */
   roof(
     color: string,
-    size: { width: number; depth: number; height: number; hip?: number },
+    size: { width: number; depth: number; height: number; hip?: number; alongX?: boolean },
     at: Placement = {},
   ): this {
     const { height, hip = 0 } = size;
-    const alongX = size.width >= size.depth;
+    const { alongX = size.width >= size.depth } = size;
     const half = (alongX ? size.width : size.depth) / 2;
     const side = (alongX ? size.depth : size.width) / 2;
     const ridge = half - hip;

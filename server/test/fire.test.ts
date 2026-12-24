@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  openingAt,
+  safehouseOpening,
   BARRICADE_IDS,
   BUNKER,
   floorHeight,
@@ -52,13 +54,11 @@ describe('throwing', () => {
     simulation.combat.attack(ana, { yaw: 1, pitch: -0.3 });
     simulation.combat.attack(ana, { yaw: 1, pitch: -0.3 });
     expect(ana.state.slots[0]?.quantity).toBe(1);
-    const thrown = simulation
-      .drainEvents()
-      .filter(({ type }) => type === ServerMessage.BottleThrown);
+    const thrown = simulation.drainEvents().filter(({ type }) => type === ServerMessage.ItemThrown);
     expect(thrown).toEqual([
       {
-        type: ServerMessage.BottleThrown,
-        payload: { sessionId: 'a', x: 5, y: 0, z: 0, yaw: 1, pitch: -0.3 },
+        type: ServerMessage.ItemThrown,
+        payload: { sessionId: 'a', kind: 'molotov', x: 5, y: 0, z: 0, yaw: 1, pitch: -0.3 },
       },
     ]);
     play(1);
@@ -122,8 +122,10 @@ describe('throwing', () => {
   });
 
   it('goes over boards as bullets do', () => {
+    simulation.openings.toggle('dalisay.front');
     for (const id of BARRICADE_IDS) {
-      for (let board = 0; board < 3; board += 1) simulation.barricades.addPlank(id);
+      for (let board = 0; board < 3; board += 1)
+        simulation.openings.addPlank(safehouseOpening('dalisay', id));
     }
     goTo(ana, { x: 0, z: -15 });
     arm(ana, 1);
@@ -180,7 +182,7 @@ describe('a fire', () => {
   });
 
   it('hurts neither players nor vehicles nor boards', () => {
-    simulation.barricades.addPlank('front');
+    simulation.openings.addPlank('dalisay.front');
     goTo(ana, { x: 0, z: -13 });
     goTo(ben, { x: 0.5, z: -13.5 });
     const { x, z } = VEHICLES.tricycle.parked;
@@ -190,7 +192,7 @@ describe('a fire', () => {
     play(7);
     expect([ana.state.health, ben.state.health]).toEqual([100, 100]);
     expect([ana.state.infected, vehicle('tricycle').health]).toEqual([false, health]);
-    expect(simulation.world.state.barricades.get('front')).toBe(60);
+    expect(openingAt(simulation.world.state.openings, 'dalisay.front').boards).toBe(60);
   });
 
   it('counts what dies in it for whoever threw it, also after they left and came back', () => {

@@ -17,12 +17,18 @@ import {
   TABLE,
   type GamePhase,
   type ItemKind,
+  type LadderView,
+  type OpeningView,
   type PlayerStatus,
   type RecipeId,
   type Slot,
 } from '../src/index';
+import { untouched } from './untouched';
 
-function player(items: Partial<Record<ItemKind, number>> = {}, at = { x: 4, z: -17 }) {
+function player(
+  items: Partial<Record<ItemKind, number>> = {},
+  at: { x: number; z: number; yaw?: number } = { x: 4, z: -17 },
+) {
   const slots: Slot[] = Object.entries(items).map(([kind, quantity]) => ({
     kind: kind as ItemKind,
     quantity,
@@ -30,6 +36,7 @@ function player(items: Partial<Record<ItemKind, number>> = {}, at = { x: 4, z: -
   }));
   while (slots.length < MAX_SLOTS) slots.push({ kind: '', quantity: 0, loaded: 0 });
   return {
+    yaw: 0,
     ...at,
     y: 0,
     slots,
@@ -46,8 +53,11 @@ function player(items: Partial<Record<ItemKind, number>> = {}, at = { x: 4, z: -
 const stash = (items: Partial<Record<ItemKind, number>> = {}) =>
   new Map<string, number>(Object.entries(items));
 
+const HOME = 'dalisay' as const;
+
 function room(extra: { items?: [string, { x: number; z: number; kind: ItemKind }][] } = {}) {
   return {
+    town: HOME as typeof HOME,
     phase: 'day' as GamePhase,
     scrapDelivered: 0,
     scrapRequired: 3,
@@ -56,11 +66,13 @@ function room(extra: { items?: [string, { x: number; z: number; kind: ItemKind }
     generatorFuel: 0,
     players: new Map(),
     items: new Map(extra.items ?? []),
-    barricades: new Map([
-      ['front', 0],
-      ['back', 0],
-      ['side', 0],
-    ]),
+    ...untouched(),
+    openings: new Map<string, OpeningView>(),
+    roofs: new Map<string, number>(),
+    ladders: new Map<string, LadderView>(),
+    containers: new Map<string, unknown>(),
+    locks: new Map<string, string>(),
+    clues: new Map<string, string>(),
     vehicles: new Map(),
     stash: stash(),
   };
@@ -77,6 +89,10 @@ describe('recipes', () => {
       pistolAmmo: [12, { gunpowder: 1, scrap: 1 }],
       shotgunAmmo: [5, { gunpowder: 1, nails: 1 }],
       steelPlate: [1, { scrap: 2, nails: 1, tape: 1 }],
+      ladder: [1, { wood: 3, nails: 2 }],
+      nails: [5, { scrap: 1 }],
+      woodenDoor: [1, { wood: 4, nails: 2 }],
+      metalDoor: [1, { scrap: 5, wood: 1, nails: 2 }],
     };
     expect([...RECIPE_IDS].sort()).toEqual(Object.keys(table).sort());
     for (const id of RECIPE_IDS) {
@@ -123,14 +139,14 @@ describe('the crafting table', () => {
   it('opens from within 2.5 metres, but not through the wall', () => {
     expect(findInteraction(room(), player(), 'me')).toEqual({ type: 'table' });
     const edge = TABLE.x - TABLE.width / 2;
-    expect(atTable(player({}, { x: edge - 2.4, z: TABLE.z }))).toBe(true);
-    expect(atTable(player({}, { x: edge - 2.6, z: TABLE.z }))).toBe(false);
+    expect(atTable(HOME, player({}, { x: edge - 2.4, z: TABLE.z }))).toBe(true);
+    expect(atTable(HOME, player({}, { x: edge - 2.6, z: TABLE.z }))).toBe(false);
     for (const z of [-19, -18, -17, -16, -15]) {
       const outside = player({}, { x: 6.7, z });
-      expect(atTable(outside), `outside at ${z}`).toBe(false);
+      expect(atTable(HOME, outside), `outside at ${z}`).toBe(false);
       expect(findInteraction(room(), outside, 'me')?.type).not.toBe('table');
     }
-    expect(atTable({ ...player(), vehicle: 'tricycle' })).toBe(false);
+    expect(atTable(HOME, { ...player(), vehicle: 'tricycle' })).toBe(false);
   });
 
   it('is never in reach together with the stash', () => {
@@ -143,9 +159,14 @@ describe('the crafting table', () => {
       ['a', { x: 4, z: -16.5, kind: 'cloth' }],
     ];
     expect(findInteraction(room({ items }), player(), 'me')).toEqual({ type: 'pickUp', id: 'a' });
-    const between = { x: 4, z: -20 };
-    expect(findInteraction(room(), player({ wood: 1 }, between), 'me')?.type).toBe('barricade');
-    expect(findInteraction(room(), player({}, between), 'me')?.type).toBe('table');
+    const between = { x: 4, z: -20, yaw: Math.PI };
+    const door = { type: 'door', id: 'dalisay.back', open: false };
+    const offered = (items: Partial<Record<ItemKind, number>>, yaw = Math.PI) =>
+      findInteraction(room(), player(items, { ...between, yaw }), 'me');
+    expect(offered({ wood: 1 })).toEqual({ ...door, board: 'wood' });
+    expect(offered({})).toEqual({ ...door, board: null });
+    // Whoever turns away from the door means the table.
+    expect(offered({ wood: 1 }, 0)?.type).toBe('table');
   });
 
   it('leaves room where players start', () => {
@@ -160,15 +181,16 @@ describe('the crafting table', () => {
 });
 
 describe('steel plates', () => {
-  const door = { x: 0, z: -13.5 };
-  const offered = (health: number, items: Partial<Record<ItemKind, number>>) => {
+  /** Inside, looking at the hole in the wall. */
+  const door = { x: -5, z: -17, yaw: -Math.PI / 2 };
+  const offered = (boards: number, items: Partial<Record<ItemKind, number>>) => {
     const state = room();
-    state.barricades.set('front', health);
+    state.openings.set('dalisay.side', { open: false, health: 0, boards });
     return findInteraction(state, player(items, door), 'me');
   };
 
   it('go over three boards, once at least half of the last plate is gone', () => {
-    const plate = { type: 'plate', id: 'front' };
+    const plate = { type: 'board', id: 'dalisay.side', board: 'steelPlate' };
     for (const health of [180, 200, 240]) {
       expect(offered(health, { steelPlate: 1, wood: 1 }), `${health}`).toEqual(plate);
       expect(offered(health, { wood: 1 }), `${health}`).toBeNull();
@@ -179,7 +201,11 @@ describe('steel plates', () => {
   });
 
   it('wait until the boards are whole', () => {
-    expect(offered(179, { steelPlate: 1, wood: 1 })).toEqual({ type: 'barricade', id: 'front' });
+    expect(offered(179, { steelPlate: 1, wood: 1 })).toEqual({
+      type: 'board',
+      id: 'dalisay.side',
+      board: 'wood',
+    });
     expect(offered(179, { steelPlate: 1 })).toEqual({ type: 'unavailable', reason: 'needsWood' });
   });
 });

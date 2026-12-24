@@ -2,12 +2,18 @@ import armsKit from '../assets/characters/arms.glb?url';
 import survivor from '../assets/characters/survivor.glb?url';
 import homes from '../assets/buildings/homes.glb?url';
 import landmarks from '../assets/buildings/landmarks.glb?url';
+import shops from '../assets/buildings/shops.glb?url';
+import works from '../assets/buildings/works.glb?url';
 import places from '../assets/buildings/places.glb?url';
 import safehouse from '../assets/buildings/safehouse.glb?url';
+import island from '../assets/environment/island.glb?url';
+import sights from '../assets/environment/sights.glb?url';
 import nature from '../assets/environment/nature.glb?url';
 import street from '../assets/environment/street.glb?url';
 import base from '../assets/gameplay/base.glb?url';
+import parts from '../assets/gameplay/parts.glb?url';
 import supplies from '../assets/gameplay/supplies.glb?url';
+import fittings from '../assets/props/fittings.glb?url';
 import furniture from '../assets/props/furniture.glb?url';
 import tools from '../assets/tools/tools.glb?url';
 import drivable from '../assets/vehicles/drivable.glb?url';
@@ -41,13 +47,19 @@ export const MODEL_URLS = {
 export const KIT_URLS = {
   homes,
   landmarks,
+  shops,
+  works,
+  island,
+  sights,
   places,
   safehouse,
   nature,
   street,
   furniture,
+  fittings,
   wrecks,
   base,
+  parts,
   supplies,
   tools,
   drivable,

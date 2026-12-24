@@ -1,5 +1,9 @@
 import {
   AMMO_KINDS,
+  COUNTRY_LOOT,
+  COUNTRY_MATERIALS,
+  FOREIGN_LOOT,
+  FOREIGN_MATERIALS,
   isWeaponItem,
   ITEM_KINDS,
   ITEMS,
@@ -15,14 +19,15 @@ import {
   type Loot,
   type NightDefinition,
   type PlaceId,
+  type RegionId,
+  type StartTownId,
 } from '@brownout/shared';
 
 /** Something to put in one spot. */
 export interface Supply {
   readonly kind: ItemKind;
   readonly quantity: number;
-  /** The part of the map it belongs in. `town` is around the plaza, near the safehouse. */
-  readonly place: PlaceId | 'town' | 'outskirts';
+  readonly region: RegionId;
 }
 
 const CANS = ['sardines', 'cornedBeef', 'fruitCocktail'] as const;
@@ -32,24 +37,90 @@ const GEAR = ITEM_KINDS.filter((kind) => ITEMS[kind].find);
 /** How often things that are no gear turn up among a place's finds, compared to gear. */
 const PLAIN_WEIGHT = 3;
 
+interface Team {
+  readonly players: number;
+  /** The guns the team already has, which keep getting ammunition. */
+  readonly owned: ReadonlySet<ItemKind>;
+  /** Where the safehouse is. */
+  readonly home: StartTownId;
+}
+
+const isPlace = (region: RegionId): region is PlaceId =>
+  (PLACE_IDS as readonly string[]).includes(region);
+export const isCountry = (region: RegionId): boolean => region.startsWith('country');
+
 /**
- * What to place for one day, most important first, because there are only so many spots. All that a
- * team needs for the night lies in town. `owned` are the guns the team already has, which keep getting
- * ammunition.
+ * What to place in one part of the island for one day, most important first, because there are only so many spots.
+ * All that a team needs for the night lies in the town with its safehouse.
  */
 export function planSupplies(
+  region: RegionId,
   night: NightDefinition,
-  players: number,
-  owned: ReadonlySet<ItemKind>,
+  { players, owned, home }: Team,
   random: () => number,
 ): Supply[] {
   // Larger teams find bigger piles, because there are only so many places to look.
   const pile = players > 4 ? 2 : 1;
+  const supplies = region === home ? planHome(region, night, { players, owned, pile }, random) : [];
+
+  /** One find, with ammunition if it is a gun. */
+  const find = (kinds: readonly ItemKind[]): void => {
+    const kind = chooseFind(kinds, night.night, random);
+    if (!kind) return;
+    const ammo = ammoFor(kind);
+    const isAmmo = (AMMO_KINDS as readonly string[]).includes(kind);
+    supplies.push({ kind, quantity: (isAmmo ? pile : 1) * ITEMS[kind].bundle, region });
+    if (ammo) supplies.push({ kind: ammo, quantity: pile * ITEMS[ammo].bundle, region });
+  };
+  const search = (loot: readonly Loot[], extra = 0): void => {
+    loot.forEach(({ kinds, count }, index) => {
+      for (let left = count + (index === 0 ? extra : 0); left > 0; left -= 1) find(kinds);
+    });
+  };
+  // What crafting takes comes last, because it is the easiest to do without.
+  const layMaterials = (materials: readonly Loot[]): void => {
+    for (const { kinds, count } of materials) {
+      for (let left = count; left > 0; left -= 1) {
+        const kind = kinds[Math.floor(random() * kinds.length)];
+        if (kind) supplies.push({ kind, quantity: pile * ITEMS[kind].bundle, region });
+      }
+    }
+  };
+  // For vehicles, on top of what the generator needs.
+  const can: Supply = { kind: 'fuel', quantity: 1, region };
+
+  if (region === home) {
+    search([{ kinds: GEAR, count: TOWN_FINDS }]);
+    layMaterials(TOWN_MATERIALS);
+  } else if (isPlace(region)) {
+    search(PLACES[region].loot, Math.floor(players / 3));
+    layMaterials(PLACES[region].materials);
+  } else if (region === 'outskirts') {
+    search(OUTSKIRTS_LOOT);
+    supplies.push(can);
+    layMaterials(OUTSKIRTS_MATERIALS);
+  } else if (isCountry(region)) {
+    search(COUNTRY_LOOT);
+    layMaterials(COUNTRY_MATERIALS);
+  } else {
+    supplies.push(can);
+    search(FOREIGN_LOOT);
+    layMaterials(FOREIGN_MATERIALS);
+  }
+  return supplies;
+}
+
+function planHome(
+  region: RegionId,
+  night: NightDefinition,
+  { players, owned, pile }: Omit<Team, 'home'> & { readonly pile: number },
+  random: () => number,
+): Supply[] {
   const piles = (kind: ItemKind, count: number, size = pile): Supply[] =>
     Array.from({ length: Math.ceil(count / size) }, () => ({
       kind,
       quantity: size * ITEMS[kind].bundle,
-      place: 'town',
+      region,
     }));
   const cans = piles('sardines', 1.5 * players + 1).map((supply) => ({
     ...supply,
@@ -57,15 +128,15 @@ export function planSupplies(
   }));
 
   const supplies = [
-    // One spare of each, so a missed one does not fail the objective.
+    // One to spare, so a missed one does not fail the objective. Scrap comes from heaps and wrecks; see gathering.ts.
     ...piles('fuel', night.fuelRequired + 1, 1),
-    ...piles('scrap', night.scrapRequired + 1, 1),
     ...piles('cure', 1 + Math.floor(players / 3)),
     ...piles('water', players + 1),
     ...cans,
     ...piles('firstAidKit', Math.ceil(players / 2)),
     ...piles('bandage', 1 + Math.ceil(players / 2)),
-    ...piles('pistolAmmo', 2 + Math.floor(night.night / 3) + Math.floor(players * 0.8)),
+    // One more than anyone needs, as some always stays in a drawer that nobody opened.
+    ...piles('pistolAmmo', 3 + Math.floor(night.night / 3) + Math.floor(players * 0.8)),
     ...piles('wood', 3 + Math.floor(night.night / 2) + Math.floor(players / 2)),
     ...piles('battery', 1 + Math.ceil(players / 3)),
   ];
@@ -79,44 +150,26 @@ export function planSupplies(
     const ammo = ammoFor(kind);
     if (ammo && !supplied.has(ammo)) supplies.push(...piles(ammo, 2 * pile));
   }
-
-  /** One find, with ammunition if it is a gun. */
-  const find = (kinds: readonly ItemKind[], place: Supply['place']): void => {
-    const kind = chooseFind(kinds, night.night, random);
-    if (!kind) return;
-    const ammo = ammoFor(kind);
-    const isAmmo = (AMMO_KINDS as readonly string[]).includes(kind);
-    supplies.push({ kind, quantity: (isAmmo ? pile : 1) * ITEMS[kind].bundle, place });
-    if (ammo) supplies.push({ kind: ammo, quantity: pile * ITEMS[ammo].bundle, place });
-  };
-  const search = (loot: readonly Loot[], place: Supply['place'], extra = 0): void => {
-    loot.forEach(({ kinds, count }, index) => {
-      for (let left = count + (index === 0 ? extra : 0); left > 0; left -= 1) find(kinds, place);
-    });
-  };
-  search([{ kinds: GEAR, count: TOWN_FINDS }], 'town');
-  for (const id of PLACE_IDS) search(PLACES[id].loot, id, Math.floor(players / 3));
-  search(OUTSKIRTS_LOOT, 'outskirts');
-  // For vehicles, on top of what the generator needs.
-  supplies.push({ kind: 'fuel', quantity: 1, place: 'outskirts' });
-
-  // What crafting takes comes last, because it is the easiest to do without.
-  const layMaterials = (materials: readonly Loot[], place: Supply['place']): void => {
-    for (const { kinds, count } of materials) {
-      for (let left = count; left > 0; left -= 1) {
-        const kind = kinds[Math.floor(random() * kinds.length)];
-        if (kind) supplies.push({ kind, quantity: pile * ITEMS[kind].bundle, place });
-      }
-    }
-  };
-  layMaterials(TOWN_MATERIALS, 'town');
-  for (const id of PLACE_IDS) layMaterials(PLACES[id].materials, id);
-  layMaterials(OUTSKIRTS_MATERIALS, 'outskirts');
   return supplies;
 }
 
 export function ammoFor(kind: ItemKind): AmmoKind | null {
   return isWeaponItem(kind) ? WEAPONS[kind].ammo : null;
+}
+
+/** A gun as it can be found from this night on. */
+export function findGun(night: number, random: () => number): ItemKind {
+  const guns = WEAPON_ITEMS.filter((kind) => WEAPONS[kind].ammo !== null);
+  return chooseFind(guns, night, random) ?? 'pistol';
+}
+
+/** Too large for a cabinet, or needed at the generator, so one sees it lying there. */
+const LARGE: ReadonlySet<ItemKind> = new Set([
+  ...(['scrap', 'wood', 'fuel', 'crowbar', 'axe', 'ladder'] as const),
+]);
+
+export function isLarge({ kind }: Pick<Supply, 'kind'>): boolean {
+  return LARGE.has(kind);
 }
 
 function chooseFind(
@@ -136,7 +189,14 @@ function chooseFind(
 }
 
 /** The night from which something can be found. Ammunition comes with the first gun that takes it. */
+const firstNights = new Map<ItemKind, number>();
 function firstNight(kind: ItemKind): number {
+  const known = firstNights.get(kind) ?? findFirstNight(kind);
+  firstNights.set(kind, known);
+  return known;
+}
+
+function findFirstNight(kind: ItemKind): number {
   const guns = WEAPON_ITEMS.filter((gun) => WEAPONS[gun].ammo === kind);
   if (guns.length > 0) return Math.min(...guns.map(firstNight));
   return ITEMS[kind].find?.fromNight ?? 1;

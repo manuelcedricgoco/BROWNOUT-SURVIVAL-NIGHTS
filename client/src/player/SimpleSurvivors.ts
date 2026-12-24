@@ -85,12 +85,12 @@ class SimpleSurvivor implements SurvivorBody {
   }
 
   update(act: Act): void {
-    const { player, weapon, driving, seat, kick, deltaSeconds } = act;
+    const { player, weapon, driving, seat, climbed, kick, deltaSeconds } = act;
     const { root, arms } = this;
     const lean = player.status === 'downed' ? Math.PI / 2.1 : 0;
     root.rotation.x += (lean - root.rotation.x) * Math.min(1, deltaSeconds * 12);
     if (seat === null) {
-      const moved = Math.hypot(act.ahead, act.aside);
+      const moved = climbed === null ? Math.hypot(act.ahead, act.aside) : Math.abs(climbed) * 1.5;
       this.stride += moved * 2.4;
       const swing = Math.min(1, moved / Math.max(deltaSeconds, 1e-3) / 3) * 0.7;
       const stride = Math.sin(this.stride) * swing;
@@ -102,6 +102,7 @@ class SimpleSurvivor implements SurvivorBody {
     const melee = WEAPONS[weapon].ammo === null;
     arms.rotation.x = driving ? 0.35 : player.pitch - kick * (melee ? -0.9 : 0.25);
     arms.rotation.y = melee ? -kick : 0;
+    if (climbed !== null) arms.rotation.x = -1.3 + Math.sin(this.stride) * 0.2;
     this.dress(player);
     this.arm(weapon);
     this.lamp.isVisible = player.flashlightOn && !driving;

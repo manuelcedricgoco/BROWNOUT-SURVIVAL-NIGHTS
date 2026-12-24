@@ -1,9 +1,11 @@
-import { MAX_PLAYERS_PER_ROOM, type SurvivalState } from '@brownout/shared';
+import { MAX_PLAYERS_PER_ROOM, type StartTownId, type SurvivalState } from '@brownout/shared';
 import { button, el } from './dom';
+import { TownChoice } from './IslandMap';
 import { voiceMark } from './VoiceBar';
 
 export interface LobbyCallbacks {
   setReady: (ready: boolean) => void;
+  chooseTown: (town: StartTownId) => void;
   startMatch: () => void;
   leave: () => void;
 }
@@ -11,6 +13,7 @@ export interface LobbyCallbacks {
 /** The waiting room: who is here, who is ready, and the code to share. */
 export class LobbyPanel {
   readonly root: HTMLElement;
+  private readonly towns: TownChoice;
   private readonly players = el('ul', { class: 'lobby-players' });
   private readonly hint = el('p', { class: 'muted', attributes: { role: 'status' } });
   private readonly startButton: HTMLButtonElement;
@@ -23,6 +26,7 @@ export class LobbyPanel {
     roomCode: string,
     callbacks: LobbyCallbacks,
   ) {
+    this.towns = new TownChoice(callbacks.chooseTown);
     this.startButton = button('Start game', callbacks.startMatch, 'primary');
     this.readyButton = button('', () => callbacks.setReady(!this.ready), 'primary');
     // Which of the two it is depends on who is the host, which update() finds out.
@@ -47,16 +51,23 @@ export class LobbyPanel {
         code,
         copy,
       ]),
-      this.players,
-      this.hint,
-      el('p', { class: 'muted rotate-hint', text: 'Turn your phone sideways for the best view.' }),
-      this.startButton,
-      this.readyButton,
-      button('Leave room', callbacks.leave),
+      this.towns.root,
+      el('div', { class: 'lobby-people' }, [
+        this.players,
+        this.hint,
+        el('p', {
+          class: 'muted rotate-hint',
+          text: 'Turn your phone sideways for the best view.',
+        }),
+        this.startButton,
+        this.readyButton,
+        button('Leave room', callbacks.leave),
+      ]),
     ]);
   }
 
   update(state: SurvivalState, speaking: ReadonlySet<string>): void {
+    this.towns.update(state.town, state.hostSessionId === this.sessionId);
     const players = [...state.players.entries()].map(([id, player]) => ({
       id,
       name: player.displayName,
@@ -99,7 +110,7 @@ export class LobbyPanel {
     } else {
       this.hint.textContent = isHost
         ? `${count} Everyone is ready.`
-        : `${count} The host can start the game.`;
+        : `${count} The host chooses the town and starts the game.`;
     }
   }
 }

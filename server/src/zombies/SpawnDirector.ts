@@ -1,28 +1,35 @@
 import {
   distanceSquared,
   floorHeight,
+  heartOf,
+  isLand,
   ITEM_SPAWNS,
+  limitToWorld,
+  mountainHeight,
   PLACE_IDS,
   placeAt,
   PLACES,
   playerScale,
   residentCount,
   resolveCircle,
-  SAFEHOUSE,
   spawnIntervalFactor,
   strayCount,
   strayDogCount,
-  TOWN,
-  WORLD_HALF_SIZE,
+  TOWN_IDS,
   ZOMBIES,
   ZOMBIE_KINDS,
   ZOMBIE_SPAWNS,
   type NightDefinition,
+  type PlaceId,
   type Point,
+  type Region,
+  type RegionId,
+  type TownId,
   type ZombieKind,
 } from '@brownout/shared';
 import type { PlayerSession } from '../players/PlayerSession.js';
 import type { World, ZombieEntity } from '../rooms/World.js';
+import type { LockSystem } from '../objectives/LockSystem.js';
 import type { ZombieSystem } from './ZombieSystem.js';
 
 /** At night, zombies with nothing to do are drawn towards the living this often. */
@@ -31,9 +38,10 @@ const DRAW_SECONDS = 9;
 const MUTATION_PROGRESS = 0.4;
 /** Strays keep at least this far from the safehouse, in metres. */
 const STRAY_DISTANCE = 26;
-const STRAY_SPAWNS = ITEM_SPAWNS.filter(
-  (point) => distanceSquared(point, SAFEHOUSE) > STRAY_DISTANCE ** 2 && placeAt(point) === null,
-);
+/** How many wait by day in places without a safehouse and without special finds. */
+const STRANGERS = { town: 4, city: 8, country: 1 } as const;
+const isPlace = (id: RegionId): id is PlaceId => (PLACE_IDS as readonly string[]).includes(id);
+const isTown = (id: RegionId): id is TownId => (TOWN_IDS as readonly string[]).includes(id);
 /** Residents keep at least this far from someone who is already in their place, in metres. */
 const RESIDENT_DISTANCE = 10;
 /**
@@ -50,6 +58,8 @@ const LEAD_SECONDS = 20;
 /** Out of sight behind someone who travels, this far from everyone, a zombie only takes up room. */
 const LEFT_BEHIND = 38;
 const GET_AHEAD_SECONDS = 2;
+/** How many places the horde tries before it takes one without a way to its prey. */
+const TRIES = 5;
 /** Against someone who travels the horde gathers first: this share of those alive at once, or as many as came in time. */
 const PACK_SHARE = 1 / 2;
 const PACK_SECONDS = 10;
@@ -77,35 +87,63 @@ export class SpawnDirector {
   constructor(
     private readonly world: World,
     private readonly zombies: ZombieSystem,
+    private readonly locks: LockSystem,
   ) {}
 
-  /** Walkers, and from the second day a few dogs. */
-  placeStrays(night: NightDefinition): void {
+  /** Zombies that are around by day in one part of the island. */
+  populate(night: NightDefinition, region: Region): void {
+    const { state, sessions } = this.world;
+    const { id } = region;
+    if (id === state.town) this.placeStrays(night);
+    else if (isPlace(id)) {
+      this.placeResidents(night, region, residentCount(PLACES[id], night.night, sessions.size));
+    } else if (id === 'outskirts') {
+      // Strays of San Dalisay are there already when the match began in it.
+      if (state.town !== 'dalisay') this.placeResidents(night, region, STRANGERS.country * 3);
+    } else {
+      const count =
+        id === 'kalawang' ? STRANGERS.city : isTown(id) ? STRANGERS.town : STRANGERS.country;
+      const later = isTown(id) ? Math.floor(night.night / 3) + Math.floor(sessions.size / 3) : 0;
+      this.placeResidents(night, region, count + later);
+    }
+  }
+
+  /** Around the town with the safehouse: walkers, and from the second day a few dogs. */
+  private placeStrays(night: NightDefinition): void {
+    const { town } = this.world.state;
+    const { safehouse } = heartOf(town);
+    const strays: ZombieEntity[] = [];
+    const spots = ITEM_SPAWNS.filter(
+      (spot) =>
+        distanceSquared(spot, safehouse) > STRAY_DISTANCE ** 2 &&
+        this.locks.isAccessible(spot) &&
+        (spot.region === town || (town === 'dalisay' && spot.region === 'outskirts')),
+    );
     const count = strayCount(night.night, this.world.sessions.size);
     const dogs = strayDogCount(night.night, count);
     for (let index = 0; index < count; index += 1) {
       const kind = index < dogs ? 'dog' : 'walker';
-      this.zombies.spawn(kind, this.world.pick(STRAY_SPAWNS), night.healthMultiplier);
+      strays.push(this.zombies.spawn(kind, this.world.pick(spots), night.healthMultiplier));
     }
+    this.locks.handOut(town, strays);
   }
 
-  /** Zombies of the coming night that wait where the best supplies are. */
-  placeResidents(night: NightDefinition): void {
-    for (const id of PLACE_IDS) {
-      const spots = ITEM_SPAWNS.filter(
-        (spot) => spot.area === id && nearest(spot, this.world.livingPlayers()) > RESIDENT_DISTANCE,
+  /** Zombies of the coming night that wait where the best supplies are. Some have keys. */
+  private placeResidents(night: NightDefinition, region: Region, count: number): void {
+    const residents: ZombieEntity[] = [];
+    const spots = region.spots.filter((spot) => {
+      return (
+        nearest(spot, this.world.livingPlayers()) > RESIDENT_DISTANCE &&
+        this.locks.isAccessible(spot)
       );
-      for (
-        let left = residentCount(PLACES[id], night.night, this.world.sessions.size);
-        left > 0 && spots.length > 0;
-        left -= 1
-      ) {
-        const spot = this.world.pick(spots);
-        spots.splice(spots.indexOf(spot), 1);
-        const kind = this.chooseKind(night, (other) => !ZOMBIES[other].charge);
-        this.zombies.spawn(kind, spot, night.healthMultiplier);
-      }
+    });
+    for (let left = count; left > 0 && spots.length > 0; left -= 1) {
+      const spot = this.world.pick(spots);
+      spots.splice(spots.indexOf(spot), 1);
+      const kind = this.chooseKind(night, (other) => !ZOMBIES[other].charge);
+      residents.push(this.zombies.spawn(kind, spot, night.healthMultiplier));
     }
+    this.locks.handOut(region.id, residents);
   }
 
   begin(night: NightDefinition): void {
@@ -222,7 +260,12 @@ export class SpawnDirector {
       x: x + (random() * 2 - 1) * PACK_SPREAD,
       z: z + (random() * 2 - 1) * PACK_SPREAD,
     };
-    const free = resolveCircle(spot, ZOMBIES[kind].radius, TOWN, floorHeight(spot));
+    const free = resolveCircle(
+      spot,
+      ZOMBIES[kind].radius,
+      this.world.zombieSurroundings,
+      floorHeight(spot),
+    );
     return nearest(free, this.world.livingPlayers()) < SPAWN_DISTANCE.from ? { x, z } : free;
   }
 
@@ -241,14 +284,16 @@ export class SpawnDirector {
     const closing = zombie.speed + Math.hypot(velocity.x, velocity.z);
     const distance = Math.sqrt(distanceSquared(zombie.state, state));
     const lead = Math.min(LEAD_SECONDS, distance / closing);
-    const limit = (value: number): number =>
-      Math.max(2 - WORLD_HALF_SIZE, Math.min(WORLD_HALF_SIZE - 2, value));
-    const meeting = {
-      x: limit(state.x + velocity.x * lead),
-      z: limit(state.z + velocity.z * lead),
-    };
+    const after = (seconds: number): Point =>
+      limitToWorld({ x: state.x + velocity.x * seconds, z: state.z + velocity.z * seconds }, 2);
+    // The road will turn before it runs into the sea or a mountain.
+    const isOpen = ({ x, z }: Point): boolean => isLand(x, z) && mountainHeight(x, z) === 0;
+    const meeting = [lead, lead / 2, lead / 4].map(after).find(isOpen) ?? after(0);
     const { radius } = ZOMBIES[zombie.state.kind];
-    this.zombies.lure(zombie, resolveCircle(meeting, radius, TOWN, floorHeight(meeting)));
+    this.zombies.lure(
+      zombie,
+      resolveCircle(meeting, radius, this.world.zombieSurroundings, floorHeight(meeting)),
+    );
   }
 
   /** Behind someone who travels, with nobody else near. The mutation comes only once, so it stays. */
@@ -281,8 +326,16 @@ export class SpawnDirector {
     const fitting = spawns.filter(
       ({ distance }) => distance >= SPAWN_DISTANCE.from && distance <= SPAWN_DISTANCE.to,
     );
-    if (fitting.length > 0) return this.world.pick(fitting).point;
-    return spawns.reduce((best, spawn) => (spawn.distance > best.distance ? spawn : best)).point;
+    for (let tries = TRIES; tries > 0 && fitting.length > 0; tries -= 1) {
+      const { point } = this.world.pick(fitting);
+      // The sea or a mountain can lie in between.
+      if (!prey || tries === 1 || this.zombies.hasWay(point, prey.state)) return point;
+    }
+    // The nearest that nobody sees.
+    const hidden = spawns.filter(({ distance }) => distance >= SPAWN_DISTANCE.from);
+    return (hidden.length > 0 ? hidden : spawns).reduce((best, spawn) =>
+      spawn.distance < best.distance ? spawn : best,
+    ).point;
   }
 
   private chooseKind(

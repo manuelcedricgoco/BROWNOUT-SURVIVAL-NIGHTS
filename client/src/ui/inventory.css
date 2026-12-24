@@ -221,6 +221,18 @@
   gap: 0.5rem 1.2rem;
 }
 
+.build-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.build-group {
+  margin: 0;
+  font-size: 0.95rem;
+  color: var(--lamp);
+}
+
 .recipes li {
   display: flex;
   align-items: center;
@@ -244,7 +256,7 @@
   line-height: 1.3;
 }
 
-.recipe-text h3 {
+.recipe-text :is(h3, h4) {
   margin: 0;
   font-size: 1rem;
   font-weight: 600;
@@ -267,7 +279,7 @@
   color: var(--lamp);
 }
 
-.recipes .unavailable :is(.recipe-icon, h3) {
+.recipes .unavailable :is(.recipe-icon, h3, h4) {
   opacity: 0.55;
 }
 
@@ -291,4 +303,87 @@
 
 .recipes button.making {
   opacity: 1;
+}
+
+/* What lies in a container or trunk comes first, so it can be seen at once. */
+
+.inventory-storage {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.inventory-storage.first {
+  order: -1;
+  padding: 0.6rem 0.7rem;
+  background: rgb(255 255 255 / 6%);
+  border-radius: 5px;
+}
+
+.inventory .inventory-head {
+  order: -2;
+}
+
+.inventory-storage-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
+}
+
+.inventory-storage-head p {
+  margin: 0;
+}
+
+.inventory-storage-head button {
+  flex: none;
+  min-height: 2.75rem;
+}
+
+/* The keypad of a strongroom */
+
+.keypad {
+  width: min(94%, 20rem);
+}
+
+.keypad-display {
+  padding: 0.4rem;
+  background: #10201a;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: #7dff9a;
+  font: 600 1.7rem/1.2 var(--display);
+  text-align: center;
+}
+
+.keypad p {
+  margin: 0;
+  /* Room for two lines, so the keys stay where they are. */
+  min-height: 2.8em;
+}
+
+.keypad-keys {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.4rem;
+}
+
+.keypad-keys button {
+  min-height: 3rem;
+  padding: 0;
+  font-size: 1.15rem;
+}
+
+@media (max-height: 520px) and (min-width: 560px) {
+  /* Lying down the keys are beside the display. */
+  .keypad {
+    display: grid;
+    grid-template-columns: 1fr 13rem;
+    grid-template-rows: auto auto 1fr;
+    width: min(94%, 34rem);
+  }
+
+  .keypad .keypad-keys {
+    grid-area: 1 / 2 / span 3 / 2;
+  }
 }

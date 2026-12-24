@@ -115,7 +115,10 @@ describe('items', () => {
       expect(ITEMS[kind].bundle, kind).toBeLessThanOrEqual(ITEMS[kind].stack);
       // Keys have places of their own.
       if (isKey(kind)) continue;
-      const onlyMade = ['emptyBottle', 'spikedBat', 'molotov', 'steelPlate'].includes(kind);
+      const onlyMade = [
+        ...['emptyBottle', 'emptyCanteen', 'spikedBat', 'molotov', 'steelPlate'],
+        ...['woodenDoor', 'metalDoor'],
+      ].includes(kind);
       if (onlyMade) expect(ITEMS[kind].areas, kind).toEqual([]);
       else expect(ITEMS[kind].areas.length, kind).toBeGreaterThan(0);
     }
@@ -155,11 +158,11 @@ describe('slot messages', () => {
 describe('trunks', () => {
   it('count started stacks', () => {
     expect(stacksIn(new Map())).toBe(0);
-    // Wood stacks to 5, fuel does not stack.
+    // Wood stacks to 10, fuel does not stack.
     expect(
       stacksIn(
         new Map([
-          ['wood', 6],
+          ['wood', 11],
           ['fuel', 2],
         ]),
       ),
@@ -167,14 +170,14 @@ describe('trunks', () => {
   });
 
   it('have room in started stacks and in free ones', () => {
-    expect(roomInTrunk('motorcycle', new Map(), 'wood')).toBe(10);
-    expect(roomInTrunk('motorcycle', new Map([['wood', 3]]), 'wood')).toBe(7);
+    expect(roomInTrunk('motorcycle', new Map(), 'wood')).toBe(20);
+    expect(roomInTrunk('motorcycle', new Map([['wood', 3]]), 'wood')).toBe(17);
     expect(roomInTrunk('motorcycle', new Map([['wood', 3]]), 'fuel')).toBe(1);
     const full = new Map([
       ['wood', 3],
       ['fuel', 1],
     ]);
-    expect(roomInTrunk('motorcycle', full, 'wood')).toBe(2);
+    expect(roomInTrunk('motorcycle', full, 'wood')).toBe(7);
     expect(roomInTrunk('motorcycle', full, 'scrap')).toBe(0);
   });
 });

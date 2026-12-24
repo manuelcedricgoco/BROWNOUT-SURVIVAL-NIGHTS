@@ -1,8 +1,10 @@
 import {
   BACKPACKS,
+  canThrow,
   fitsBackpack,
   heldWeapon,
   isBackpack,
+  isDriver,
   ITEM_KINDS,
   ITEMS,
   MAX_SLOTS,
@@ -26,9 +28,14 @@ export interface InventoryCallbacks {
   use: (slot: number) => void;
   move: (from: number, to: number) => void;
   drop: (slot: number) => void;
+  /** Takes it in hand, to be thrown with the attack button. */
+  throw: (slot: number) => void;
   store: (slot: number) => void;
   take: (item: ItemKind) => void;
+  takeAll: () => void;
   takeOff: (place: RemovablePlace) => void;
+  /** Goes on to the list of what can be built. */
+  build: () => void;
   close: () => void;
 }
 
@@ -49,8 +56,14 @@ export class InventoryPanel {
   private readonly useButton = button('Use', () => this.useSelected(), 'primary');
   private readonly storeButton = button('Store', () => this.withSlot(this.callbacks.store));
   private readonly dropButton = button('Drop', () => this.withSlot(this.callbacks.drop));
+  private readonly throwButton = button('Throw', () => this.withSlot(this.callbacks.throw));
   private readonly stashHint = el('p', { class: 'muted' });
+  private readonly takeAllButton = button('Take all that fits', () => this.callbacks.takeAll());
   private readonly stashList = el('ul', { class: 'stash' });
+  private readonly storage = el('div', { class: 'inventory-storage' }, [
+    el('div', { class: 'inventory-storage-head' }, [this.stashHint, this.takeAllButton]),
+    this.stashList,
+  ]);
   private readonly stash = new Map<ItemKind, StashEntry>();
   /** A slot, something worn, or nothing. */
   private selected: number | RemovablePlace | null = null;
@@ -84,6 +97,7 @@ export class InventoryPanel {
       el('div', { class: 'inventory-head' }, [
         el('h2', { text: 'Bag' }),
         this.size,
+        button('Build', callbacks.build),
         button('Close', callbacks.close),
       ]),
       el('div', { class: 'inventory-hand' }, [
@@ -96,9 +110,9 @@ export class InventoryPanel {
         this.useButton,
         this.storeButton,
         this.dropButton,
+        this.throwButton,
       ]),
-      this.stashHint,
-      this.stashList,
+      this.storage,
     ]);
     this.root.hidden = true;
   }
@@ -160,6 +174,7 @@ export class InventoryPanel {
     this.storeButton.hidden = slot === undefined || !storage;
     this.storeButton.disabled = kind === '' || (storage?.roomFor(kind) ?? 0) < 1;
     this.dropButton.hidden = slot === undefined;
+    this.throwButton.hidden = slot === undefined || !canThrow(kind) || isDriver(player);
     setText(
       this.detail,
       tooSmall
@@ -176,12 +191,18 @@ export class InventoryPanel {
 
   private updateStorage(player: PlayerState, storage: Storage | null): void {
     this.stashList.hidden = !storage;
+    // Whoever has just opened something wants to see what is in it, also on a small screen.
+    this.storage.classList.toggle('first', storage?.takeAll ?? false);
+    this.takeAllButton.hidden = !storage?.takeAll;
     setText(
       this.stashHint,
       storage?.title ??
-        'Stand at the stash in the safehouse, or behind an unlocked vehicle, to share items.',
+        'Stand at the stash, an open container or the back of an unlocked vehicle to share items.',
     );
     if (!storage) return;
+    this.takeAllButton.disabled = !ITEM_KINDS.some((kind) => {
+      return (storage.items.get(kind) ?? 0) > 0 && roomFor(player, kind) > 0;
+    });
     for (const kind of ITEM_KINDS) {
       const stored = storage.items.get(kind) ?? 0;
       if (stored === 0 && !this.stash.has(kind)) continue;

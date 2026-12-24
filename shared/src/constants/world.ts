@@ -1,23 +1,47 @@
 import type { Rectangle } from './buildings.js';
 import { BUNKER_STRUCTURES } from './bunker.js';
-import { PLACE_IDS, PLACE_SPOTS, PLACE_STRUCTURES, WATER_SOURCES, type PlaceId } from './places.js';
+import type { ContainerKind } from './furniture.js';
+import { HEARTS } from './heart.js';
+import { COUNTRY_SPAWNS, LONE_HOMES, SCENERY } from './island/countryside.js';
+import {
+  ISLAND_ROADS,
+  OUTSIDE_IDS,
+  START_TOWN_IDS,
+  TOWN_IDS,
+  TOWN_SITES,
+  WORLD,
+  type TownId,
+} from './island/layout.js';
+import { OUTSIDE_BUILDINGS, OUTSIDE_STRUCTURES } from './island/outside.js';
+import { PLANS, type PlacedBuilding } from './island/plans.js';
+import { SHAPE_STRUCTURES } from './island/shape.js';
+import { TOWN_BUILDINGS } from './island/towns.js';
+import { plant } from './island/planted.js';
+import { layYards, type Yard } from './island/yards.js';
+import {
+  BUILDINGS,
+  PLACE_IDS,
+  PLACE_SPOTS,
+  PLACE_STRUCTURES,
+  placeAt,
+  WATER_SOURCES,
+  type PlaceId,
+} from './places.js';
+import { parkedAt, VEHICLE_KINDS } from './vehicles.js';
 
 /**
- * San Dalisay, a fictional rural town. Units are metres, the plaza is the origin, +x is east and
+ * Everything that stands on the island. Units are metres, the plaza of San Dalisay is the origin, +x is east and
  * +z is north. Client and server build from this same data, so what a player sees is exactly what
  * the server collides against. shared/test/world.test.ts checks that nothing overlaps.
  */
-export const TOWN_NAME = 'San Dalisay';
-export const WORLD_HALF_SIZE = 120;
+
+/** Half the width of San Dalisay with its farms. The rest of this file is about that town; the others are in island/. */
+export const TOWN_HALF_SIZE = 120;
 
 export type StructureKind =
   | 'church'
   | 'municipalHall'
   | 'sariSari'
-  | 'house'
-  | 'bahayKubo'
-  | 'clinic'
-  | 'garage'
   | 'safehouseWall'
   | 'stash'
   | 'craftingTable'
@@ -27,11 +51,14 @@ export type StructureKind =
   | 'tricycle'
   | 'truck'
   | 'wall'
-  | 'crate'
+  | ContainerKind
   | 'bunkerWall'
   | 'earth'
   | 'buildingWall'
   | 'fence'
+  /** Around the yards of homes. */
+  | 'bambooFence'
+  | 'boardFence'
   | 'shelf'
   | 'counter'
   | 'desk'
@@ -44,7 +71,31 @@ export type StructureKind =
   | 'mast'
   | 'tent'
   | 'fillingStation'
-  | 'tree';
+  | 'tree'
+  /** What is left of a tree that was felled. Only the dead have to go around it. */
+  | 'stump'
+  /** Sheet metal and parts, to be carried away once a day; see gathering.ts. */
+  | 'scrapHeap'
+  // Outside San Dalisay
+  | 'sea'
+  | 'mountain'
+  | 'bulwark'
+  | 'planWall'
+  /** The wall below a window that one can climb through. */
+  | 'sill'
+  | 'door'
+  | 'window'
+  | 'silo'
+  | 'lighthouse'
+  | 'boat'
+  | 'plane'
+  | 'tank'
+  | 'rock'
+  | 'roof'
+  // Built by players
+  | 'builtWall'
+  | 'builtRoof'
+  | 'barricade';
 
 /** An axis-aligned box standing on the ground. x and z are its centre. */
 export interface Structure {
@@ -61,6 +112,12 @@ export interface Structure {
   readonly seeThrough?: boolean;
   /** The other way round: earth to walk on, which only has to stop what flies into it. */
   readonly walkOver?: boolean;
+  /** The door or window this is, when it can open or break; see openings.ts. */
+  readonly opening?: string;
+  /** The roof this is, when people can stand on it; see roofs.ts. */
+  readonly roof?: string;
+  /** The tree this is. It can be felled; see gathering.ts. */
+  readonly tree?: string;
 }
 
 export interface Point {
@@ -79,42 +136,19 @@ function box(
   return { kind, x, z, width, depth, height };
 }
 
-/* Safehouse: the barangay hall south of the plaza, and the only building that can be boarded up. */
+/* The heart of San Dalisay, where a match begins unless the host chooses another town. */
 
-export const SAFEHOUSE = { x: 0, z: -17, width: 12, depth: 10, height: 3.2 } as const;
-const WALL = 0.4;
-const OPENING = 2.4;
-
-/** Gaps in the safehouse walls. Players can board them up; zombies have to break through. */
-export const BARRICADE_IDS = ['front', 'back', 'side'] as const;
-export type BarricadeId = (typeof BARRICADE_IDS)[number];
-
-export const BARRICADES: Readonly<Record<BarricadeId, Structure & { readonly name: string }>> = {
-  front: { ...box('safehouseWall', 0, -12, OPENING, WALL, 2.2), name: 'front door' },
-  back: { ...box('safehouseWall', 3.5, -22, OPENING, WALL, 2.2), name: 'back door' },
-  side: { ...box('safehouseWall', -6, -17, WALL, OPENING, 2.2), name: 'broken wall' },
-};
-
-const SAFEHOUSE_WALLS: readonly Structure[] = [
-  // North wall, either side of the front door.
-  box('safehouseWall', -3.7, -12, 5, WALL, SAFEHOUSE.height),
-  box('safehouseWall', 3.7, -12, 5, WALL, SAFEHOUSE.height),
-  // South wall, either side of the back door.
-  box('safehouseWall', -1.95, -22, 8.5, WALL, SAFEHOUSE.height),
-  box('safehouseWall', 5.45, -22, 1.5, WALL, SAFEHOUSE.height),
-  // West wall, either side of the hole.
-  box('safehouseWall', -6, -14, WALL, 3.6, SAFEHOUSE.height),
-  box('safehouseWall', -6, -20, WALL, 3.6, SAFEHOUSE.height),
-  // East wall.
-  box('safehouseWall', 6, -17, WALL, 9.6, SAFEHOUSE.height),
-];
-
-/** Shared storage inside the safehouse. */
-export const STASH: Structure = box('stash', -4.4, -20.8, 1.8, 0.8, 0.9);
-/** Where things are made, inside the safehouse opposite the broken wall. */
-export const TABLE: Structure = box('craftingTable', 5.3, -17, 0.9, 2, 0.9);
-
-export const GENERATOR: Structure = box('generator', 0, 6, 2.4, 1.6, 1.5);
+export const {
+  safehouse: SAFEHOUSE,
+  barricades: BARRICADES,
+  stash: STASH,
+  table: TABLE,
+  generator: GENERATOR,
+  playerSpawns: PLAYER_SPAWNS,
+  plaza: PLAZA,
+  lamps: PLAZA_LAMPS,
+  litArea: LIT_AREA,
+} = HEARTS.dalisay;
 
 const TREES: readonly Point[] = [
   { x: -18, z: 26 },
@@ -239,7 +273,6 @@ const TREES: readonly Point[] = [
   { x: -99, z: -44 },
   { x: 62, z: -96 },
   { x: 111, z: -38 },
-  { x: 10, z: -114 },
   { x: -109, z: 69 },
   { x: 117, z: 108 },
   { x: -1, z: 117 },
@@ -288,13 +321,11 @@ const TREES: readonly Point[] = [
   { x: 97, z: 114 },
   { x: -96, z: -98 },
   { x: -94, z: -71 },
-  { x: -117, z: -5 },
   { x: 53, z: 78 },
   { x: -70, z: 84 },
   { x: 40, z: -112 },
   { x: 22, z: -112 },
   { x: -81, z: 25 },
-  { x: -93, z: -4 },
   { x: -37, z: -64 },
   { x: 115, z: -73 },
   { x: 63, z: 48 },
@@ -305,35 +336,9 @@ const OUTSKIRTS: readonly Structure[] = [
   box('waterTower', -70, 90, 3, 3, 13),
   // North
   box('fillingStation', 24, 82, 9, 6, 3.6),
-  box('house', -4, 80, 9, 8, 4),
-  box('house', -22, 92, 8, 8, 4),
-  box('house', 32, 98, 9, 8, 4),
-  box('house', -42, 82, 8, 8, 4),
-  box('house', 3, 104, 8, 8, 4),
-  box('bahayKubo', -54, 99, 6, 6, 3.6),
-  box('bahayKubo', 46, 74, 6, 6, 3.6),
   // West
-  box('house', -82, 14, 8, 8, 4),
-  box('house', -104, -14, 8, 9, 4),
-  box('house', -78, 42, 9, 8, 4),
-  box('bahayKubo', -100, 24, 6, 6, 3.6),
-  box('bahayKubo', -80, -18, 6, 6, 3.6),
-  box('bahayKubo', -106, 50, 6, 6, 3.6),
-  box('bahayKubo', -84, -50, 6, 6, 3.6),
   // South
-  box('house', 0, -102, 9, 8, 4),
-  box('house', -40, -76, 8, 8, 4),
-  box('house', 28, -94, 8, 8, 4),
-  box('bahayKubo', -5, -82, 6, 6, 3.6),
-  box('bahayKubo', 24, -78, 6, 6, 3.6),
-  box('bahayKubo', -34, -100, 6, 6, 3.6),
-  box('bahayKubo', 50, -82, 6, 6, 3.6),
   // East
-  box('house', 108, 28, 8, 8, 4),
-  box('house', 70, 12, 8, 8, 4),
-  box('house', 70, -30, 8, 9, 4),
-  box('bahayKubo', 106, -46, 6, 6, 3.6),
-  box('bahayKubo', 66, 38, 6, 6, 3.6),
   // Left where they stopped
   box('jeepney', -73, -9.5, 6, 2.2, 2.4),
   box('jeepney', 79, 26, 2.2, 6, 2.4),
@@ -347,28 +352,49 @@ const OUTSKIRTS: readonly Structure[] = [
   box('tricycle', 5.4, -70, 2, 2.4, 1.7),
 ];
 
-export const STRUCTURES: readonly Structure[] = [
-  GENERATOR,
-  STASH,
-  TABLE,
-  ...SAFEHOUSE_WALLS,
+/** The countryside is divided into squares of this many metres. */
+const COUNTRY_SIZE = 110;
+/** San Dalisay ends this far from its plaza; then come its farms. */
+export const TOWN_CORE = 60;
+
+/** A building that comes from a plan, and the part of the island it belongs to. */
+export interface SitedBuilding {
+  readonly building: PlacedBuilding;
+  readonly region: RegionId;
+}
+
+function* sited(): Generator<SitedBuilding> {
+  for (const town of TOWN_IDS) {
+    for (const building of TOWN_BUILDINGS[town]) {
+      const { x, z } = building;
+      const isFarm = town === 'dalisay' && Math.max(Math.abs(x), Math.abs(z)) > TOWN_CORE;
+      yield { building, region: placeAt(building) ?? (isFarm ? 'outskirts' : town) };
+    }
+  }
+  for (const id of OUTSIDE_IDS) {
+    for (const building of OUTSIDE_BUILDINGS[id]) yield { building, region: id };
+  }
+  for (const building of LONE_HOMES) {
+    const column = Math.floor((building.x - WORLD.minX) / COUNTRY_SIZE);
+    const row = Math.floor((building.z - WORLD.minZ) / COUNTRY_SIZE);
+    yield { building, region: `country${row * 10 + column}` };
+  }
+}
+
+export const SITED_BUILDINGS: readonly SitedBuilding[] = [...sited()];
+export const PLAN_BUILDINGS: readonly PlacedBuilding[] = SITED_BUILDINGS.map(
+  ({ building }) => building,
+);
+
+/** Everything but the yards, which take whatever room is left. */
+const BUILT: readonly Structure[] = [
+  ...SHAPE_STRUCTURES,
+  ...START_TOWN_IDS.flatMap((id) => HEARTS[id].structures),
+  ...PLAN_BUILDINGS.flatMap(({ structures }) => structures),
   box('church', 0, 36, 16, 24, 9),
   box('municipalHall', -30, 8, 14, 18, 8),
-  box('clinic', -30, -34, 9, 7, 4),
-  box('garage', 30, -10, 10, 7, 4.5),
   box('sariSari', -16, -14, 5, 4, 3),
   box('sariSari', 15, -12, 5, 4, 3),
-  box('house', -28, -20, 9, 8, 4),
-  box('house', -44, -22, 8, 9, 4),
-  box('house', -46, 14, 8, 8, 4),
-  box('house', -46, 31, 8, 8, 4),
-  box('house', 26, 34, 10, 8, 4),
-  box('house', -28, 36, 9, 9, 4),
-  box('house', 50, -14, 8, 8, 4),
-  box('bahayKubo', -18, -40, 6, 6, 3.6),
-  box('bahayKubo', 4, -44, 6, 6, 3.6),
-  box('bahayKubo', -34, -45, 6, 6, 3.6),
-  box('bahayKubo', 46, 30, 6, 6, 3.6),
   box('jeepney', 9, 2, 2.2, 6, 2.4),
   box('jeepney', -14, 20, 6, 2.2, 2.4),
   box('truck', -44, -4, 7, 2.6, 2.9),
@@ -382,7 +408,8 @@ export const STRUCTURES: readonly Structure[] = [
   // Low enough to jump on, and small enough that zombies can still reach whoever does.
   box('crate', -4, 9.5, 1, 1, 0.8),
   box('crate', -5.2, 9.7, 1, 1, 0.8),
-  box('crate', 4.5, -8.8, 1, 1, 0.8),
+  // Far enough from the hall that a tricycle can turn round in between.
+  box('crate', 4.5, -7.4, 1, 1, 0.8),
   box('crate', 19.5, 16, 1, 1, 0.8),
   box('crate', -21.5, 3, 1, 1, 0.8),
   box('crate', 23.5, -13, 1, 1, 0.8),
@@ -390,23 +417,13 @@ export const STRUCTURES: readonly Structure[] = [
   ...WATER_SOURCES,
   ...BUNKER_STRUCTURES,
   ...OUTSKIRTS,
+  ...OUTSIDE_STRUCTURES,
+  ...SCENERY,
   ...TREES.map(({ x, z }) => box('tree', x, z, 0.6, 0.6, 7)),
 ];
 
-/** Inside the safehouse. */
-export const PLAYER_SPAWNS: readonly Point[] = [
-  { x: -3, z: -15 },
-  { x: -1, z: -15 },
-  { x: 1, z: -15 },
-  { x: 3, z: -15 },
-  { x: -3, z: -18 },
-  { x: -1, z: -18 },
-  { x: 1, z: -18 },
-  { x: 3, z: -18 },
-];
-
 /** Zombies walk in from the roads and rice fields at the edge of town. */
-export const ZOMBIE_SPAWNS: readonly Point[] = [
+const DALISAY_SPAWNS: readonly Point[] = [
   { x: 0, z: -57 },
   { x: -28, z: -56 },
   { x: 25, z: -56 },
@@ -444,6 +461,28 @@ export const ZOMBIE_SPAWNS: readonly Point[] = [
   { x: 62, z: -58 },
 ];
 
+/** Around the other towns, from the middle. Between buildings, at the edges of the site and on its streets. */
+const TOWN_EDGE: readonly (readonly [number, number])[] = [
+  [9.5, 1],
+  [9.5, -1],
+  [1, 0],
+  [-1, 0],
+];
+
+/** Where the horde comes from, all over the island. */
+export const ZOMBIE_SPAWNS: readonly Point[] = [
+  ...DALISAY_SPAWNS,
+  ...COUNTRY_SPAWNS,
+  ...TOWN_IDS.filter((id) => id !== 'dalisay').flatMap((id) => {
+    const { x, z, width, depth } = TOWN_SITES[id];
+    return TOWN_EDGE.map(([dx, dz]) =>
+      Math.abs(dz) === 1
+        ? { x: x + (id === 'kalawang' ? 0 : dx), z: z + dz * (depth / 2 - 1) }
+        : { x: x + dx * (width / 2 - 2), z: z + (id === 'kalawang' ? 0 : -2) },
+    );
+  }),
+];
+
 /** Parts of the present town. Supplies are found where they make sense; see `areas` in items.ts. */
 export const TOWN_AREAS = ['clinic', 'garage', 'home', 'farm', 'church', 'plaza'] as const;
 export type TownArea = (typeof TOWN_AREAS)[number];
@@ -454,16 +493,38 @@ export function isTownArea(area: LootArea): area is TownArea {
   return (TOWN_AREAS as readonly string[]).includes(area);
 }
 
+/** Parts of the island that get their finds and residents together, as soon as someone comes near. */
+export type RegionId = TownId | PlaceId | 'outskirts' | `country${number}`;
+
 export interface ItemSpawn extends Point {
   readonly area: LootArea;
+  readonly region: RegionId;
 }
 
+/** Spots of San Dalisay. */
 function area(name: LootArea, points: readonly (readonly [number, number])[]): ItemSpawn[] {
-  return points.map(([x, z]) => ({ x, z, area: name }));
+  const region = isTownArea(name) ? 'dalisay' : name;
+  return points.map(([x, z]) => ({ x, z, area: name, region }));
+}
+
+/** Searching a town should not take longer because it has more rooms. */
+const SPOTS_IN_TOWN = 4;
+const SPOTS_OUTSIDE = 2;
+function* buildingSpots(): Generator<ItemSpawn> {
+  for (const { building, region } of SITED_BUILDINGS) {
+    // Those of the special places are in PLACE_SPOTS.
+    if ((PLACE_IDS as readonly string[]).includes(region)) continue;
+    const inTown = (TOWN_IDS as readonly string[]).includes(region);
+    const { plan, spots } = building;
+    for (const spot of spots.slice(0, inTown ? SPOTS_IN_TOWN : SPOTS_OUTSIDE)) {
+      yield { ...spot, area: inTown ? PLANS[plan].area : 'outskirts', region };
+    }
+  }
 }
 
 export const ITEM_SPAWNS: readonly ItemSpawn[] = [
   ...PLACE_IDS.flatMap((id) => area(id, PLACE_SPOTS[id])),
+  ...buildingSpots(),
   ...area('outskirts', [
     [-4, 86],
     [2.5, 80],
@@ -578,11 +639,9 @@ export const ITEM_SPAWNS: readonly ItemSpawn[] = [
   ]),
 ];
 
-/** The paved square in the middle of town. */
-export const PLAZA: Rectangle = { x: 0, z: 4, width: 26, depth: 26 };
-
 /** Roads run where nothing stands. */
 export const ROADS: readonly Rectangle[] = [
+  // San Dalisay
   { x: 9.5, z: -40, width: 5, depth: 40 },
   { x: 9.5, z: -14, width: 5, depth: 14 },
   { x: 30, z: -2, width: 60, depth: 5 },
@@ -604,12 +663,7 @@ export const ROADS: readonly Rectangle[] = [
   { x: 73.5, z: -2, width: 27, depth: 5 },
   { x: 84, z: -34, width: 5, depth: 59 },
   { x: 84, z: 27.5, width: 5, depth: 54 },
-];
-
-/** Street lamps that really light the ground. Kept few, because each one costs every pixel. */
-export const PLAZA_LAMPS: readonly Point[] = [
-  { x: -8, z: 11 },
-  { x: 8, z: -6 },
+  ...ISLAND_ROADS,
 ];
 
 /** Street lamps whose bulbs glow but cast no light. */
@@ -626,8 +680,40 @@ export const STREET_LAMPS: readonly Point[] = [
   { x: -13.4, z: -50 },
 ];
 
-/** While the generator runs, this area is lit and slows the dead. */
-export const LIT_AREA = { x: 0, z: -5, radius: 20 } as const;
-
 /** Seconds of power bought by one fuel can. */
 export const FUEL_SECONDS_PER_CAN = 45;
+
+export const YARDS: readonly Yard[] = layYards(PLAN_BUILDINGS, BUILT, ROADS, [
+  ...ZOMBIE_SPAWNS,
+  ...ITEM_SPAWNS,
+  ...START_TOWN_IDS.flatMap((id) => VEHICLE_KINDS.map((kind) => parkedAt(kind, id))),
+]);
+
+const WITH_YARDS: readonly Structure[] = [...BUILT, ...YARDS.flatMap(({ fences }) => fences)];
+
+const PLANTED: readonly Structure[] = plant({
+  structures: WITH_YARDS,
+  yards: YARDS,
+  roads: ROADS,
+  openings: PLAN_BUILDINGS.flatMap(({ openings }) => openings),
+  buildings: [...PLAN_BUILDINGS, ...BUILDINGS, ...START_TOWN_IDS.map((id) => HEARTS[id].safehouse)],
+  points: [...ZOMBIE_SPAWNS, ...ITEM_SPAWNS, ...START_TOWN_IDS.flatMap((id) => HEARTS[id].lamps)],
+  parked: START_TOWN_IDS.flatMap((id) => VEHICLE_KINDS.map((kind) => parkedAt(kind, id))),
+  barns: PLAN_BUILDINGS.filter(({ plan }) => plan === 'barn'),
+  plazas: START_TOWN_IDS.map((id) => HEARTS[id].plaza),
+  homes: Object.fromEntries(START_TOWN_IDS.map((id) => [id, HEARTS[id].safehouse])),
+});
+
+/** Trees know which one they are. */
+function named(boxes: readonly Structure[]): Structure[] {
+  let count = 0;
+  return boxes.map((box) => (box.kind === 'tree' ? { ...box, tree: `t${count++}` } : box));
+}
+
+export const STRUCTURES: readonly Structure[] = named([...WITH_YARDS, ...PLANTED]);
+
+const WATER: ReadonlySet<StructureKind> = new Set<StructureKind>([
+  ...(['faucet', 'pump', 'fountain', 'water'] as const),
+]);
+/** Bottles and canteens can be filled at any of these. */
+export const WATER_POINTS: readonly Structure[] = STRUCTURES.filter(({ kind }) => WATER.has(kind));

@@ -6,11 +6,15 @@ const ACTIONS: Readonly<Record<string, ControlAction>> = {
   KeyR: { type: 'reload' },
   KeyF: { type: 'flashlight' },
   KeyH: { type: 'heal' },
-  KeyB: { type: 'loadBatteries' },
+  KeyL: { type: 'loadBatteries' },
+  KeyB: { type: 'build' },
   KeyQ: { type: 'nextWeapon' },
+  KeyT: { type: 'throw' },
+  KeyC: { type: 'shout' },
   KeyE: { type: 'interact' },
   Tab: { type: 'inventory' },
   KeyI: { type: 'inventory' },
+  KeyG: { type: 'map' },
   Digit1: { type: 'useSlot', slot: 0 },
   Digit2: { type: 'useSlot', slot: 1 },
   Digit3: { type: 'useSlot', slot: 2 },
@@ -19,8 +23,8 @@ const ACTIONS: Readonly<Record<string, ControlAction>> = {
   Digit6: { type: 'useSlot', slot: 5 },
 };
 
-/** Keys that close the inventory, which works with a free mouse. */
-const CLOSE_PANEL = ['Tab', 'KeyI', 'KeyE', 'Escape'];
+/** Keys that close the bag, the crafting table, the list to build from, the keypad and the map, which work with a free mouse. */
+const CLOSE_PANEL = ['Tab', 'KeyI', 'KeyG', 'KeyB', 'KeyE', 'Escape'];
 
 /** Keyboard and mouse. The mouse is captured while playing; Esc releases it. */
 export class DesktopControls {

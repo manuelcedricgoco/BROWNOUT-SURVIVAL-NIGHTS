@@ -7,7 +7,6 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 import { createPaintedMaterial } from '../environment/materials';
 import blocksUrl from '../assets/textures/blocks.webp?url';
-import groundUrl from '../assets/textures/ground.webp?url';
 import grainUrl from '../assets/textures/ground-grain.webp?url';
 import { KIT_URLS, MODEL_URLS, type KitId, type ModelId } from './catalog';
 import { BONE_SIZE, type Clip } from './clips';
@@ -29,7 +28,7 @@ export interface Model {
   readonly clips: ReadonlyMap<string, Clip>;
 }
 
-const PICTURE_URLS = { ground: groundUrl, 'ground-grain': grainUrl } as const;
+const PICTURE_URLS = { 'ground-grain': grainUrl } as const;
 
 /** Materials with such a name shine by themselves. */
 const GLOWS = 'glow-';

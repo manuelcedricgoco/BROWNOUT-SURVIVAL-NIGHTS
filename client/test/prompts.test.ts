@@ -2,6 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   BARRICADE_MAX_HEALTH,
   BARRICADES,
+  CONTAINERS,
+  ContainerState,
+  KNOWN_BUILDINGS,
+  OpeningState,
+  STRONGROOMS,
   fromVehicle,
   MAX_SLOTS,
   PlayerState,
@@ -148,12 +153,74 @@ describe('the prompt in the safehouse', () => {
   it('offers to bolt a plate over an opening with all its boards', () => {
     const { x, z } = BARRICADES.front;
     const { state, player } = at({ x, z: z + 1 }, 'steelPlate');
-    state.barricades.set('front', BARRICADE_MAX_HEALTH);
+    // Broken, or the prompt would also say how to open it.
+    const boards = BARRICADE_MAX_HEALTH;
+    state.openings.set('dalisay.front', new OpeningState({ open: false, health: 0, boards }));
+    player.yaw = Math.PI;
     expect(promptLine(state, player, 'a', false)?.text).toBe(
       'E: Hold to bolt a steel plate over the front door',
     );
     expect(promptLine(state, player, 'a', true)?.text).toBe(
       'Use: Hold to bolt a steel plate over the front door',
     );
+  });
+});
+
+describe('the prompt at a door', () => {
+  const [id, { openings }] = [...KNOWN_BUILDINGS].find(([key, { openings: all }]) => {
+    return key.startsWith('p') && all[0]?.kind === 'door' && all[0].passage.width > 1;
+  })!;
+  const { passage } = openings[0]!;
+
+  function before(lock: string, door: typeof passage, carrying?: ItemKind) {
+    const state = new SurvivalState();
+    state.phase = 'day';
+    const { area } = KNOWN_BUILDINGS.get(lock)!;
+    const alongX = door.width > door.depth;
+    const [dx, dz] = alongX ? [0, Math.sign(door.z - area.z)] : [Math.sign(door.x - area.x), 0];
+    const player = new PlayerState({
+      displayName: 'Ana',
+      x: door.x + dx,
+      z: door.z + dz,
+      yaw: Math.atan2(-dx, -dz),
+    });
+    for (let slot = 0; slot < MAX_SLOTS; slot += 1) player.slots.push(new SlotState());
+    if (carrying) Object.assign(player.slots[0]!, { kind: carrying, quantity: 1 });
+    state.players.set('a', player);
+    return { state, player, text: () => promptLine(state, player, 'a', false)?.text };
+  }
+
+  it('tells the tap from holding the button', () => {
+    expect(before(id, passage).text()).toBe('E: Open the door');
+    const { state, text } = before(id, passage, 'wood');
+    expect(text()).toBe('E: Open the door. Hold to board it up');
+    state.openings.set(openings[0]!.id, new OpeningState({ open: true, health: 240, boards: 0 }));
+    expect(text()).toMatch(/^E: Close the door/);
+  });
+
+  it('names what a lock takes', () => {
+    const locked = before(id, passage);
+    locked.state.locks.set(id, 'key');
+    expect(locked.text()).toMatch(/^Locked\. Find the key.*, or a crowbar\.$/);
+    locked.state.clues.set(id, 'key');
+    expect(locked.text()).toMatch(/^E: Hold to unlock the /);
+    const pried = before(id, passage, 'crowbar');
+    pried.state.locks.set(id, 'key');
+    expect(pried.text()).toMatch(/^E: Hold to pry the .+ open\. It is loud\.$/);
+    const room = STRONGROOMS[0]!;
+    const strong = before(room, KNOWN_BUILDINGS.get(room)!.openings[0]!.passage);
+    strong.state.locks.set(room, 'pin');
+    expect(strong.text()).toBe('E: Use the keypad');
+  });
+
+  it('knows whether a container was searched', () => {
+    const [key, { box }] = [...CONTAINERS].find(([, { kind, facing }]) => {
+      return kind === 'cabinet' && facing === 0;
+    })!;
+    const { state, player, text } = before(id, passage);
+    Object.assign(player, { x: box.x, z: box.z + box.depth / 2 + 0.6, yaw: Math.PI });
+    expect(text()).toBe('E: Hold to open the cabinet');
+    state.containers.set(key, new ContainerState());
+    expect(text()).toBe('E: Look into the cabinet');
   });
 });

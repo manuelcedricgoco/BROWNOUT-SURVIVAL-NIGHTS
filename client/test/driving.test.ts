@@ -61,8 +61,8 @@ describe('driving on a slow connection', () => {
         { x: -63, z: 60 },
         { x: 60, z: 60 },
         { x: 0, z: -80 },
-      ].map(roadBy);
-      let ways = stops.map(roadsTo);
+      ].map((stop) => roadBy(stop));
+      let ways = stops.map((stop) => roadsTo(stop));
       let far = 0;
       let last: Point = vehicle('motorcycle');
       let decideAt = 0;

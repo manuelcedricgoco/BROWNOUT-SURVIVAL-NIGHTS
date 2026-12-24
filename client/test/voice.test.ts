@@ -1,7 +1,8 @@
-import type { VoiceSignal, VoiceSwitches } from '@brownout/shared';
+import type { VoiceLevel, VoiceSignal, VoiceSwitches } from '@brownout/shared';
 import { MAX_SDP_LENGTH } from '@brownout/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MicrophoneAccess } from '../src/voice/Microphone';
+import { Loudness } from '../src/voice/Loudness';
 import type { Playback } from '../src/voice/Playback';
 import { loadVoice, saveVoice } from '../src/voice/preferences';
 import { compactSdp } from '../src/voice/sdp';
@@ -107,6 +108,11 @@ interface Mate extends VoicePlayer {
   connected: boolean;
 }
 
+/** How loud a quiet room, a voice and a shout are, from 0 to 1. */
+const ROOM = 0.002;
+const VOICE = 0.05;
+const SHOUT = 0.4;
+
 /** A room with the rules of the server: it keeps the switches and passes signals on. */
 class FakeRoom {
   readonly players = new Map<string, Mate>();
@@ -116,7 +122,7 @@ class FakeRoom {
   signals = 0;
 
   join(id: string, device = new FakeDevice(), stored?: VoiceSwitches) {
-    if (stored) saveVoice({ ...stored, informed: true });
+    if (stored) saveVoice({ ...stored, informed: true, warned: true, attracts: true });
     else storage.clear();
     if (!this.players.has(id)) {
       const fresh = { displayName: id, connected: true, microphone: false, speaker: false };
@@ -125,6 +131,8 @@ class FakeRoom {
     this.online.add(id);
     const playback = { refused: false, on: false, heard: new Set<string>() };
     const connections: FakeConnection[] = [];
+    const levels: VoiceLevel[] = [];
+    const ear = { level: ROOM, open: 0 };
     let changed = (): void => undefined;
     const chat = new VoiceChat({
       sessionId: id,
@@ -140,6 +148,15 @@ class FakeRoom {
         // The server ignores who has not proved who they are yet, and does not pass on to them.
         if (!this.player(id).connected || !this.player(to).connected) return;
         if (this.online.has(to)) this.chats.get(to)?.receive(id, signal);
+      },
+      tellLevel: (level) => levels.push(level),
+      listen: () => {
+        ear.open += 1;
+        return {
+          level: () => ear.level,
+          wake: () => undefined,
+          close: () => (ear.open -= 1),
+        };
       },
       microphone: device,
       connect: () => {
@@ -166,6 +183,8 @@ class FakeRoom {
     return {
       chat,
       device,
+      levels,
+      ear,
       playback,
       connections,
       refuse: () => {
@@ -236,9 +255,9 @@ describe('switching', () => {
   it('tells about addresses once, before anything else happens', async () => {
     const { chat, device } = room.join('ana');
     chat.toggleMicrophone();
-    expect(chat.view).toMatchObject({ asking: true, microphone: 'off' });
+    expect(chat.view).toMatchObject({ asking: 'microphone', microphone: 'off' });
     chat.answerQuestion(false);
-    expect(chat.view).toMatchObject({ asking: false, microphone: 'off' });
+    expect(chat.view).toMatchObject({ asking: null, microphone: 'off' });
     expect(device.asked).toBe(0);
 
     chat.toggleMicrophone();
@@ -246,7 +265,7 @@ describe('switching', () => {
     await pass(300);
     expect(chat.view.microphone).toBe('on');
     chat.toggleSpeaker();
-    expect(chat.view).toMatchObject({ asking: false, speaker: 'on' });
+    expect(chat.view).toMatchObject({ asking: null, speaker: 'on' });
   });
 
   it('takes the same button again as a yes', async () => {
@@ -254,7 +273,7 @@ describe('switching', () => {
     chat.toggleMicrophone();
     chat.toggleMicrophone();
     await pass(300);
-    expect(chat.view).toMatchObject({ asking: false, microphone: 'on' });
+    expect(chat.view).toMatchObject({ asking: null, microphone: 'on' });
   });
 
   it.each([
@@ -310,9 +329,11 @@ describe('staying on', () => {
     await pass(300);
     first.chat.dispose();
     expect(first.device.last.stopped).toBe(true);
-    expect(loadVoice()).toEqual({ ...both, informed: true });
+    expect(loadVoice()).toMatchObject({ ...both, informed: true, warned: true });
     // Nothing but the choices is kept.
-    expect([...storage.values()]).toEqual(['{"microphone":true,"speaker":true,"informed":true}']);
+    expect([...storage.values()]).toEqual([
+      '{"microphone":true,"speaker":true,"informed":true,"warned":true,"attracts":true}',
+    ]);
 
     const { microphone, speaker } = loadVoice();
     const second = room.join('ana', undefined, { microphone, speaker });
@@ -392,6 +413,132 @@ describe('staying on', () => {
     room.players.delete('ben');
     await pass(300);
     expect(ana.connections[0]?.connectionState).toBe('closed');
+  });
+});
+
+describe('the dead', () => {
+  it('are told in one word how loud the player is, and only when that changes', async () => {
+    const ana = room.join('ana', undefined, both);
+    await pass(2000);
+    expect(ana.levels).toEqual([]);
+    ana.ear.level = VOICE;
+    await pass(2000);
+    expect(ana.levels).toEqual(['talking']);
+    expect(ana.chat.view.attracting).toBe(true);
+    ana.ear.level = SHOUT;
+    await pass(500);
+    ana.ear.level = ROOM;
+    await pass(2000);
+    expect(ana.levels.at(-1)).toBe('quiet');
+    expect(ana.levels).toContain('shouting');
+    expect(ana.chat.view.attracting).toBe(false);
+  });
+
+  it('hear nothing of a microphone that is off, or not held', async () => {
+    const ana = room.join('ana', undefined, { microphone: false, speaker: true });
+    ana.ear.level = VOICE;
+    await pass(1000);
+    expect(ana.levels).toEqual([]);
+    ana.chat.talk(true);
+    await pass(1000);
+    expect(ana.levels).toEqual(['talking']);
+    ana.chat.talk(false);
+    await pass(200);
+    expect(ana.levels).toEqual(['talking', 'quiet']);
+    await pass(20_000);
+    expect(ana.ear.open).toBe(0);
+  });
+
+  it('can be switched off without touching the microphone', async () => {
+    const ana = room.join('ana', undefined, both);
+    ana.ear.level = VOICE;
+    await pass(1000);
+    ana.chat.setAttracts(false);
+    expect(ana.levels).toEqual(['talking', 'quiet']);
+    await pass(2000);
+    expect(ana.levels).toHaveLength(2);
+    expect(ana.chat.view.microphone).toBe('on');
+    expect(loadVoice().attracts).toBe(false);
+  });
+
+  it('are told again after the player lost the server', async () => {
+    const ana = room.join('ana', undefined, both);
+    ana.ear.level = VOICE;
+    await pass(1000);
+    room.drop('ana');
+    await pass(1000);
+    room.comeBack('ana');
+    await pass(500);
+    expect(ana.levels).toEqual(['talking', 'talking']);
+  });
+
+  it('are mentioned once more to who had the microphone on before they could hear it', async () => {
+    storage.set(
+      'brownout.voice',
+      JSON.stringify({ microphone: true, speaker: true, informed: true }),
+    );
+    const device = new FakeDevice();
+    const { players } = room;
+    players.set('ana', {
+      ...{ displayName: 'ana', connected: true },
+      ...{ microphone: false, speaker: false },
+    });
+    const options = {
+      sessionId: 'ana',
+      players: () => players,
+      isOnline: () => true,
+      announce: vi.fn(),
+      signal: vi.fn(),
+      tellLevel: vi.fn(),
+      listen: () => null,
+      microphone: device,
+      playback: () => ({ setOn: vi.fn(), retry: vi.fn(), dispose: vi.fn() }) as unknown as Playback,
+    };
+    const chat = new VoiceChat(options);
+    room.chats.set('ana', chat);
+    chat.start();
+    await pass(500);
+    expect(chat.view).toMatchObject({ asking: 'microphone', microphone: 'off', speaker: 'on' });
+    expect(device.asked).toBe(0);
+    chat.answerQuestion(true);
+    await pass(500);
+    expect(chat.view).toMatchObject({ asking: null, microphone: 'on' });
+    expect(loadVoice().asksAgain).toBe(false);
+  });
+});
+
+describe('Loudness', () => {
+  const STEP = 0.08;
+  const listen = (loudness: Loudness, level: number, seconds: number): VoiceLevel => {
+    let result: VoiceLevel = 'quiet';
+    for (let time = 0; time < seconds; time += STEP) result = loudness.add(level, STEP);
+    return result;
+  };
+
+  it('gets used to a fan, but not to a voice', () => {
+    const loudness = new Loudness();
+    expect(listen(loudness, 0.01, 30)).toBe('quiet');
+    // Nobody talks without a pause.
+    for (let word = 0; word < 40; word += 1) {
+      expect(listen(loudness, 0.1, 0.5)).toBe('talking');
+      listen(loudness, 0.01, 0.2);
+    }
+    expect(listen(loudness, 0.01, 2)).toBe('quiet');
+  });
+
+  it('does not end between two words', () => {
+    const loudness = new Loudness();
+    listen(loudness, ROOM, 1);
+    for (let word = 0; word < 40; word += 1) {
+      expect(listen(loudness, VOICE, 0.4)).toBe('talking');
+      expect(listen(loudness, ROOM, 0.3)).toBe('talking');
+    }
+  });
+
+  it('hears nothing in silence, however long', () => {
+    const loudness = new Loudness();
+    expect(listen(loudness, 0, 60)).toBe('quiet');
+    expect(listen(loudness, VOICE, 1)).toBe('talking');
   });
 });
 

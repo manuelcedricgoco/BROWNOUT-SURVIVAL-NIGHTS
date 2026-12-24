@@ -1,16 +1,21 @@
 import {
   BANDAGED_FACTOR,
   BATTERY_DRAIN_PER_SECOND,
+  BITE_HEIGHT,
   BLEEDOUT_SECONDS,
   CLOTHING,
   CONSUMABLES,
   distanceSquared,
+  FALL,
+  fallDamage,
   hasLineOfSight,
+  heightAbove,
   HUNGER_DRAIN_PER_SECOND,
   INFECTION_DAMAGE_PER_SECOND,
   MAX_BATTERY,
   MAX_HUNGER,
   MAX_THIRST,
+  NOISE,
   PLAYER_MAX_HEALTH,
   REVIVE_HEALTH,
   ServerMessage,
@@ -106,15 +111,27 @@ export class SurvivalSystem {
     else this.damage(session, damage * unprotected(session.state));
   }
 
+  /** Hitting the ground after so many metres. No vest helps against that. */
+  land(session: PlayerSession, height: number): void {
+    const damage = Math.round(fallDamage(height));
+    if (height > FALL.audible) {
+      this.world.makeNoise(session.state, damage > 0 ? NOISE.fall : NOISE.landing, session);
+    }
+    if (damage === 0) return;
+    session.slowSeconds = Math.max(session.slowSeconds, FALL.limpSeconds);
+    this.damage(session, damage);
+  }
+
   /** What a killed zombie leaves in the air may infect everyone around it. */
   releaseSpores(at: Point, kind: ZombieKind): void {
     const { spores } = ZOMBIES[kind];
     if (!spores) return;
     for (const session of this.world.activeSessions()) {
       const { state } = session;
-      if (this.vehicles.shelterOf(state)) continue;
+      if (this.vehicles.shelterOf(state) || heightAbove(state) > BITE_HEIGHT) continue;
       if (distanceSquared(at, state) > spores.radius ** 2) continue;
-      if (hasLineOfSight(at, state, SPORE_HEIGHT)) this.expose(session, spores.infectionChance);
+      if (hasLineOfSight(at, state, SPORE_HEIGHT, this.world.surroundings))
+        this.expose(session, spores.infectionChance);
     }
   }
 

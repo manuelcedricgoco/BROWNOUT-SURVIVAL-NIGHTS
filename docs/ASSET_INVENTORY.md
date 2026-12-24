@@ -1,7 +1,7 @@
 # Asset inventory
 
 Every visible 3D asset of the game, whether it is a file or drawn by code. Made before anything was replaced, from
-the code that draws it; the last column says where it stands now.
+the code that draws it; the last column says where it stands now. What the island added later is at the end.
 
 - **Total: 137 assets** in 26 files or groups.
 - Blender projects are in `assets-src/blend/`, made by the scripts in `assets-src/blender/`.
@@ -226,11 +226,12 @@ Category: Vehicle. Blender: `vehicles/wrecks.blend`. Game file: `vehicles/wrecks
 
 Category: Building. Blender: `buildings/homes.blend`. Game file: `buildings/homes.glb`. Integration: `client/src/environment/Town.ts`, with `townModels.ts`, placed by `townPieces.ts`.
 
-| Asset             | Source before                                                                            | Where it appears | Condition before                              | Action   | Status                                  |
-| ----------------- | ---------------------------------------------------------------------------------------- | ---------------- | --------------------------------------------- | -------- | --------------------------------------- |
-| House, four sizes | `client/src/assets/buildings/house.glb`, fallback `client/src/environment/structures.ts` | 21 in town       | Realistic GLB; does not match the cubic style | Recreate | Recreated, integrated, verified in game |
-| Bahay kubo        | `client/src/environment/structures.ts`                                                   | 16 on the farms  | Simple shapes in code, flat colours           | Recreate | Recreated, integrated, verified in game |
-| Sari-sari store   | `client/src/environment/structures.ts`                                                   | 2 in town        | Simple shapes in code, flat colours           | Recreate | Recreated, integrated, verified in game |
+| Asset                                | Source before                                                                            | Where it appears | Condition before                              | Action   | Status                                                             |
+| ------------------------------------ | ---------------------------------------------------------------------------------------- | ---------------- | --------------------------------------------- | -------- | ------------------------------------------------------------------ |
+| House, four sizes                    | `client/src/assets/buildings/house.glb`, fallback `client/src/environment/structures.ts` | 21 in town       | Realistic GLB; does not match the cubic style | Recreate | Recreated, integrated, verified in game                            |
+| Bahay kubo                           | `client/src/environment/structures.ts`                                                   | 16 on the farms  | Simple shapes in code, flat colours           | Recreate | Recreated, integrated, verified in game                            |
+| Sari-sari store                      | `client/src/environment/structures.ts`                                                   | 2 in town        | Simple shapes in code, flat colours           | Recreate | Recreated, integrated, verified in game                            |
+| Roofs of kubo, small and large house | Part of the houses                                                                       | 1 on each        | One piece with the walls                      | Split    | Split off so that they can come down, integrated, verified in game |
 
 ## F. Landmarks
 
@@ -261,9 +262,11 @@ Category: Building. Blender: `buildings/places.blend`. Game file: `buildings/pla
 
 Category: Building. Blender: `buildings/safehouse.blend`. Game file: `buildings/safehouse.glb`. Integration: `client/src/environment/Town.ts`, with `townModels.ts`, placed by `townPieces.ts`, `Safehouse.ts`.
 
-| Asset                                       | Source before                                   | Where it appears | Condition before                    | Action   | Status                                  |
-| ------------------------------------------- | ----------------------------------------------- | ---------------- | ----------------------------------- | -------- | --------------------------------------- |
-| Safehouse walls, lintels, roof, floor, sign | `client/src/environment/structures.ts, Town.ts` | The base         | Simple shapes in code, flat colours | Recreate | Recreated, integrated, verified in game |
+| Asset                                                                     | Source before                                   | Where it appears    | Condition before                    | Action   | Status                                                             |
+| ------------------------------------------------------------------------- | ----------------------------------------------- | ------------------- | ----------------------------------- | -------- | ------------------------------------------------------------------ |
+| Safehouse walls, lintels, roof, floor, sign                               | `client/src/environment/structures.ts, Town.ts` | The base            | Simple shapes in code, flat colours | Recreate | Recreated, integrated, verified in game                            |
+| Roof of the safehouse, roofs of the hospital, stores, barracks and armory | `client/src/environment/interiors.ts`           | 1 on each           | One piece with the floor            | Split    | Split off so that they can come down, integrated, verified in game |
+| What is left of a roof: thatch, sheets, concrete                          | None                                            | Where one came down | Missing                             | Create   | Created, integrated, sheets verified in game                       |
 
 ## G. Nature
 
@@ -281,15 +284,17 @@ Category: Environment. Blender: `environment/nature.blend`. Game file: `environm
 
 Category: Environment. Blender: `environment/street.blend`. Game file: `environment/street.glb`. Integration: `client/src/environment/Town.ts`, with `townModels.ts`, placed by `townPieces.ts`.
 
-| Asset                              | Source before                          | Where it appears   | Condition before                    | Action   | Status                                  |
-| ---------------------------------- | -------------------------------------- | ------------------ | ----------------------------------- | -------- | --------------------------------------- |
-| Street lamps and electricity poles | `client/src/environment/Town.ts`       | 12 along the roads | Simple shapes in code, flat colours | Recreate | Recreated, integrated, verified in game |
-| Power lines                        | None                                   | Between the poles  | Missing                             | Create   | Created, integrated, verified in game   |
-| Low walls                          | `client/src/environment/structures.ts` | 4 around the plaza | Simple shapes in code, flat colours | Recreate | Recreated, integrated, verified in game |
-| Fence of the camp                  | `client/src/environment/interiors.ts`  | 6 lengths          | Simple shapes in code, flat colours | Recreate | Recreated, integrated, verified in game |
-| Water tower                        | `client/src/environment/interiors.ts`  | 1                  | Simple shapes in code, flat colours | Recreate | Recreated, integrated, verified in game |
-| Radio mast                         | `client/src/environment/interiors.ts`  | 1                  | Simple shapes in code, flat colours | Recreate | Recreated, integrated, verified in game |
-| Tents                              | `client/src/environment/interiors.ts`  | 2 in the camp      | Simple shapes in code, flat colours | Recreate | Recreated, integrated, verified in game |
+| Asset                                                                | Source before                          | Where it appears     | Condition before                    | Action   | Status                                       |
+| -------------------------------------------------------------------- | -------------------------------------- | -------------------- | ----------------------------------- | -------- | -------------------------------------------- |
+| Street lamps and electricity poles                                   | `client/src/environment/Town.ts`       | 12 along the roads   | Simple shapes in code, flat colours | Recreate | Recreated, integrated, verified in game      |
+| Power lines                                                          | None                                   | Between the poles    | Missing                             | Create   | Created, integrated, verified in game        |
+| Low walls                                                            | `client/src/environment/structures.ts` | 4 around the plaza   | Simple shapes in code, flat colours | Recreate | Recreated, integrated, verified in game      |
+| Fence of the camp                                                    | `client/src/environment/interiors.ts`  | 6 lengths            | Simple shapes in code, flat colours | Recreate | Recreated, integrated, verified in game      |
+| Yard fences: bamboo, boards and sheets                               | None                                   | Around 102 homes     | Missing                             | Create   | Created, integrated, bamboo verified in game |
+| Ladder (`props/fittings.glb`; to pick up in `gameplay/supplies.glb`) | None                                   | Where players put it | Missing                             | Create   | Created, integrated, verified in game        |
+| Water tower                                                          | `client/src/environment/interiors.ts`  | 1                    | Simple shapes in code, flat colours | Recreate | Recreated, integrated, verified in game      |
+| Radio mast                                                           | `client/src/environment/interiors.ts`  | 1                    | Simple shapes in code, flat colours | Recreate | Recreated, integrated, verified in game      |
+| Tents                                                                | `client/src/environment/interiors.ts`  | 2 in the camp        | Simple shapes in code, flat colours | Recreate | Recreated, integrated, verified in game      |
 
 ## G. Ground and sky
 
@@ -319,7 +324,7 @@ Category: Prop. Blender: `props/furniture.blend`. Game file: `props/furniture.gl
 
 ## H. Gameplay objects of the base
 
-Category: Gameplay. Blender: `gameplay/base.blend`. Game file: `gameplay/base.glb`. Integration: `Town.ts`, `client/src/environment/Safehouse.ts`.
+Category: Gameplay. Blender: `gameplay/base.blend`. Game file: `gameplay/base.glb`. Integration: `Town.ts`, `client/src/environment/Safehouse.ts`, `client/src/environment/Fittings.ts`.
 
 | Asset                      | Source before                          | Where it appears | Condition before                    | Action   | Status                                  |
 | -------------------------- | -------------------------------------- | ---------------- | ----------------------------------- | -------- | --------------------------------------- |
@@ -330,6 +335,19 @@ Category: Gameplay. Blender: `gameplay/base.blend`. Game file: `gameplay/base.gl
 | Barricade planks           | `client/src/environment/Safehouse.ts`  | Three openings   | Simple shapes in code, flat colours | Recreate | Recreated, integrated, verified in game |
 | Steel plate on a barricade | `client/src/environment/Safehouse.ts`  | Three openings   | Simple shapes in code, flat colours | Recreate | Recreated, integrated, verified in game |
 
+## H. Doors, windows, containers and locks
+
+Category: Gameplay. Blender: `props/fittings.blend`. Game file: `props/fittings.glb`. Integration: `client/src/environment/Fittings.ts`.
+
+| Asset                                                                            | Source before      | Where it appears          | Condition before | Action | Status                                                                        |
+| -------------------------------------------------------------------------------- | ------------------ | ------------------------- | ---------------- | ------ | ----------------------------------------------------------------------------- |
+| Doors of bamboo, wood and steel                                                  | None, open doorway | Every building            | New              | Create | Created, integrated; wood and steel verified in game, bamboo only as a render |
+| Remains of each door                                                             | None               | Where one was broken      | New              | Create | Created, integrated; wood verified in game, the others only as a render       |
+| Window frame, glass, shards                                                      | Painted on walls   | Every building with rooms | New              | Create | Created, integrated; frame and glass verified in game, shards as a render     |
+| Cabinet, drawers, freezer, medicine cabinet, weapon case, crate, closed and open | Closed shapes      | Buildings, streets        | New              | Create | Created, integrated; closed ones and the open freezer verified in game        |
+| Padlock, keypad with a red and a green light                                     | None               | Locked doors              | New              | Create | Created, integrated, verified in game                                         |
+| Crowbar (`weapons/weapons.glb`)                                                  | None               | Bag, hands, ground        | New              | Create | Created, integrated, verified in game                                         |
+
 ## I. Effects
 
 Category: Effect. Blender: `None: single cubes`. Game file: `None`. Integration: `client/src/environment/Particles.ts`.
@@ -339,3 +357,34 @@ Category: Effect. Blender: `None: single cubes`. Game file: `None`. Integration:
 | Blood, spores, smoke, sparks | `client/src/environment/Particles.ts`   | Hits, deaths, wrecks, fires | Cubes already                               | Keep   | Kept, verified in game |
 | Spots of shade under bodies  | `client/src/environment/SoftShadows.ts` | Under everyone              | Soft discs; read as shade, not as an object | Keep   | Kept, verified in game |
 | Name tags                    | `client/src/player/NameTag.ts`          | Above teammates             | Text                                        | Keep   | Kept, verified in game |
+
+## J. The island
+
+Added with the island, with a model from the start. Simple shapes in `client/src/environment/structures.ts` stand in until it has loaded. The
+houses, clinic and garage from before were solid blocks; buildings with rooms replaced them. The picture of the ground is now painted in the
+browser by `client/src/environment/groundPicture.ts`, so `ground.webp` is gone.
+
+| Game file                | What is in it                                                                           | Script      |
+| ------------------------ | --------------------------------------------------------------------------------------- | ----------- |
+| `buildings/homes.glb`    | Bahay kubo, small house, large house, apartments                                        | `plans.py`  |
+| `buildings/shops.glb`    | Shop, clinic, workshop, chapel                                                          | `plans.py`  |
+| `buildings/works.glb`    | Warehouse, barn, office, tower                                                          | `plans.py`  |
+| `environment/island.glb` | Tops and faces of mountains, boulder, panel of the Bulwark, pine, dead tree, road signs | `island.py` |
+| `environment/sights.glb` | Silos and tanks, lighthouse, two kinds of boats, plane                                  | `island.py` |
+
+## K. What players build, fell and collect
+
+Added with stage 5 of the island, with a model from the start. Simple shapes in `client/src/environment/partShapes.ts` and `structures.ts` stand in until it has loaded.
+
+| Asset                                                                       | Game file                                             | Script            | Status                                   |
+| --------------------------------------------------------------------------- | ----------------------------------------------------- | ----------------- | ---------------------------------------- |
+| Walls, walls with a window or a door, and roofs, of wood and of sheet metal | `gameplay/parts.glb`                                  | `construction.py` | Created, integrated, verified in game    |
+| Barricade                                                                   | `gameplay/parts.glb`                                  | `construction.py` | Created, integrated, verified in game    |
+| Axe                                                                         | `weapons/weapons.glb`                                 | `weapons.py`      | Created, integrated, seen as a render    |
+| Wooden and metal door to carry                                              | `gameplay/supplies.glb`                               | `items.py`        | Created, integrated, seen as a render    |
+| Military canteen, full and empty                                            | `gameplay/supplies.glb`                               | `items.py`        | Created, integrated; verified in the bag |
+| Stump, heap of scrap                                                        | `environment/nature.glb` and `environment/street.glb` | `environment.py`  | Created, integrated, verified in game    |
+| Emptied heap                                                                | `environment/street.glb`                              | `environment.py`  | Created, integrated, seen as a render    |
+
+The four vehicles and the wrecks got rounded edges, round wheels and round lamps at the same time. They were looked at as renders from all sides, and the four to drive also in the game; the triangles are 1,582 for the motorcycle, 2,514 for the
+tricycle, 2,758 for the sports car, 2,988 for the police car, and 1,454 to 2,276 for the wrecks.

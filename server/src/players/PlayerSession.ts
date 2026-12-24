@@ -3,8 +3,11 @@ import {
   PlayerState,
   SlotState,
   STARTING_SLOTS,
+  type BuildId,
   type PlayerInput,
   type RecipeId,
+  type Turn,
+  type VoiceLevel,
   type WeaponId,
 } from '@brownout/shared';
 
@@ -50,19 +53,36 @@ export interface PlayerSession {
   interacting: boolean;
   /** The interact button was pressed since it last did something. Getting in and out need that. */
   pressed: boolean;
+  /** For how long it has been held, in seconds. Infinite once it did something that is no tap. */
+  heldSeconds: number;
+  /** The button was let go again after a moment, which opens doors. */
+  tapped: boolean;
   /** What the player is holding the interact button for, and for how long. */
   work: { readonly key: string; seconds: number } | null;
+  /** What the interact button builds, or takes down, instead of everything else it does. */
+  building: { readonly what: BuildId | 'takeDown'; readonly turn: Turn } | null;
   /** What the player is making at the table, and for how long. */
   crafting: { readonly recipe: RecipeId; seconds: number } | null;
   /** Simulation times in milliseconds. */
   nextAttackAt: number;
   nextPickUpAt: number;
+  nextShoutAt: number;
+  /** When nothing is left to hear of the last noise they made. */
+  quietAt: number;
   /** Seconds left. They only pass while the player is on their feet and connected. */
   bandageSeconds: number;
   boostSeconds: number;
   slowSeconds: number;
+  /** The highest their feet have been since they last stood somewhere. */
+  peak: number;
   /** The gun being reloaded. Reloading stops when it is no longer the one in hand. */
   reload: { readonly slot: number; readonly weapon: WeaponId; readonly doneAt: number } | null;
+  /** Slot of what is ready to be thrown. */
+  throwSlot: number;
+  /** Holds the button of the horn. It only sounds at the wheel. */
+  honking: boolean;
+  /** How loud they are, as their browser says. */
+  voice: VoiceLevel;
   /** When the can this driver is pouring into the tank will be empty. */
   pouringUntil: number | null;
 }
@@ -94,14 +114,23 @@ export function createSession(options: {
     inputBudget: 0,
     interacting: false,
     pressed: false,
+    heldSeconds: 0,
+    tapped: false,
     work: null,
+    building: null,
     crafting: null,
     nextAttackAt: 0,
     nextPickUpAt: 0,
+    nextShoutAt: 0,
+    quietAt: 0,
     bandageSeconds: 0,
     boostSeconds: 0,
     slowSeconds: 0,
+    peak: 0,
     reload: null,
+    throwSlot: 0,
+    honking: false,
+    voice: 'quiet',
     pouringUntil: null,
   };
 }

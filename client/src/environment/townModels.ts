@@ -2,11 +2,15 @@ import type { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { KitId } from '../models/catalog';
 import { assemble, type Kit, type KitPart, type Placing } from '../models/kits';
 import type { ModelLibrary } from '../models/ModelLibrary';
-import { townPieces, type PlacedPiece } from './townPieces';
+import type { PlacedPiece } from './townPieces';
 
 const TOWN_KITS: readonly KitId[] = [
   'homes',
   'landmarks',
+  'shops',
+  'works',
+  'island',
+  'sights',
   'places',
   'safehouse',
   'nature',
@@ -34,20 +38,6 @@ export async function loadTownKit(models: ModelLibrary): Promise<Kit | null> {
     for (const [name, parts] of kit) whole.set(name, parts);
   }
   return whole;
-}
-
-/** Everything that stands in each district and layer. */
-export function sortPieces(
-  districtOf: (piece: PlacedPiece) => string,
-): ReadonlyMap<string, readonly PlacedPiece[]> {
-  const sorted = new Map<string, PlacedPiece[]>();
-  for (const piece of townPieces()) {
-    const key = `${piece.layer} ${districtOf(piece)}`;
-    const pieces = sorted.get(key) ?? [];
-    pieces.push(piece);
-    sorted.set(key, pieces);
-  }
-  return sorted;
 }
 
 export function build(kit: Kit, pieces: readonly PlacedPiece[]): Built {

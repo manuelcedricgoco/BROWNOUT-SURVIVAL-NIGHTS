@@ -10,6 +10,10 @@ export const RECIPE_IDS = [
   'pistolAmmo',
   'shotgunAmmo',
   'steelPlate',
+  'ladder',
+  'nails',
+  'woodenDoor',
+  'metalDoor',
 ] as const satisfies readonly ItemKind[];
 export type RecipeId = (typeof RECIPE_IDS)[number];
 
@@ -24,14 +28,12 @@ export interface Recipe {
   readonly needs: readonly Ingredient[];
 }
 
+export function ingredients(needs: Partial<Record<ItemKind, number>>): Ingredient[] {
+  return Object.entries(needs).map(([kind, quantity]) => ({ kind: kind as ItemKind, quantity }));
+}
+
 function recipe(quantity: number, needs: Partial<Record<ItemKind, number>>): Recipe {
-  return {
-    quantity,
-    needs: Object.entries(needs).map(([kind, count]) => ({
-      kind: kind as ItemKind,
-      quantity: count,
-    })),
-  };
+  return { quantity, needs: ingredients(needs) };
 }
 
 export const RECIPES: Readonly<Record<RecipeId, Recipe>> = {
@@ -43,4 +45,9 @@ export const RECIPES: Readonly<Record<RecipeId, Recipe>> = {
   pistolAmmo: recipe(12, { gunpowder: 1, scrap: 1 }),
   shotgunAmmo: recipe(5, { gunpowder: 1, nails: 1 }),
   steelPlate: recipe(1, { scrap: 2, nails: 1, tape: 1 }),
+  ladder: recipe(1, { wood: 3, nails: 2 }),
+  // Building takes far more than anyone finds.
+  nails: recipe(5, { scrap: 1 }),
+  woodenDoor: recipe(1, { wood: 4, nails: 2 }),
+  metalDoor: recipe(1, { scrap: 5, wood: 1, nails: 2 }),
 };

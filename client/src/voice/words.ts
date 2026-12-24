@@ -14,6 +14,8 @@ const MICROPHONE_PROBLEMS: Readonly<Record<MicrophoneProblem, string>> = {
 
 export const PRIVACY_NOTICE =
   'Voices go straight from player to player, so others in this room could see your IP address. Nothing is recorded.';
+export const DEAD_NOTICE =
+  'The dead hear your microphone: talking brings those near you, and shouting those further away. Your browser only tells the game whether you are quiet, talking or shouting. You can switch this off in the menu.';
 
 /** What is wrong with voice chat, in one text, or null. `canRetry` is false when trying again is useless. */
 export function describeTrouble(

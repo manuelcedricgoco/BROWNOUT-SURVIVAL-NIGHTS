@@ -20,8 +20,9 @@ import {
 import { ammoOf } from '../inventory/weapons';
 import { currentObjectives, duskWarning } from '../survival/objectives';
 import type { CameraView, PerformanceReport } from '../scenes/TownScene';
-import { conditionText, promptLine } from '../survival/prompts';
-import { Compass, PlaceNames, vehicleMarks } from './Compass';
+import type { BuildView } from '../survival/Building';
+import { conditionText, roofWarning, promptLine, type Prompt } from '../survival/prompts';
+import { Compass, PlaceNames, vehicleMarks, type Mark } from './Compass';
 import { el, setText } from './dom';
 import { voiceMark } from './VoiceBar';
 
@@ -33,6 +34,8 @@ const PHASE_LABELS: Readonly<Record<GamePhase, string>> = {
   dawn: 'Next day in',
   ended: 'Match over',
 };
+/** How long the compass shows where someone shouted. */
+const CALL_MS = 3000;
 /** Meters turn red below this fraction. */
 const LOW = 0.25;
 
@@ -40,6 +43,8 @@ export interface HudView {
   readonly state: SurvivalState;
   readonly player: PlayerState;
   readonly camera: CameraView;
+  /** What the player is building, and whether it can go there. */
+  readonly building: BuildView | null;
   /** Predicted, so it reacts at once. */
   readonly stamina: number;
   /** Of the vehicle the player rides in, in metres per second. */
@@ -86,6 +91,8 @@ export class Hud {
   private readonly hunger = createMeter('Hunger', 'meter-hunger');
   private readonly thirst = createMeter('Thirst', 'meter-thirst');
   private readonly battery = createMeter('Battery', 'meter-battery');
+  /** From how far away zombies can hear the player. */
+  private readonly noise = el('p', { class: 'noise' });
   private readonly weapon = el('span');
   private readonly ammo = el('strong', { class: 'ammo' });
   private readonly supplies = el('span', { class: 'muted' });
@@ -106,6 +113,8 @@ export class Hud {
   private objectivesKey = '';
   private phase: GamePhase = 'lobby';
   private infected = false;
+  /** Who shouted, from where, and until when that is shown. */
+  private calls: { readonly mark: Mark; readonly until: number }[] = [];
   /** The last day on which everyone was told to head back. */
   private warnedOnDay = 0;
 
@@ -140,6 +149,7 @@ export class Hud {
           this.hunger.root,
           this.thirst.root,
           this.battery.root,
+          this.noise,
         ]),
         el('div', { class: 'hud-weapon' }, [this.weapon, this.ammo, this.supplies]),
       ]),
@@ -159,6 +169,15 @@ export class Hud {
   showToast(message: string, milliseconds = 2200): void {
     this.toast.textContent = message;
     this.flash(this.toast, 'visible', milliseconds);
+  }
+
+  /** Shows on the compass where a teammate shouted. */
+  showCall(name: string, { x, z }: { readonly x: number; readonly z: number }): void {
+    this.calls = this.calls.filter(({ mark }) => mark.name !== name);
+    this.calls.push({
+      mark: { name, x, z, urgent: true },
+      until: performance.now() + CALL_MS,
+    });
   }
 
   flashHurt(): void {
@@ -196,22 +215,38 @@ export class Hud {
     this.hunger.set(player.hunger / MAX_HUNGER);
     this.thirst.set(player.thirst / MAX_THIRST);
     this.battery.set(player.battery / MAX_BATTERY);
-    this.updateCondition(player);
+    this.updateCondition(state, player);
     this.updateRide(state, player, view.speed);
     this.root.classList.toggle('spectating', player.status === 'dead');
     const danger = { alive: Math.max(0, 1 - player.health / 40) * 0.8, downed: 0.8, dead: 0 };
     this.danger.style.opacity = String(danger[player.status]);
 
-    const ammo = ammoOf(player);
-    setText(this.weapon, WEAPONS[heldWeapon(player)].name);
+    setText(this.noise, player.noise > 0 ? `Heard from ${player.noise} m` : 'Silent');
+    this.noise.classList.toggle('loud', player.noise > 0);
+    this.noise.classList.toggle('hunted', player.hunted);
+    this.noise.hidden = player.status === 'dead';
+
+    const { throwing } = player;
+    const ammo = throwing === '' ? ammoOf(player) : null;
+    setText(this.weapon, throwing === '' ? WEAPONS[heldWeapon(player)].name : ITEMS[throwing].name);
     setText(
       this.ammo,
-      player.reloading ? 'Reloading' : ammo ? `${ammo.magazine} / ${ammo.reserve}` : '',
+      throwing !== ''
+        ? 'Throw'
+        : player.reloading
+          ? 'Reloading'
+          : ammo
+            ? `${ammo.magazine} / ${ammo.reserve}`
+            : '',
     );
     setText(this.supplies, describeSupplies(player));
 
     const alive = player.status === 'alive';
-    const prompt = playing ? promptLine(state, player, this.sessionId, this.touch) : null;
+    const prompt = !playing
+      ? null
+      : view.building
+        ? buildPrompt(view.building, this.touch)
+        : promptLine(state, player, this.sessionId, this.touch);
     setText(this.prompt, prompt?.text ?? '');
     this.prompt.classList.toggle('unavailable', prompt !== null && !prompt.available);
     this.work.hidden = player.workProgress <= 0;
@@ -247,9 +282,12 @@ export class Hud {
     this.fuel.set(vehicle.fuel / TANK_SECONDS);
   }
 
-  private updateCondition(player: PlayerState): void {
+  private updateCondition(state: SurvivalState, player: PlayerState): void {
     const { infected } = player;
-    setText(this.condition, conditionText(player));
+    setText(
+      this.condition,
+      [roofWarning(state, player), conditionText(player)].filter(Boolean).join(' · '),
+    );
     if (infected && !this.infected) {
       this.showToast('You have been infected. Find a cure injection.', 4500);
     }
@@ -284,7 +322,11 @@ export class Hud {
   }
 
   private updateWay(camera: CameraView, state: SurvivalState, player: PlayerState): void {
-    this.compass.update(camera, vehicleMarks(state, player.vehicle));
+    this.calls = this.calls.filter(({ until }) => until > performance.now());
+    this.compass.update(camera, state.town, [
+      ...vehicleMarks(state, player.vehicle),
+      ...this.calls.map(({ mark }) => mark),
+    ]);
     const name = this.placeNames.enter(camera, performance.now() / 1000);
     if (!name) return;
     this.placeName.textContent = name;
@@ -370,6 +412,13 @@ function bannerText(
       : `You are down. Bleeding out in ${Math.ceil(player.bleedout)}`;
   }
   return needsClick ? 'Click to play' : '';
+}
+
+/** Building takes over the button, so it takes over the text too. */
+function buildPrompt({ text, isPossible, canTurn }: BuildView, touch: boolean): Prompt {
+  if (!isPossible) return { text, available: false };
+  const keys = touch ? '' : canTurn ? ' (R: turn, B: stop)' : ' (B: stop)';
+  return { text: `Hold ${touch ? 'the button' : 'E'}: ${text}${keys}`, available: true };
 }
 
 /** What work needs, wherever it is in the bag. */

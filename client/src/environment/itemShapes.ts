@@ -69,6 +69,26 @@ function key(color: string, detail: Draw): Draw {
   };
 }
 
+/** Flat and round, in a cover with a strap. */
+function canteen(cover: string): Draw {
+  return (sketch) => {
+    const lying = { rotateX: Math.PI / 2 };
+    sketch.cylinder(cover, { height: 0.14, bottom: 0.36, sides: 10 }, { ...lying, y: -0.02 });
+    sketch.cylinder('#3a4229', { height: 0.15, bottom: 0.2, sides: 10 }, { ...lying, y: -0.02 });
+    sketch.cylinder('#b9bfc2', { height: 0.07, bottom: 0.09, sides: 8 }, { y: 0.19 });
+    sketch.cylinder('#2b2b2e', { height: 0.05, bottom: 0.11, sides: 8 }, { y: 0.245 });
+    sketch.box('#3a4229', 0.05, 0.36, 0.16, { x: 0.17, y: 0 });
+  };
+}
+
+function door(color: string, dark: string): Draw {
+  return (sketch) => {
+    sketch.box(color, 0.3, 0.56, 0.05);
+    for (const y of [-0.2, 0.02, 0.22]) sketch.box(dark, 0.28, 0.04, 0.07, { y });
+    sketch.box('#c9b36a', 0.03, 0.05, 0.09, { x: 0.11, y: -0.04 });
+  };
+}
+
 const weapons = Object.fromEntries(
   WEAPON_ITEMS.map((id) => [id, (sketch: MeshSketch) => drawWeapon(id, sketch)]),
 ) as Record<WeaponItem, Draw>;
@@ -127,12 +147,22 @@ export const ITEM_SHAPES: Readonly<Record<ItemKind, Draw>> = {
       sketch.box('#2f2a1e', width, 0.025, 0.1, { y });
     }
   },
+  ladder: (sketch) => {
+    for (const side of [-1, 1]) sketch.box('#a07a48', 1.1, 0.06, 0.05, { z: side * 0.16 });
+    for (const x of [-0.42, -0.21, 0, 0.21, 0.42]) {
+      sketch.box('#c49a62', 0.05, 0.04, 0.3, { x, y: 0.02 });
+    }
+  },
   water: (sketch) => {
     sketch.cylinder('#4a90b8', { height: 0.42, bottom: 0.22, sides: 8 });
     sketch.cylinder('#e4eef0', { height: 0.12, bottom: 0.225, sides: 8 }, { y: 0.02 });
     sketch.cylinder('#4a90b8', { height: 0.08, bottom: 0.2, top: 0.09, sides: 8 }, { y: 0.25 });
     sketch.cylinder('#d7e6ea', { height: 0.06, bottom: 0.1, sides: 6 }, { y: 0.31 });
   },
+  canteen: canteen('#4f5a3a'),
+  emptyCanteen: canteen('#8a8f7a'),
+  woodenDoor: door('#7b5637', '#59402a'),
+  metalDoor: door('#76838a', '#4f5a60'),
   energyDrink: (sketch) => {
     sketch.cylinder('#1c2350', { height: 0.38, bottom: 0.15, sides: 10 });
     sketch.cylinder('#aeb6ba', { height: 0.03, bottom: 0.15, top: 0.12, sides: 10 }, { y: 0.2 });

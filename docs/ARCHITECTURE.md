@@ -21,20 +21,20 @@
   happened, including movement, hits, damage, pickups and results.
 - **Live state stays in memory; results go to Firestore.** A match causes no Firestore writes until
   it ends.
-- **One definition of the game.** Balance, the town layout, message schemas, room state and movement
+- **One definition of the game.** Balance, the island, message schemas, room state and movement
   live in `shared`, so client and server cannot disagree.
 
 ## Packages
 
 ### shared
 
-| Folder        | Contents                                                         |
-| ------------- | ---------------------------------------------------------------- |
-| `constants/`  | Balance, nights, weapons, zombies, items, town layout and places |
-| `types/`      | Game enums and Firestore document shapes                         |
-| `schemas/`    | Zod schemas for client messages, Colyseus schemas for room state |
-| `protocols/`  | Message names and payloads, join error codes, collection names   |
-| `simulation/` | Collision, line of sight, movement and which interaction applies |
+| Folder        | Contents                                                                |
+| ------------- | ----------------------------------------------------------------------- |
+| `constants/`  | Balance, nights, weapons, zombies, items, places; the land in `island/` |
+| `types/`      | Game enums and Firestore document shapes                                |
+| `schemas/`    | Zod schemas for client messages, Colyseus schemas for room state        |
+| `protocols/`  | Message names and payloads, join error codes, collection names          |
+| `simulation/` | Collision, line of sight, movement and which interaction applies        |
 
 `simulation/` is an addition to the originally planned layout. Client prediction is only correct if
 it runs exactly the server's code, so that code needs a shared home.
@@ -53,19 +53,19 @@ it runs exactly the server's code, so that code needs a shared home.
 
 ### client
 
-| Folder                             | Contents                                                 |
-| ---------------------------------- | -------------------------------------------------------- |
-| `game/`                            | `App` (screens), `GameSession` (one match), settings     |
-| `scenes/`, `environment/`          | Babylon.js engine, town, lighting, items                 |
-| `models/`, `assets/`               | Loading of GLB models and their clips, and the files     |
-| `player/`                          | Prediction, interpolation for teammates, spectating      |
-| `zombies/`, `combat/`              | Zombie rendering, first-person weapon, fire              |
-| `vehicles/`                        | Drawn poses of vehicles, their shapes and headlights     |
-| `controls/`                        | Keyboard and mouse, touch stick and buttons              |
-| `audio/`                           | Sounds generated with Web Audio                          |
-| `voice/`                           | Voice chat between browsers: microphone, calls, playback |
-| `inventory/`, `survival/`          | Slot helpers, prompts, objectives, recipes in words      |
-| `multiplayer/`, `firebase/`, `ui/` | Rooms, connection monitor, accounts, screens and HUD     |
+| Folder                             | Contents                                                    |
+| ---------------------------------- | ----------------------------------------------------------- |
+| `game/`                            | `App` (screens), `GameSession` (one match), settings        |
+| `scenes/`, `environment/`          | Babylon.js engine, districts of the island, lighting, items |
+| `models/`, `assets/`               | Loading of GLB models and their clips, and the files        |
+| `player/`                          | Prediction, interpolation for teammates, spectating         |
+| `zombies/`, `combat/`              | Zombie rendering, first-person weapon, fire                 |
+| `vehicles/`                        | Drawn poses of vehicles, their shapes and headlights        |
+| `controls/`                        | Keyboard and mouse, touch stick and buttons                 |
+| `audio/`                           | Sounds generated with Web Audio                             |
+| `voice/`                           | Voice chat between browsers: microphone, calls, playback    |
+| `inventory/`, `survival/`          | Slot helpers, prompts, objectives, recipes in words         |
+| `multiplayer/`, `firebase/`, `ui/` | Rooms, connection monitor, accounts, screens and HUD        |
 
 Babylon.js loads with the first match, which keeps the sign-in page small.
 
@@ -87,8 +87,8 @@ player is ready.
 The simulation advances 20 times a second in fixed 50 ms steps:
 
 1. Apply queued player inputs. A driver's input moves the vehicle, with everyone in it.
-2. Let vehicles hit zombies, finish reloads and let fires burn, then resolve interactions: revive, repair, refuel, board up,
-   pick up, craft.
+2. Let vehicles hit zombies, finish reloads and let fires burn, then resolve interactions: revive, repair, refuel, open and close
+   doors, board up, pry, search, pick up, craft.
 3. Let zombies sense, decide, move and attack.
 4. Update bleeding, hunger, thirst, batteries and the generator.
 5. Spawn zombies and advance the phase.
@@ -115,9 +115,13 @@ slot and is never stored separately.
 the client and `CraftingSystem` on the server agree. The system checks again on every tick of the work and only moves
 items at its end, so two players can use the same stash at once.
 
-**Fire.** `stepFlight` is for a thrown bottle what `stepMovement` is for walking. `FireSystem` on the server flies it, lights the fire
-and burns zombies; clients only draw the same flight from one message. `landingSpot` keeps a fire on the thrower's side
-of the wall it hit. Roofs over the rooms one can enter exist only for bottles, in `throwing.ts`. `ZombieSystem.damage` counts kills, also for a thrower who has left.
+**Throwing and fire.** `stepFlight` is for a thrown thing what `stepMovement` is for walking. `ThrowSystem` on the server flies it, puts it on
+the ground or breaks it, and makes its noise; `FireSystem` lights the fire of a molotov cocktail and burns zombies. Clients only draw the same flight from one message (`ThrowRenderer`). `landingSpot` keeps a fire on the thrower's side
+of the wall it hit. It stops at roofs too, and beside the house whatever hit one comes down. `ZombieSystem.damage` counts kills, also for a thrower who has left.
+
+**Noise.** Everything loud goes through `World.makeNoise(at, reach, by)`; the reaches are in `constants/hearing.ts`. `isHeard` in `simulation/hearing.ts` says whether a
+wall or closed door leaves only 60% of it, and `isBlinding` whether the dead see at all: by day they do not, except in the bunker. `CallSystem` has shouts, horns and voices. A browser
+measures by itself how loud its player is (`voice/Loudness.ts`) and only says one of three words, so no sound ever reaches the server.
 
 **Zombies.** `senses.ts` answers what a zombie can see and hear, `ZombieBrain` picks its state,
 `ZombieMover` walks it there, and `ZombieSystem` applies attacks. Each zombie thinks four times a
@@ -127,22 +131,52 @@ behaviour never depends on a kind's name, only spawning does. `TravelTracker` kn
 last 5 seconds; `SpawnDirector` lets the horde come from ahead of them and `ZombieBrain` runs for where they will be. On the client, `zombieShapes.ts` describes each body in three parts, and
 bodies that use the same part share its mesh.
 
-**Heights.** `floorHeight(point)` gives every position its one height: 0, or less on the
-ramp and in the bunker. Heights of zombies and items are therefore never sent, and paths stay a flat grid. A
+**Heights.** `floorHeight(point)` gives the ground at every position its one height: 0, or less on the
+ramp and in the bunker. Zombies and items are always on it, so their heights are never sent, and paths stay a flat grid. Only players have a height of their own. A
 structure has a `base` as well as a height, and rays, sight and reach are tested in three dimensions, so nothing
-passes between the levels.
+passes between the levels. `biteHeight` in `constants/climbing.ts` says how high each kind reaches; a test checks that a roof is the only place above that.
+
+**Climbing and roofs.** All of it is part of `stepMovement`, so the client climbs at once and the server computes the same. What can be climbed by hand is `CLIMBABLE`. `ROOFS` in `constants/roofs.ts` has
+the shape of every roof that a ladder reaches, and `roofHeight` how high it is at a point; the models and the simple shapes must agree with it, which `client/test/climbing.test.ts` checks. A roof exists only for players, sight,
+bullets and what is thrown. `surroundings(state)` leaves out what came down and adds the ladders. `LadderSystem` puts ladders up and takes them back, `RoofSystem` counts the blows from below, and `SurvivalSystem`
+measures falls from the highest point since a player last stood. On the client `piecesIn` draws a `ruin` in place of a roof that came down, and `Districts` builds only that part of the town anew.
+
+**Yards.** `constants/island/yards.ts` puts a fence around the back of two of three homes that have room for one, always with a gate, and the path tests cover each of them.
+
+**Building.** Parts stand on squares of 3 m, and the ID of one says where: `simulation/construction.ts` turns it into walls and an `Opening`. So opening, boarding, breaking and the paths of the dead are the code
+that every door uses, and `surroundings(state)` adds what is built. `simulation/building.ts` has `spotAhead` (where something goes), `whyNot` (why it may not) and `missingForBuild`; the client draws the outline
+with them and the server decides with the same. `BuildingSystem` builds, mends and takes down, always through `place` and `remove`, which also raise `builtVersion`. A house in `HOUSES` is only a list of parts.
+On the client `Constructions.ts` draws parts and outline as copies of a few models, and `survival/Building.ts` says what is chosen.
+
+**Trees and scrap.** Every tree and every heap or wreck has an ID that follows from the land (`TREES_BY_ID` and `SALVAGE` in `constants/gathering.ts`). `GatheringSystem` counts strokes and hands out scrap. The room state only
+holds what was felled or emptied. A stump stays in the way of the dead exactly where the tree was, so no path changes. `Districts` draws the part of the town around it anew while `FallingTrees` tips the tree over.
+
+**Doors, windows and locks.** `OPENINGS` in `constants/openings.ts` is every door, window and gap of the island, made from the building plans. The room state only
+holds those that changed. `surroundings(state)` in `simulation/surroundings.ts` gives the structures as they are right now, for walking, sight, bullets, thrown bottles and
+zombies; players and clients predict with the same. `OpeningSystem` opens, breaks and boards up. `LockSystem` decides once per match what is locked and hides every key and code where
+nothing else is locked, so no match can be stuck. Vehicles never go indoors, so doors do not exist for them.
+
+**Containers.** `CONTAINERS` lists every cabinet, drawer, freezer, weapon case and crate. `ContainerSystem` fills those of a part of the island when it wakes up, keeps the contents to itself, and
+puts them into the room state when someone opens one. `storageAt` in `shared` says which stash, trunk or container a player stands at. On the client, `Fittings` draws all doors, windows, boards,
+locks and containers within 75 m as instances of a few models.
 
 **Places.** `PLACES` in `constants/places.ts` says where each place is, what it holds and how many zombies wait
 there. `InventorySystem`, `SpawnDirector`, the compass and the drawing all read it. `StructureSet` keeps structures in
-8 m squares, so nothing is compared with the whole town.
+8 m squares, so nothing is compared with the whole island.
+
+**The island.** `constants/island/` is the only description of the land. `layout.ts` says where towns, places and roads lie; `shape.ts` makes the coast and
+the mountains around them; `plans.ts` holds twelve building plans with rooms, `towns.ts` puts them up, and `countryside.ts` fills the land between
+with a fixed seed. `heart.ts` gives every start town the same safehouse and plaza: ask `heartOf(state.town)`, never for fixed coordinates.
+`regions.ts` divides all item spots into parts, and `LandSystem` fills a part when someone comes near it for the first time that day.
 
 **Zombie paths.** Each destination has a flow field: a search over a 1 m grid, shared by every zombie
-going there, so a horde costs about the same as one zombie. An exact field reaches 60 steps from its goal;
-zombies further away share fields towards 8 m squares. Standing barricades cost extra steps, so
-zombies prefer an open way in and break through when there is none.
+going there, so a horde costs about the same as one zombie. A field covers 200 x 200 m around its goal, not the island. An exact field reaches 60 steps from its goal;
+zombies further away share fields towards 8 m squares. What has to be broken costs extra steps, more for
+steel than for glass, so zombies prefer an open way in and break through when there is none. Only those that hunt break anything; for others a closed door is a wall.
+When a door changes, the paths that led through it are outdated and searched again, two in each tick at most.
 
 **Cost.** Eight players and about 100 zombies take 2 to 3 ms of the 50 ms available per tick on a
-development PC. A unit test guards this.
+development PC. A unit test guards this. With 90 zombies around eight players and four doors changing every second, the slowest tick took 16 ms. With 80 parts that players built it took 14 to 16 ms at night, and 2.5 ms in the middle.
 
 ## Cheating and abuse
 
@@ -160,7 +194,7 @@ development PC. A unit test guards this.
 | Another website using a player's browser | Origin checked for both HTTP and WebSocket requests                         |
 
 Known limits: a modified client can still see replicated state (wallhack) or aim automatically.
-Neither can falsify saved results directly, and the game is cooperative, so they are accepted for now.
+They cannot see codes or what is in closed containers. Neither can falsify saved results directly, and the game is cooperative, so they are accepted for now.
 
 ## Disconnects
 
@@ -186,6 +220,7 @@ messages that set up a call; see [API.md](API.md#voice-chat).
 
 - **Only the player switches it.** `VoiceChat` belongs to the match and knows nothing about menus, weapons or nights, so
   they cannot switch it. It runs on a timer, not in the render loop, which stops while the page is hidden.
+- **The dead hear the microphone,** but only while it is on and open, and a switch in the menu turns that off without touching the microphone.
 - **Both switches are off at first** and are kept in the browser (`brownout.voice`). Nobody is called before the player has read
   that others in the room could see their IP address, which is how direct calls work. Quick play can bring strangers together.
 - **A call has sound both ways from the start.** Switching the microphone only replaces what is sent, so no new
@@ -224,7 +259,10 @@ stands where, and `townModels` merges the models of each district into one mesh.
 frame, so movements flow into each other. `Sky` is a dome in the colour of the fog at the horizon. `ItemIcons` paints the
 pictures in the bag from the same models. WebGL is enough; WebGPU is not used. Only the flashlight and a
 few lamps are real lights; street lamps and fires just glow. Every character has a soft spot of shadow, all in one
-draw call. The town is drawn in districts, and those beyond the view distance are switched off. Under the ground
+draw call. The island is drawn in
+districts of 40 m and squares of ground of 80 m. `Districts` builds them a little on every frame when they come within the view distance plus 40 m, and drops them
+80 m beyond it, so driving never waits for them. The ground's pictures are painted in the browser by `groundPicture`, and the map by `mapPicture`,
+from the same data in `shared`. Under the ground
 the sky's light fades within half a second, and only the bunker's own red lamps and flashlights are left.
 
 | Level  | View distance | Sun shadows            | Plants      | Lamps light up | Particles |

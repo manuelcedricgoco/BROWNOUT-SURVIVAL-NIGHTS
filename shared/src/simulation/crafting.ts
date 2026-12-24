@@ -1,9 +1,17 @@
+import { heartOf } from '../constants/heart.js';
+import type { StartTownId } from '../constants/island/layout.js';
 import type { ItemKind } from '../constants/items.js';
+import { BITE_HEIGHT } from '../constants/climbing.js';
 import { INTERACT_RANGE } from '../constants/player.js';
 import { RECIPES, type Ingredient, type RecipeId } from '../constants/recipes.js';
-import { TABLE } from '../constants/world.js';
 import type { GamePhase } from '../types/game.js';
-import { distanceToStructure, hasLineOfSight, nearestEdge, type Standing } from './collision.js';
+import {
+  distanceToStructure,
+  hasLineOfSight,
+  heightAbove,
+  nearestEdge,
+  type Standing,
+} from './collision.js';
 import { countOf, type Bag } from './slots.js';
 import type { ReadableMap, Rider } from './vehicles.js';
 
@@ -15,11 +23,13 @@ import type { ReadableMap, Rider } from './vehicles.js';
 type Contents = Pick<Bag, 'slots'>;
 
 /** The table stands against a wall, which nobody reaches through. */
-export function atTable(player: Standing & Pick<Rider, 'vehicle'>): boolean {
+export function atTable(town: StartTownId, player: Standing & Pick<Rider, 'vehicle'>): boolean {
+  const { table } = heartOf(town);
   return (
     player.vehicle === '' &&
-    distanceToStructure(player, TABLE) <= INTERACT_RANGE &&
-    hasLineOfSight(player, nearestEdge(TABLE, player), TABLE.height + 0.3)
+    heightAbove(player) <= BITE_HEIGHT &&
+    distanceToStructure(player, table) <= INTERACT_RANGE &&
+    hasLineOfSight(player, nearestEdge(table, player), table.height + 0.3)
   );
 }
 

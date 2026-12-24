@@ -16,6 +16,7 @@ import {
 import type { PlayerSession } from '../src/players/PlayerSession.js';
 import { Simulation } from '../src/rooms/Simulation.js';
 import type { ZombieEntity } from '../src/rooms/World.js';
+import { darken } from './garage.js';
 
 let simulation: Simulation;
 let ana: PlayerSession;
@@ -72,9 +73,9 @@ describe('going underground', () => {
     expect(isUnderground(zombie.state)).toBe(true);
   });
 
-  it('finds the ramp from the far corner of the map, without much of a detour', () => {
+  it('finds the ramp from as far as zombies ever start, without much of a detour', () => {
     place(ana, STORE_ROOM);
-    const from = { x: 110, z: 110 };
+    const from = { x: 8, z: -40 };
     const { seconds, walked } = untilHurt(spawnAt('runner', from), 200);
     expect(seconds).not.toBeNull();
     const top = { x: RAMP.fromX, z: RAMP.z };
@@ -172,6 +173,7 @@ describe('dropping something', () => {
 
 describe('no safe spots', () => {
   it('bites whoever stands on the generator', () => {
+    darken(simulation);
     place(ana, GENERATOR);
     ana.state.y = GENERATOR.height;
     const walker = spawnAt('walker', { x: GENERATOR.x, z: GENERATOR.z + 6 });

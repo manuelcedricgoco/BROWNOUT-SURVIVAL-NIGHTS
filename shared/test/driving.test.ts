@@ -20,7 +20,6 @@ import {
   STRUCTURES,
   VEHICLE_KINDS,
   VEHICLES,
-  WORLD_HALF_SIZE,
   type MovementState,
   type Point,
   type VehicleKind,
@@ -45,7 +44,6 @@ function randomFrom(seed: number): () => number {
 function overlap(kind: VehicleKind, motion: VehicleMotion): number {
   let deepest = -Infinity;
   for (const { x, z, radius } of bodyOf(kind, motion)) {
-    deepest = Math.max(deepest, Math.max(Math.abs(x), Math.abs(z)) + radius - WORLD_HALF_SIZE);
     for (const box of DRIVABLE.at(x, z)) {
       if (box.walkOver || (box.base ?? 0) > 0) continue;
       deepest = Math.max(deepest, radius - distanceToStructure({ x, z }, box));
@@ -137,7 +135,7 @@ describe.each(VEHICLE_KINDS)('a %s', (kind) => {
 
   it('never ends up inside anything, and can always get away', () => {
     let deepest = -Infinity;
-    let stuck = 0;
+    const stuck: string[] = [];
     for (let seed = 0; seed < 200; seed += 1) {
       const poses = wildDrive(kind, seed, 600);
       for (const pose of poses) deepest = Math.max(deepest, overlap(kind, pose));
@@ -155,10 +153,10 @@ describe.each(VEHICLE_KINDS)('a %s', (kind) => {
           }),
         ),
       );
-      if (furthest < 1) stuck += 1;
+      if (furthest < 1) stuck.push(`${end.x.toFixed(1)}, ${end.z.toFixed(1)}`);
     }
     expect(deepest).toBeLessThan(0.01);
-    expect(stuck).toBe(0);
+    expect(stuck).toEqual([]);
   }, 30_000);
 
   it('stays out of buildings and the bunker', () => {
@@ -255,6 +253,8 @@ describe('people on foot', () => {
     weakened: false,
     boosted: true,
     slowed: false,
+    climbing: false,
+    gripping: false,
   });
 
   it.each(VEHICLE_KINDS)('cannot walk through a parked %s', (kind) => {

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
+  safehouseOpening,
   BARRICADE_IDS,
-  BARRICADE_MAX_HEALTH,
   bodyOf,
   countOf,
   distanceSquared,
@@ -22,7 +22,7 @@ import {
   stepVehicle,
   VEHICLE_KINDS,
   VEHICLES,
-  WORLD_HALF_SIZE,
+  parkedAt,
   type ItemKind,
   type VehicleKind,
   type VehicleMotion,
@@ -44,6 +44,9 @@ import {
   simulation,
   standAt,
   vehicle,
+  restock,
+  boardUp,
+  takeStock,
 } from './garage.js';
 
 const KEYS: readonly ItemKind[] = VEHICLE_KINDS.map((kind) => VEHICLES[kind].key);
@@ -57,10 +60,13 @@ function keysOnGround(): ItemKind[] {
 }
 
 /** Where a random drive from a random road ends. */
+/** Cells from the safehouse to the furthest end of the island. */
+const ISLAND = 720;
+
 function wildDrive(kind: VehicleKind, seed: number): VehicleMotion {
   const random = seeded(seed + 1);
   for (let skip = 0; skip < 5; skip += 1) random();
-  let motion: VehicleMotion = { ...VEHICLES[kind].parked, speed: 0 };
+  let motion: VehicleMotion = { ...parkedAt(kind, 'dalisay'), speed: 0 };
   for (let attempt = 0; attempt < 20; attempt += 1) {
     const road = ROADS[Math.floor(random() * ROADS.length)]!;
     const start = {
@@ -69,10 +75,8 @@ function wildDrive(kind: VehicleKind, seed: number): VehicleMotion {
       yaw: (random() - 0.5) * Math.PI * 2,
       speed: 0,
     };
-    const free = bodyOf(kind, start).every(
-      ({ x, z, radius }) =>
-        Math.max(Math.abs(x), Math.abs(z)) + radius < WORLD_HALF_SIZE &&
-        DRIVABLE.at(x, z).every((box) => distanceToStructure({ x, z }, box) > radius + 0.05),
+    const free = bodyOf(kind, start).every(({ x, z, radius }) =>
+      DRIVABLE.at(x, z).every((box) => distanceToStructure({ x, z }, box) > radius + 0.05),
     );
     if (!free) continue;
     motion = start;
@@ -118,7 +122,7 @@ describe('keys', () => {
       );
     const before = lying();
     expect(before.size).toBe(4);
-    match.inventory.stock(getNight(1));
+    restock(match, getNight(1));
     expect(lying()).toEqual(before);
 
     const take = (kind: ItemKind): void => {
@@ -128,11 +132,11 @@ describe('keys', () => {
     addItem(cara.state, 'tricycleKey', 1);
     state.stash.set('policeKey', 1);
     state.vehicles.get('sportsCar')!.locked = false;
-    match.inventory.stock(getNight(1));
+    restock(match, getNight(1));
     expect([...lying().keys()]).toEqual(['motorcycleKey']);
     take('motorcycleKey');
     state.vehicles.get('sportsCar')!.trunk.set('motorcycleKey', 1);
-    match.inventory.stock(getNight(1));
+    restock(match, getNight(1));
     expect(lying().size).toBe(0);
   });
 
@@ -354,8 +358,7 @@ describe('driving', () => {
   );
 
   it('does not squeeze the dead through a wall into the safehouse', () => {
-    const { barricades } = simulation.world.state;
-    for (const id of BARRICADE_IDS) barricades.set(id, BARRICADE_MAX_HEALTH);
+    for (const id of BARRICADE_IDS) boardUp(simulation, safehouseOpening('dalisay', id));
     Object.assign(vehicle('policeCar'), { x: -7.25, z: -20, yaw: 0 });
     Object.assign(ana.state, { x: 0, z: -17 });
     for (const z of [-21, -20, -19]) {
@@ -373,7 +376,7 @@ describe('getting out', () => {
   it.each(VEHICLE_KINDS)(
     'of a %s always leads to free ground that is joined to the safehouse',
     (kind) => {
-      const home = new FlowField(SAFEHOUSE, () => false);
+      const home = new FlowField(SAFEHOUSE, () => 0, { reach: ISLAND });
       let refused = 0;
       for (let seed = 0; seed < 200; seed += 1) {
         const seat = seed % VEHICLES[kind].seats.length;
@@ -390,7 +393,7 @@ describe('getting out', () => {
           const { state } = ana;
           const free = resolveCircle(state, PLAYER_RADIUS);
           expect(Math.sqrt(distanceSquared(free, state))).toBeLessThan(0.02);
-          expect(home.reaches(state)).toBe(true);
+          expect(home.reaches(state), `${state.x}, ${state.z}`).toBe(true);
           expect(distanceSquared(state, motion)).toBeLessThan(4 ** 2);
           if (way === 'eject') continue;
           for (const circle of bodyOf(kind, motion)) {
@@ -522,9 +525,9 @@ describe('trunks', () => {
     atTrunk('motorcycle', ana);
     vehicle('motorcycle').trunk.set('fuel', 1);
     vehicle('motorcycle').trunk.set('wood', 3);
-    carry(ana, ['wood', 5], ['scrap', 4]);
+    carry(ana, ['wood', 10], ['scrap', 4]);
     simulation.inventory.store(ana, 0);
-    expect(vehicle('motorcycle').trunk.get('wood')).toBe(5);
+    expect(vehicle('motorcycle').trunk.get('wood')).toBe(10);
     expect(countOf(ana.state, 'wood')).toBe(3);
     simulation.inventory.store(ana, 1);
     expect(vehicle('motorcycle').trunk.has('scrap')).toBe(false);
@@ -545,8 +548,8 @@ describe('trunks', () => {
     expect(vehicle('motorcycle').trunk.get('pistolAmmo')).toBe(7);
     // A gun in a trunk still gets its ammunition placed.
     vehicle('motorcycle').trunk.set('sniper', 1);
-    simulation.inventory.stock(getNight(1));
-    const kinds = [...simulation.world.state.items.values()].map(({ kind }) => kind);
+    restock(simulation, getNight(1));
+    const kinds = takeStock(simulation).map(({ kind }) => kind);
     expect(kinds).toContain('sniperAmmo');
   });
 

@@ -154,16 +154,6 @@ def pump(p, w, h, d, _):
     p.box("plain", "#3f78b8", (0.22, 0.2, 0.22), (0.27, 0.24, 0), skip=("bottom",)).box("plain", "#5f98d0", (0.25, 0.03, 0.25), (0.27, 0.33, 0)).box("plain", "#7fb0c8", (0.19, 0.01, 0.19), (0.27, 0.35, 0))
 
 
-def crate(p, w, h, d, _):
-    p.box("crate", "#e0c090", (w - 0.06, h - 0.04, d - 0.06), (0, h / 2, 0), fit=("sides", "ends", "top"), skip=("bottom",))
-    for y in (0.06, h - 0.06):
-        p.box("wood", "#b08a58", (w, 0.12, d), (0, y, 0), skip=("caps",) if y < 0.1 else ())
-    for x in (-1, 1):
-        for z in (-1, 1):
-            p.box("wood", "#a07a4a", (0.12, h - 0.2, 0.12), (x * (w / 2 - 0.05), h / 2, z * (d / 2 - 0.05)), skip=("caps",))
-    p.box("planks", "#c9a068", (w - 0.2, 0.02, d - 0.2), (0, h + 0.005, 0), skip=("bottom",))
-
-
 # The base.
 
 
@@ -252,6 +242,6 @@ def base_parts(kit):
 
 
 KITS = {
-    "props/furniture": {"shelf": shelf, "counter": counter, "desk": desk, "bed": bed, "faucet": faucet, "fountain": fountain, "pump": pump, "crate": crate},
+    "props/furniture": {"shelf": shelf, "counter": counter, "desk": desk, "bed": bed, "faucet": faucet, "fountain": fountain, "pump": pump},
     "gameplay/base": {"generator": generator, "stash": stash, "craftingTable": crafting_table},
 }

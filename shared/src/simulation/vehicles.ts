@@ -1,6 +1,7 @@
 import { VEHICLES, type VehicleKind } from '../constants/vehicles.js';
+import { BITE_HEIGHT } from '../constants/climbing.js';
 import type { Point } from '../constants/world.js';
-import { distanceSquared, type Obstacle } from './collision.js';
+import { distanceSquared, type Obstacle, type Standing } from './collision.js';
 import { bodyOf, type VehicleMotion } from './driving.js';
 
 /** What both the replicated state of Colyseus and an ordinary Map offer. */
@@ -53,8 +54,10 @@ export function freeSeat(players: ReadableMap<Rider>, kind: VehicleKind): number
  */
 export function obstaclesOnFoot(
   { vehicles, players }: { vehicles: ReadableMap<VehicleView>; players: ReadableMap<Rider> },
-  at: Point,
+  at: Standing,
 ): Obstacle[] {
+  // On a roof nobody is in the way of what is parked below.
+  if ((at.y ?? 0) > BITE_HEIGHT) return [];
   return obstacles(vehicles, at, ({ kind, health }) => {
     return health > 0 && driverOf(players, kind) === null;
   });

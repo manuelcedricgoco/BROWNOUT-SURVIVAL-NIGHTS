@@ -7,6 +7,9 @@ import {
   MAX_THIRST,
   PLAYER_MAX_HEALTH,
 } from '../constants/player.js';
+import type { StartTownId } from '../constants/island/layout.js';
+import type { Turn } from '../constants/island/plans.js';
+import type { HungDoor } from '../simulation/construction.js';
 import type { VehicleKind } from '../constants/vehicles.js';
 import type { ZombieKind } from '../constants/zombies.js';
 import type { GamePhase, MatchOutcome, PlayerStatus, ZombieMode } from '../types/game.js';
@@ -49,6 +52,10 @@ export const PlayerState = schema(
     weakened: t.boolean().default(false),
     boosted: t.boolean().default(false),
     slowed: t.boolean().default(false),
+    /** Hangs on by the hands, on a fence or a ladder, so they are busy. */
+    climbing: t.boolean().default(false),
+    /** Has held the jump button since climbing something, which is no jump. */
+    gripping: t.boolean().default(false),
     /** Sequence number of the last input applied by the server. */
     lastInputSeq: t.float64().default(0),
 
@@ -63,6 +70,8 @@ export const PlayerState = schema(
     /** Quick slot of the weapon in hand; see heldWeapon. */
     activeSlot: t.uint8().default(0),
     reloading: t.boolean().default(false),
+    /** What is in hand to be thrown next, in place of the weapon. */
+    throwing: t.string<ItemKind | ''>().default(''),
     /** Always MAX_SLOTS long. Quick slots come first; the backpack decides how many can be used. */
     slots: t.array(SlotState),
     backpack: t.string<BackpackKind>().default('smallBackpack'),
@@ -86,6 +95,10 @@ export const PlayerState = schema(
     seat: t.uint8().default(0),
 
     kills: t.uint16().default(0),
+
+    /** From how far away zombies can hear this player right now, in metres, and whether one is after them. */
+    noise: t.uint8().default(0),
+    hunted: t.boolean().default(false),
 
     /** Whether teammates can hear them right now, and whether they hear teammates. */
     microphone: t.boolean().default(false),
@@ -133,12 +146,52 @@ export const VehicleState = schema(
     /** Seconds the engine can still run. */
     fuel: t.float32().default(0),
     locked: t.boolean().default(true),
+    /** Whether its driver sounds the horn. */
+    horn: t.boolean().default(false),
     /** Units of each item in the trunk, by ItemKind. */
     trunk: t.map('uint16'),
   },
   'VehicleState',
 );
 export type VehicleState = SchemaType<typeof VehicleState>;
+
+/** A door or window that is not closed and whole any more. See openingAt. */
+export const OpeningState = schema(
+  {
+    open: t.boolean().default(false),
+    health: t.uint16().default(0),
+    boards: t.uint16().default(0),
+    /** What a player hung there in place of the old door. */
+    hung: t.string<HungDoor | ''>().default(''),
+  },
+  'OpeningState',
+);
+export type OpeningState = SchemaType<typeof OpeningState>;
+
+/** A ladder that leans against a wall. See LadderView. */
+export const LadderState = schema(
+  {
+    // Full precision, because clients climb it before the server answers.
+    x: t.float64().default(0),
+    z: t.float64().default(0),
+    side: t.uint8<Turn>().default(0),
+    height: t.float64().default(0),
+    roof: t.string().default(''),
+    health: t.uint8().default(0),
+  },
+  'LadderState',
+);
+export type LadderState = SchemaType<typeof LadderState>;
+
+/** Something that was opened, and what is in it now. */
+export const ContainerState = schema(
+  {
+    /** Units of each item, by ItemKind. */
+    items: t.map('uint16'),
+  },
+  'ContainerState',
+);
+export type ContainerState = SchemaType<typeof ContainerState>;
 
 /** Where a molotov cocktail burns. */
 export const FireState = schema(
@@ -157,6 +210,8 @@ export const SurvivalState = schema(
     /** Seconds left in the current phase. */
     phaseRemaining: t.float32().default(0),
     hostSessionId: t.string().default(''),
+    /** Where the match begins. The host chooses it in the lobby. */
+    town: t.string<StartTownId>().default('dalisay'),
     outcome: t.string<MatchOutcome | ''>().default(''),
 
     /** Length of the current phase in seconds, so clients can show how far along it is. */
@@ -175,8 +230,25 @@ export const SurvivalState = schema(
     fires: t.map(FireState),
     /** By VehicleKind; there is one of each. */
     vehicles: t.map(VehicleState),
-    /** Health of each safehouse barricade by BarricadeId. Zero means open. */
-    barricades: t.map('float32'),
+    /** Doors and windows by ID; only those that changed. What is missing here is closed and whole. */
+    openings: t.map(OpeningState),
+    /** Health of the roofs that were struck, by the ID of the building. */
+    roofs: t.map('uint16'),
+    ladders: t.map(LadderState),
+    /** What players built, by the ID that says where; see construction.ts. How much is left of it is in `openings`. */
+    built: t.map('string'),
+    /** Goes up with every change to `built`. */
+    builtVersion: t.uint16().default(0),
+    /** Trees that are gone, each with the way it fell, in 256ths of a turn. */
+    felled: t.map('uint8'),
+    /** Heaps and wrecks that have nothing left. */
+    stripped: t.map('boolean'),
+    /** Containers by ID; only those that someone has opened. */
+    containers: t.map(ContainerState),
+    /** What is locked: buildings and weapon cases by ID, each with the kind of its lock. */
+    locks: t.map('string'),
+    /** What the team has found: 'key', or the code of a strongroom, by the ID of what it opens. */
+    clues: t.map('string'),
     /** Units of each item in the safehouse, by ItemKind. Shared and without a limit. */
     stash: t.map('uint16'),
   },

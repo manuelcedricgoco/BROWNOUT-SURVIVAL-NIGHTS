@@ -1,4 +1,6 @@
 import { STRUCTURES, type Structure } from '../constants/world.js';
+import type { LadderView } from './ladders.js';
+import type { ReadableMap } from './vehicles.js';
 
 /** Width of a square in metres. Larger than most structures, smaller than most distances. */
 export const SQUARE_SIZE = 8;
@@ -27,8 +29,16 @@ function add(squares: Squares, structures: readonly Structure[]): void {
   }
 }
 
+/** Anything that knows what stands around a point. */
+export interface Surroundings {
+  /** Everything within 2 m of the square that holds the point. */
+  at(x: number, z: number): readonly Structure[];
+  /** What leans against the walls at the moment. */
+  readonly ladders?: Pick<ReadableMap<LadderView>, 'forEach'>;
+}
+
 /** Structures sorted into squares, so nobody has to compare with the whole town. Never changes. */
-export class StructureSet {
+export class StructureSet implements Surroundings {
   readonly all: readonly Structure[];
   private readonly squares: Squares;
 
@@ -51,5 +61,5 @@ export class StructureSet {
   }
 }
 
-/** Everything that stands in town. */
+/** Everything that stands on the island all the time. Doors come and go; see surroundings.ts. */
 export const TOWN = new StructureSet(STRUCTURES);

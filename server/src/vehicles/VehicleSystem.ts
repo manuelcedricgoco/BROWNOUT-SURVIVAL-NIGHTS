@@ -13,6 +13,7 @@ import {
   MEND_HEALTH,
   NOISE,
   obstaclesFor,
+  parkedAt,
   PLAYER_RADIUS,
   refuelProblem,
   resolveCircle,
@@ -81,8 +82,8 @@ export class VehicleSystem {
   /** Puts every vehicle where it stands when a match begins. */
   prepare(): void {
     for (const kind of VEHICLE_KINDS) {
-      const { parked, health } = VEHICLES[kind];
-      const { x, z, yaw } = parked;
+      const { health } = VEHICLES[kind];
+      const { x, z, yaw } = parkedAt(kind, this.world.state.town);
       const vehicle = new VehicleState({ kind, x, z, yaw, health, fuel: STARTING_FUEL });
       this.world.state.vehicles.set(kind, vehicle);
     }
@@ -222,7 +223,9 @@ export class VehicleSystem {
     if (burnt >= FUEL_PORTION) vehicle.fuel = Math.max(0, vehicle.fuel - burnt);
     this.burnt.set(vehicle.kind, burnt >= FUEL_PORTION ? 0 : burnt);
     const { noise } = VEHICLES[vehicle.kind];
-    this.world.makeNoise(vehicle, Math.abs(vehicle.speed) > STANDING ? noise : noise / 2);
+    const driver = this.world.sessions.get(driverOf(this.world.state.players, vehicle.kind) ?? '');
+    const reach = Math.abs(vehicle.speed) > STANDING ? noise : noise / 2;
+    this.world.makeNoise(vehicle, reach, driver);
   }
 
   private updatePouring(session: PlayerSession): void {
@@ -234,7 +237,7 @@ export class VehicleSystem {
     if (stopped) return;
     if (removeItem(session.state, 'fuel', 1) < 1) takeOut(vehicle.trunk, 'fuel', 1);
     vehicle.fuel = Math.min(TANK_SECONDS, vehicle.fuel + FUEL_SECONDS_PER_CAN);
-    this.world.makeNoise(vehicle, NOISE.work);
+    this.world.makeNoise(vehicle, NOISE.work, session);
   }
 
   private canPour(session: PlayerSession): boolean {
@@ -291,7 +294,7 @@ export class VehicleSystem {
 
   private isFree(spot: Point, from: Point): boolean {
     if (distanceSquared(resolveCircle(spot, PLAYER_RADIUS), spot) > 1e-6) return false;
-    if (floorHeight(spot) !== 0 || !isWayClear(from, spot)) return false;
+    if (floorHeight(spot) !== 0 || !isWayClear(from, spot, this.world.surroundings)) return false;
     return VEHICLE_KINDS.every((kind) => {
       const vehicle = this.world.state.vehicles.get(kind);
       return (

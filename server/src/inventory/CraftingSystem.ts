@@ -46,12 +46,13 @@ export class CraftingSystem {
       this.world.isPlaying &&
       state.connected &&
       state.status === 'alive' &&
-      atTable(state) &&
+      atTable(this.world.state.town, state) &&
       missingFor(recipe, state, this.world.state.stash).length === 0
     );
   }
 
-  private make({ sessionId, state }: PlayerSession, recipe: RecipeId): void {
+  private make(session: PlayerSession, recipe: RecipeId): void {
+    const { sessionId, state } = session;
     const { stash } = this.world.state;
     const { needs, quantity } = RECIPES[recipe];
     for (const { kind, quantity: needed } of needs) {
@@ -59,7 +60,7 @@ export class CraftingSystem {
     }
     const stored = quantity - addItem(state, recipe, quantity);
     put(stash, recipe, stored);
-    this.world.makeNoise(state, NOISE.work);
+    this.world.makeNoise(state, NOISE.work, session);
     this.world.emit({
       type: ServerMessage.ItemMade,
       payload: { kind: recipe, quantity, stored },

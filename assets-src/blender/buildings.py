@@ -1,4 +1,4 @@
-"""Everything with walls: `buildings:homes`, `:landmarks`, `:places` and `:safehouse`.
+"""Everything with walls: `buildings:landmarks`, `:places` and `:safehouse`.
 
 The boxes are those that the server collides with, so walls fill them and nothing low sticks out of them.
 """
@@ -6,7 +6,7 @@ The boxes are those that the server collides with, so walls fill them and nothin
 import math
 
 from blocky.kit import mix, shade
-from blocky.town import build_kits, door, gable, length_of, side, sign, slope, spread, tiers, town, window
+from blocky.town import build_kits, door, gable, length_of, ruin, side, sign, slope, spread, tiers, town, window
 
 SIDES = ("front", "back", "left", "right")
 FOOT = "#8d8676"
@@ -14,7 +14,7 @@ FOOT = "#8d8676"
 
 def build(only=None):
     big = {"ao": 0.5, "reach": 1.1}
-    build_kits(KITS, only, church=big, municipalHall=big, bunkerFloor={"ground": False}, buildingTop={"ground": False}, mound={"ground": True}, pane={"ground": False, "reach": 0.2}, lintel={"ground": False})
+    build_kits(KITS, only, church=big, municipalHall=big, bunkerFloor={"ground": False}, buildingTop={"ground": False}, buildingRoof={"ground": False}, safehouseRoof={"ground": False}, mound={"ground": True}, pane={"ground": False, "reach": 0.2}, lintel={"ground": False})
 
 
 def looks(variant, index):
@@ -31,97 +31,7 @@ def shell(p, w, h, d, tile, color, foot=FOOT, foot_tile="concrete", foot_high=0.
                 p.box("concrete", corners, (0.26, h, 0.26), (x * (w / 2 - 0.08), h / 2, z * (d / 2 - 0.08)), skip=("caps",))
 
 
-# Homes.
-
-
-def house(p, w, h, d, variant):
-    """Four ways to build one: painted, wood over concrete, bare hollow blocks, and boards with woven walls."""
-    paint = ("#e8d9b0", "#a9c4bd", "#c9c4b8", "#d8b58c")[variant]
-    trim = ("#8a4a38", "#e6e0cc", "#8d8676", "#5a7a62")[variant]
-    if variant == 1:
-        shell(p, w, h, d, "planks", paint, corners="#d8d2c0")
-        p.box("plaster", "#d9d3c0", (w + 0.05, 1.3, d + 0.05), (0, 0.65, 0), skip=("bottom",)).box("wood", "#e6e0cc", (w + 0.1, 0.1, d + 0.1), (0, 1.34, 0))
-    elif variant == 2:
-        shell(p, w, h, d, "blocks-wall", paint, corners="#b3ada0")
-        p.box("concrete", "#a39d8e", (w + 0.06, 0.22, d + 0.06), (0, 2.75, 0))
-    elif variant == 3:
-        shell(p, w, h, d, "sawali", paint, corners="#a8855a")
-        p.box("planks-old", "#c9a878", (w + 0.05, 1.15, d + 0.05), (0, 0.57, 0), skip=("bottom",))
-    else:
-        shell(p, w, h, d, "plaster-worn", paint, corners="#c9b98f")
-        p.box("plaster-foot", mix(paint, trim, 0.55), (w + 0.05, 1.1, d + 0.05), (0, 0.55, 0), skip=("bottom",))
-    index = 0
-    for name in SIDES:
-        with side(p, name, w, d):
-            long = length_of(name, w, d)
-            for x in spread(long, 2.7):
-                index += 1
-                if name == "front" and abs(x) < 1.1:
-                    continue
-                window(p, x, 1.85, 1.15, 1.05, looks(variant, index), frame=mix(trim, "#ffffff", 0.35), bars=variant == 0)
-            if name == "front":
-                door(p, 0, 1.05, 2.1, color=("#ffffff", "#9fd0c4", "#d8d2c0", "#e0b070")[variant], frame=mix(trim, "#ffffff", 0.35))
-                # A roof of its own above the door, high enough to walk under.
-                p.limb("corrugated", trim, (0, 2.42, 0.62), (0, 2.75, 0), 2.0, 0.06)
-                for x in (-0.85, 0.85):
-                    p.rod("wood", "#6b5a40", (x, 2.44, 0.52), (x, 2.02, 0.03), 0.06)
-                p.box("lamp", "#fff0c8", (0.16, 0.16, 0.12), (0.9, 2.2, 0.06), material="power-light" if variant != 2 else "blocks")
-                p.box("label", "#ffffff", (0.2, 0.14, 0.02), (0.82, 1.65, 0.03), fit=("front",))
-            if name == "right":
-                # The meter that nobody reads any more.
-                p.box("metal", "#9aa0a0", (0.24, 0.32, 0.12), (long / 2 - 0.8, 1.75, 0.05), skip=("back",)).box("gauge", "#ffffff", (0.18, 0.18, 0.02), (long / 2 - 0.8, 1.78, 0.12), fit=("front",))
-                p.box("rough", DARK, (0.03, 1.9, 0.03), (long / 2 - 0.8, 2.85, 0.02), skip=("back",))
-    along = "x" if w >= d else "z"
-    roofs = (("corrugated", "#a5543f"), ("corrugated", "#6f8a86"), ("corrugated-rust", "#ffffff"), ("corrugated-rust", "#d8c0a8"))[variant]
-    ends = (("plaster", paint), ("planks", paint), ("blocks-wall", paint), ("planks-old", "#c9a878"))[variant]
-    gable(p, w, d, h, 1.75, *roofs, end=ends, over=0.42, along=along)
-    if variant == 0:
-        # A tank, for the days without water.
-        p.round("plain", "#4f7f9a", 0.95, 1.05, (w * 0.28, h + 1.95, 0), steps=2).box("wood", "#6b5a40", (1.1, 0.1, 1.1), (w * 0.28, h + 1.4, 0))
-    if variant == 2:
-        # Tyres hold the sheets down in a storm.
-        for x, z in ((-1.8, 1.6), (1.4, -1.9)):
-            along_y = h + 1.75 * (1 - abs(z if along == "x" else x) / ((d if along == "x" else w) / 2)) + 0.14
-            p.round("tyre", "#4a4a4a", 0.6, 0.16, (x, along_y, z))
-    if variant == 1:
-        p.rod("metal", "#c9ced0", (-w * 0.3, h + 1.2, 0), (-w * 0.3, h + 3.3, 0), 0.04)
-        for y, long in ((3.2, 0.9), (3.0, 0.7), (2.8, 0.5)):
-            p.box("metal", "#c9ced0", (long, 0.03, 0.03), (-w * 0.3, h + y, 0))
-
-
 DARK = "#2a2825"
-
-
-def bahay_kubo(p, w, h, d, variant):
-    """On posts, with walls of woven bamboo and a deep roof of nipa. The space below is closed with split bamboo."""
-    lift = 0.8
-    p.box("bamboo", "#6b5a3c", (w - 0.4, lift, d - 0.4), (0, lift / 2, 0), skip=("caps",))
-    p.box("bamboo", "#b89a62", (w + 0.1, 0.12, d + 0.1), (0, lift, 0))
-    p.box("sawali", ("#d9bd84", "#c9ad7a", "#d0b48c")[variant], (w - 0.06, h - lift, d - 0.06), (0, lift + (h - lift) / 2, 0), skip=("caps",))
-    for x in (-1, 0, 1):
-        for z in (-1, 0, 1):
-            if x or z:
-                p.box("bark", "#8a7050", (0.2, h, 0.2), (x * (w / 2 - 0.08), h / 2, z * (d / 2 - 0.08)), skip=("caps",))
-    for y in (1.5, h - 0.12):
-        p.box("bamboo", "#a88a55", (w + 0.03, 0.09, d + 0.03), (0, y, 0), grain="all")
-    for index, name in enumerate(SIDES):
-        with side(p, name, w, d):
-            for x in (-1.55, 1.55):
-                look = "lit" if (index + variant + (x > 0)) % 3 == 0 else "dark"
-                p.box("window-lit" if look == "lit" else "sawali", "#ffffff" if look == "lit" else DARK, (1.1, 0.85, 0.04), (x, 2.15, 0.01), fit=("front",), skip=("back",), material="power-light" if look == "lit" else "blocks")
-                p.box("bamboo", "#a88a55", (1.3, 0.07, 0.08), (x, 1.7, 0.03)).box("bamboo", "#a88a55", (1.3, 0.07, 0.08), (x, 2.6, 0.03))
-                # The shutter, propped open with a stick.
-                p.limb("sawali", "#c2a56c", (x, 2.32, 0.52), (x, 2.62, 0.05), 1.2, 0.04)
-                p.rod("bamboo", "#a88a55", (x + 0.4, 1.72, 0.05), (x + 0.4, 2.34, 0.48), 0.035)
-            if name == "front":
-                p.box("door", "#d8b888", (0.95, 1.95, 0.05), (0, lift + 0.99, 0.02), fit=("front",), skip=("back",))
-                # The steps stay under the eaves and close to the wall.
-                for i in range(3):
-                    p.box("bamboo", "#b89a62", (1.1, 0.07, 0.1), (0, 0.2 + i * 0.25, 0.1 - i * 0.02))
-                for x in (-0.5, 0.5):
-                    p.rod("bamboo", "#8a7050", (x, 0, 0.13), (x, lift + 0.05, 0.05), 0.07)
-    tiers(p, w, d, h - 0.25, 3.0, "thatch", ("#c9a866", "#b3935a", "#a8915f")[variant], over=0.75, steps=6, top=0.12)
-    p.box("bamboo", "#a88a55", (1.5, 0.12, 0.14), (0, h + 2.82, 0), grain="all")
 
 
 def sari_sari(p, w, h, d, variant):
@@ -245,52 +155,6 @@ def municipal_hall(p, w, h, d, _):
     tiers(p, 2.2, 2.2, h + 3.5, 0.9, "corrugated", "#5f7a6a", over=0.2, steps=3)
 
 
-def clinic(p, w, h, d, _):
-    paint = "#dfe6dc"
-    shell(p, w, h, d, "plaster-worn", paint, corners="#b8c4ba")
-    p.box("plaster-foot", "#5fa088", (w + 0.05, 1.05, d + 0.05), (0, 0.52, 0), skip=("bottom",)).box("plain", "#3f7f68", (w + 0.07, 0.07, d + 0.07), (0, 1.1, 0))
-    index = 0
-    for name in SIDES:
-        with side(p, name, w, d):
-            for x in spread(length_of(name, w, d), 2.6):
-                index += 1
-                if name == "front" and abs(x) < 1.2:
-                    continue
-                window(p, x, 1.95, 1.25, 1.05, ("lit", "jalousie", "lit", "broken")[index % 4])
-            if name == "front":
-                door(p, 0, 1.3, 2.15, color="#cfe6dc")
-                sign(p, "sign-health", 4.4, 0.85, 0, 3.15, 0.1)
-                p.box("concrete", "#c9d0c8", (2.4, 0.12, 0.7), (0, 2.48, 0.33))
-                p.box("cross", "#ffffff", (0.8, 0.8, 0.08), (3.4, 3.1, 0.05), fit=("front",)).box("lamp", "#ffffff", (0.5, 0.08, 0.12), (0, 2.38, 0.4), material="power-light")
-                p.box("notice", "#ffffff", (0.6, 0.75, 0.03), (-1.35, 1.6, 0.02), fit=("front",))
-    gable(p, w, d, h, 1.4, "corrugated", "#4f8a7c", end=("plaster", paint), over=0.5)
-
-
-def garage(p, w, h, d, _):
-    """A repair shop with two rolling doors."""
-    shell(p, w, h, d, "blocks-wall", "#a9adab", foot="#6d6f6c", corners="#8a8f8e")
-    with side(p, "front", w, d):
-        for s, open_ in ((-1, 0.0), (1, 0.35)):
-            x = s * 2.3
-            p.box("plain", "#141414", (3.6, 3.1, 0.03), (x, 1.55, 0.0)).box("slats", "#93a0a6", (3.5, 3.1 - open_, 0.07), (x, 1.55 + open_ / 2, 0.03), skip=("back",))
-            p.box("metal", "#5d6468", (3.8, 0.34, 0.15), (x, 3.25, 0.06), skip=("back",)).box("hazard", "#ffffff", (3.5, 0.12, 0.08), (x, 0.06 + open_, 0.04), skip=("back",))
-            for e in (-1, 1):
-                p.box("metal", "#5d6468", (0.12, 3.2, 0.12), (x + e * 1.8, 1.6, 0.04), skip=("back",))
-        p.box("rust", "#ffffff", (0.9, 0.7, 0.08), (-2.8, 1.0, 0.04), turn=(0, 0, 4))
-        sign(p, "sign-garage", 5.6, 1.0, 0, 3.98, 0.12)
-        for x in (-4.4, 4.4):
-            p.box("lamp", "#ffffff", (0.3, 0.16, 0.2), (x, 3.5, 0.1), material="power-light")
-            p.round("tyre", "#4a4a4a", 0.62, 0.14, (x, 2.2, 0.06), axis="z")
-    for name in ("left", "right", "back"):
-        with side(p, name, w, d):
-            for x in spread(length_of(name, w, d), 3.2, 1.0):
-                window(p, x, 2.9, 1.5, 0.7, "broken" if x > 0 else "dark", frame="#5d6468")
-    p.box("concrete", "#7d8280", (w + 0.5, 0.26, d + 0.5), (0, h + 0.1, 0)).box("corrugated-rust", "#e0e0e0", (w + 0.2, 0.1, d + 0.2), (0, h + 0.27, 0))
-    p.box("vents", "#a9b3b6", (1.1, 0.8, 1.1), (-2.6, h + 0.7, -1)).round("metal", "#7d858a", 0.4, 1.2, (2.8, h + 0.9, -1.6))
-    for x in (0.2, 0.75):
-        p.round("tyre", "#4a4a4a", 0.65, 0.22, (x, h + 0.43, 1.2))
-
-
 def filling_station(p, w, h, d, _):
     """The shop of a petrol station. Its front and its back both face a road."""
     shell(p, w, h, d, "plaster-worn", "#e0d8c4", corners="#c23a2e")
@@ -356,7 +220,7 @@ WALLS = (
 
 def building_wall(p, w, h, d, look):
     tile, color, foot = WALLS[look]
-    p.box(tile, color, (w, h, d), (0, h / 2, 0), skip=("caps",), density=16)
+    p.box(tile, color, (w, h, d), (0, h / 2, 0), skip=("bottom",), density=16)
     p.box("plaster-foot", foot, (w + 0.02, 1.0, d + 0.04), (0, 0.5, 0), skip=("bottom",), density=16)
     p.box("wood" if look in (1, 6) else "plain", shade(foot, 0.75), (w + 0.03, 0.07, d + 0.06), (0, 1.02, 0), skip=("bottom",))
     if look in (2, 7) and w > 5:
@@ -366,7 +230,7 @@ def building_wall(p, w, h, d, look):
 
 def lintel(p, w, h, d, look):
     tile, color, foot = WALLS[look]
-    p.box(tile, color, (w, h, d), (0, h / 2, 0), skip=("top",), density=16)
+    p.box(tile, color, (w, h, d), (0, h / 2, 0), density=16)
     p.box("wood", shade(foot, 0.75), (w, 0.12, d + 0.08), (0, 0.06, 0))
 
 
@@ -378,11 +242,13 @@ def pane(p, w, h, d, look):
                 window(p, 0, 0, w, h, ("lit", "jalousie", "broken")[look], bars=look == 2)
 
 
-def flat_roof(p, w, h, d, color, eaves=0.8):
-    p.box("concrete", color, (w + 0.8, 0.25, d + eaves), (0, h + 0.125, 0), density=12)
+def flat_roof(p, w, h, d, color, eaves=0.4):
+    """People walk on it, so its edge is low."""
+    p.box("concrete", color, (w + 0.4, 0.25, d + eaves), (0, h + 0.125, 0), density=12)
     for s in (-1, 1):
-        p.box("concrete", shade(color, 0.85), (w + 0.8, 0.4, 0.2), (0, h + 0.42, s * ((d + eaves) / 2 - 0.1)), density=12)
-        p.box("concrete", shade(color, 0.85), (0.2, 0.4, d + eaves - 0.4), (s * (w / 2 + 0.3), h + 0.42, 0), density=12)
+        if eaves:
+            p.box("concrete", shade(color, 0.85), (w + 0.4, 0.14, 0.2), (0, h + 0.315, s * ((d + eaves) / 2 - 0.1)), density=12)
+        p.box("concrete", shade(color, 0.85), (0.2, 0.14, d + eaves - (0.4 if eaves else 0)), (s * (w / 2 + 0.1), h + 0.315, 0), density=12)
 
 
 def tubes(p, h, places):
@@ -391,23 +257,47 @@ def tubes(p, h, places):
         p.box("metal", "#d8d8d0", (1.3, 0.05, 0.2), (x, h - 0.03, z), skip=("top",)).box("lamp", "#ffffff", (1.15, 0.05, 0.07), (x, h - 0.08, z), material="power-light", skip=("top",))
 
 
-def building_top(p, w, h, d, look):
-    """The floor, the ceiling with its lamps, the roof, and the signs of a place."""
-    floors = (("floor-tiles", "#c9d6cf"), ("planks", "#a88a62"), ("concrete", "#a39d8e"), ("floor-tiles", "#c9b89a"), ("floor-tiles", "#a9b8bc"), ("floor-tiles", "#c9bb8a"), ("planks", "#8d8064"), ("concrete", "#8d8a80"))
-    p.box(floors[look][0], floors[look][1], (w, 0.09, d), (0, 0.045, 0), skip=("bottom",), density=16)
+def hatch(p, x, y, z):
+    """Flat, because people walk over it."""
+    p.box("metal-plate", "#8d979c", (1.3, 0.07, 1.1), (x, y + 0.03, z), skip=("bottom",)).box("rust", "#ffffff", (0.3, 0.05, 0.08), (x, y + 0.08, z + 0.35), skip=("bottom",))
+
+
+def building_roof(p, w, h, d, look):
+    """Of the places that a ladder reaches, with the lamps below. It can come down."""
     if look == 0:
         flat_roof(p, w, h, d, "#a3aca6")
         tubes(p, h, [(x, z) for x in (-9, -3, 3, 9) for z in (-5.5, 4.5)])
         with side(p, "back", w, d):
-            sign(p, "sign-hospital", 7.2, 1.3, 0, h + 1.35, -0.2, board="#4f6a64")
+            sign(p, "sign-hospital", 7.2, 1.3, 0, h + 1.15, 0.3, board="#4f6a64")
             for x in (-3.2, 3.2):
-                p.box("metal", "#7d868b", (0.12, 1.2, 0.12), (x, h + 0.7, -0.35))
-            p.box("cross", "#ffffff", (1.25, 1.25, 0.1), (-4, 3.3, 0.06), fit=("front",)).box("cross", "#ffffff", (1.5, 1.5, 0.12), (5.2, h + 1.4, -0.2), fit=("front",))
+                p.box("metal", "#7d868b", (0.12, 1.2, 0.12), (x, h + 0.6, 0.2))
+            p.box("cross", "#ffffff", (1.5, 1.5, 0.12), (5.2, h + 1.2, 0.3), fit=("front",))
+        for x, z in ((-7, 2), (4, 4), (8, -5)):
+            hatch(p, x, h + 0.25, z)
+    elif look in (3, 4, 5):
+        flat_roof(p, w, h, d, ("#a39a8c", "#98a2a4", "#a8a08a")[look - 3], eaves=0)
+        tubes(p, h, [(-2, 0), (2, 0)])
+        hatch(p, 1.5 + look % 2, h + 0.25, -1.5 + look % 3)
+    elif look == 6:
+        gable(p, w, d, h, 1.55, "corrugated", "#6d7650", end=("planks", "#98a27a"), over=0.2)
+        p.box("planks", "#a8a080", (w, 0.06, d), (0, h - 0.03, 0), skip=("top", "sides", "ends"), density=16)
+        tubes(p, h - 0.05, [(x, 0) for x in (-4.5, 0, 4.5)])
+    else:
+        flat_roof(p, w, h, d, "#838870")
+        tubes(p, h, [(-2.5, 0), (2.5, 0)])
+        for x in (-4, -2.6, -1.2, 0.2):
+            p.box("cloth-filthy", "#b3a176", (1.3, 0.3, 0.5), (x, h + 0.52, d / 2 - 0.05)).box("cloth-filthy", "#a8966c", (1.25, 0.28, 0.45), (x + 0.6, h + 0.79, d / 2 - 0.05))
+
+
+def building_top(p, w, h, d, look):
+    """The floor and the signs of a place, and the roof of those that no ladder reaches."""
+    floors = (("floor-tiles", "#c9d6cf"), ("planks", "#a88a62"), ("concrete", "#a39d8e"), ("floor-tiles", "#c9b89a"), ("floor-tiles", "#a9b8bc"), ("floor-tiles", "#c9bb8a"), ("planks", "#8d8064"), ("concrete", "#8d8a80"))
+    p.box(floors[look][0], floors[look][1], (w, 0.09, d), (0, 0.045, 0), skip=("bottom",), density=16)
+    if look == 0:
+        with side(p, "back", w, d):
+            p.box("cross", "#ffffff", (1.25, 1.25, 0.1), (-4, 3.3, 0.06), fit=("front",))
             # The porch over the way in.
             p.box("concrete", "#c9d2cc", (4.2, 0.2, 1.7), (-4.4 + 0.2, 2.75, 0.85)).box("plain", "#6fa396", (4.24, 0.08, 1.74), (-4.2, 2.75, 0.85))
-        for x, z in ((-7, 2), (4, 4), (8, -5)):
-            p.box("vents", "#b9c3c4", (1.5, 0.9, 1.2), (x, h + 0.7, z)).box("metal", "#8d979c", (0.8, 0.08, 0.8), (x, h + 1.18, z))
-        p.round("plain", "#4f7f9a", 1.5, 1.6, (10.5, h + 1.05, 6.5), steps=3).round("plain", "#3f6b86", 1.1, 0.15, (10.5, h + 1.9, 6.5))
     elif look == 1:
         gable(p, w, d, h, 1.9, "corrugated", "#a04a38", end=("planks", "#e0d3a4"), over=0.6)
         p.box("planks", "#c9bb94", (w, 0.06, d), (0, h - 0.03, 0), skip=("top", "sides", "ends"), density=16)
@@ -442,8 +332,6 @@ def building_top(p, w, h, d, look):
             for i in range(28):
                 p.box("cloth", ("#d8452e", "#e9c63f", "#4f9f52", "#3f78b8")[i % 4], (0.24, 0.26, 0.02), (-8.1 + i * 0.6, h - 0.55 - 0.18 * math.sin(i / 27 * math.pi), z))
     elif look in (3, 4, 5):
-        flat_roof(p, w, h, d, ("#a39a8c", "#98a2a4", "#a8a08a")[look - 3], eaves=0)
-        tubes(p, h, [(-2, 0), (2, 0)])
         name, board = (("sign-botika", "#2f5a48"), ("sign-hardware", "#2f4a66"), ("sign-grocery", "#8e4a1b"))[look - 3]
         with side(p, "left", w, d):
             sign(p, name, 6.6, 1.05, 0, h - 0.2, 0.2, board=board)
@@ -452,20 +340,12 @@ def building_top(p, w, h, d, look):
             for s in (-1, 1):
                 # Rolled up shutters in their boxes.
                 p.box("slats", "#8d979c", (0.3, 2.2, 0.1), (s * 4.25, 1.2, 0.02))
-        p.box("vents", "#b9c3c4", (1.2, 0.8, 1.0), (1.5 + look % 2, h + 0.65, -1.5 + look % 3)).round("plain", "#4f7f9a", 1.0, 1.1, (-2.2, h + 0.8, 2.2 - look % 2))
     elif look == 6:
-        gable(p, w, d, h, 1.55, "corrugated", "#6d7650", end=("planks", "#98a27a"), over=0.5)
-        p.box("planks", "#a8a080", (w, 0.06, d), (0, h - 0.03, 0), skip=("top", "sides", "ends"), density=16)
-        tubes(p, h - 0.05, [(x, 0) for x in (-4.5, 0, 4.5)])
         with side(p, "back", w, d):
             sign(p, "sign-camp", 4.4, 0.8, -4, h - 0.45, 0.1, board="#3f4a2c")
     else:
-        flat_roof(p, w, h, d, "#838870")
-        tubes(p, h, [(-2.5, 0), (2.5, 0)])
         with side(p, "front", w, d):
             p.box("hazard", "#ffffff", (4.4, 0.22, 0.06), (0, 2.62, 0.02)).box("radiation", "#ffffff", (0.8, 0.8, 0.05), (3.6, 1.9, 0.02), fit=("front",))
-        for x in (-4, -2.6, -1.2, 0.2):
-            p.box("cloth-filthy", "#b3a176", (1.3, 0.3, 0.6), (x, h + 0.75, d / 2 + 0.05)).box("cloth-filthy", "#a8966c", (1.25, 0.28, 0.55), (x + 0.6, h + 1.02, d / 2 + 0.05))
 
 
 def bunker_wall(p, w, h, d, _):
@@ -514,7 +394,7 @@ def mound(p, w, h, d, _):
 
 
 def safehouse_wall(p, w, h, d, _):
-    p.box("blocks-wall", "#c2c8bc", (w, h, d), (0, h / 2, 0), skip=("caps",), density=16)
+    p.box("blocks-wall", "#c2c8bc", (w, h, d), (0, h / 2, 0), skip=("bottom",), density=16)
     p.box("plaster-foot", "#5f9480", (w + 0.03, 1.05, d + 0.04), (0, 0.52, 0), skip=("bottom",), density=16).box("wood", "#3f6257", (w + 0.04, 0.08, d + 0.06), (0, 1.07, 0))
     if w > 3:
         # Boards and sheets that somebody nailed on.
@@ -522,30 +402,33 @@ def safehouse_wall(p, w, h, d, _):
             p.box("planks-old", "#b39a74", (1.7, 0.2, 0.05), (-w * 0.18, 1.75, s * (d / 2 + 0.025)), turn=(0, 0, 5 * s)).box("planks-old", "#a88f6a", (1.6, 0.2, 0.05), (-w * 0.16, 2.15, s * (d / 2 + 0.025)), turn=(0, 0, -4)).box("corrugated-rust", "#e6e6e6", (1.0, 1.35, 0.05), (w * 0.27, 1.6, s * (d / 2 + 0.03)), turn=(0, 0, 2 * s))
 
 
-def safehouse_top(p, w, h, d, _):
-    """Floor, roof and lintels, a lamp inside and the sign outside."""
-    p.box("floor-tiles", "#a8a08a", (w, 0.08, d), (0, 0.04, 0), skip=("bottom",), density=16)
-    p.box("cloth", "#8a4a3c", (3.0, 0.02, 2.0), (-1.2, 0.09, 0.5), skip=("bottom",)).box("cloth", "#c49a62", (2.6, 0.022, 1.6), (-1.2, 0.09, 0.5), skip=("bottom",))
-    p.box("planks", "#a8946c", (w + 0.6, 0.14, d + 0.6), (0, h + 0.09, 0), density=16)
+def safehouse_roof(p, w, h, d, _):
+    """With the beams and the lamp below. It can come down."""
+    p.box("planks", "#a8946c", (w + 0.5, 0.14, d + 0.5), (0, h + 0.09, 0), density=16)
     for x in (-4, -1.4, 1.4, 4):
         p.box("wood", "#7d6444", (0.14, 0.16, d), (x, h - 0.06, 0), grain=("bottom",))
-    gable(p, w, d, h + 0.16, 1.9, "corrugated", "#4a7d6c", end=("planks", "#b8c0ac"), over=0.65)
+    gable(p, w, d, h + 0.16, 1.9, "corrugated", "#4a7d6c", end=("planks", "#b8c0ac"), over=0.4)
     p.box("metal-plate", "#8d979c", (2.4, 0.04, 1.6), (2.6, h + 1.35, d / 4 + 0.2), turn=(21, 0, 0)).box("rust", "#ffffff", (1.6, 0.05, 1.1), (-3.2, h + 1.25, -d / 4 - 0.4), turn=(-21, 0, 0))
+    p.box("metal", "#3a3f42", (0.03, 0.45, 0.03), (0, h - 0.3, 0)).box("metal", "#5f7a6a", (0.42, 0.12, 0.42), (0, h - 0.55, 0)).box("lamp", "#fff0c8", (0.2, 0.12, 0.2), (0, h - 0.65, 0), material="power-light")
+
+
+def safehouse_top(p, w, h, d, _):
+    """Floor and lintels, and the sign outside."""
+    p.box("floor-tiles", "#a8a08a", (w, 0.08, d), (0, 0.04, 0), skip=("bottom",), density=16)
+    p.box("cloth", "#8a4a3c", (3.0, 0.02, 2.0), (-1.2, 0.09, 0.5), skip=("bottom",)).box("cloth", "#c49a62", (2.6, 0.022, 1.6), (-1.2, 0.09, 0.5), skip=("bottom",))
     lintels = (((2.4, h - 2.2, 0.4), (0, (h + 2.2) / 2, d / 2)), ((2.4, h - 2.2, 0.4), (3.5, (h + 2.2) / 2, -d / 2)), ((0.4, 0.5, 2.4), (-w / 2, h - 0.25, 0)))
     for size, place in lintels:
-        p.box("blocks-wall", "#c2c8bc", size, place, skip=("top",), density=16)
+        p.box("blocks-wall", "#c2c8bc", size, place, density=16)
     p.box("wood", "#6b5a40", (2.6, 0.14, 0.48), (0, 2.27, d / 2)).box("wood", "#6b5a40", (2.6, 0.14, 0.48), (3.5, 2.27, -d / 2))
     # Broken blocks around the hole in the wall.
     for y, z in ((2.62, -1.05), (2.6, 0.9), (2.66, 0.35)):
         p.box("blocks-wall", "#b3b9ae", (0.38, 0.24, 0.3), (-w / 2, y, z))
     with side(p, "front", w, d):
         sign(p, "sign-safe", 4.0, 0.66, 0, h - 0.5, 0.3, board="#3f4f42")
-    p.box("metal", "#3a3f42", (0.03, 0.45, 0.03), (0, h - 0.3, 0)).box("metal", "#5f7a6a", (0.42, 0.12, 0.42), (0, h - 0.55, 0)).box("lamp", "#fff0c8", (0.2, 0.12, 0.2), (0, h - 0.65, 0), material="power-light")
 
 
 KITS = {
-    "buildings/homes": {"house": house, "bahayKubo": bahay_kubo, "sariSari": sari_sari},
-    "buildings/landmarks": {"church": church, "municipalHall": municipal_hall, "clinic": clinic, "garage": garage, "fillingStation": filling_station, "waterTower": water_tower},
+    "buildings/landmarks": {"church": church, "municipalHall": municipal_hall, "sariSari": sari_sari, "fillingStation": filling_station, "waterTower": water_tower},
     "buildings/places": {"buildingWall": building_wall, "lintel": lintel, "pane": pane, "buildingTop": building_top, "bunkerWall": bunker_wall, "bunkerFloor": bunker_floor, "mound": mound},
-    "buildings/safehouse": {"safehouseWall": safehouse_wall, "safehouseTop": safehouse_top},
+    "buildings/safehouse": {"safehouseWall": safehouse_wall, "safehouseTop": safehouse_top, "safehouseRoof": safehouse_roof, "buildingRoof": building_roof, "ruin": ruin},
 }

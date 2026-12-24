@@ -1,6 +1,8 @@
 import {
+  CONTAINERS,
   fromVehicle,
   ITEM_KINDS,
+  ITEMS,
   MAX_SLOTS,
   STASH,
   VEHICLES,
@@ -9,6 +11,7 @@ import {
   type Slot,
 } from '@brownout/shared';
 import { describe, expect, it } from 'vitest';
+import { untouched } from '../../shared/test/untouched';
 import { storageFor } from '../src/inventory/storage';
 import {
   ammoOf,
@@ -107,6 +110,12 @@ describe('shared storage', () => {
   const { parked, length } = VEHICLES.tricycle;
   const behind = fromVehicle(parked, { x: 0, z: -length / 2 - 0.8 });
   const state = (locked: boolean, contents: [string, number][] = []) => ({
+    town: 'dalisay' as const,
+    ...untouched(),
+    openings: new Map(),
+    roofs: new Map(),
+    ladders: new Map(),
+    containers: new Map<string, { items: Map<string, number> }>(),
     stash: new Map([['wood', 7]]),
     vehicles: new Map([
       [
@@ -123,7 +132,7 @@ describe('shared storage', () => {
       ],
     ]),
   });
-  const at = (point: { x: number; z: number }) => ({ ...point, vehicle: '' as const });
+  const at = (point: { x: number; z: number }) => ({ ...point, yaw: 0, vehicle: '' as const });
 
   it('is the stash in the safehouse, without a limit', () => {
     const storage = storageFor(state(false), at({ x: STASH.x, z: STASH.z + 1 }));
@@ -135,7 +144,7 @@ describe('shared storage', () => {
   it('is the trunk behind an unlocked vehicle, with the room that is left', () => {
     const storage = storageFor(
       state(false, [
-        ['wood', 6],
+        ['wood', 11],
         ['fuel', 5],
       ]),
       at(behind),
@@ -145,9 +154,27 @@ describe('shared storage', () => {
     );
     expect(storage?.items.get('fuel')).toBe(5);
     expect(storage?.roomFor('fuel')).toBe(1);
-    expect(storage?.roomFor('wood')).toBe(9);
+    expect(storage?.roomFor('wood')).toBe(19);
     expect(storageFor(state(true), at(behind))).toBeNull();
     expect(storageFor(state(false), { ...at(behind), vehicle: 'tricycle' })).toBeNull();
     expect(storageFor(state(false), at({ x: 0, z: 0 }))).toBeNull();
+    expect(storage?.takeAll).toBe(true);
+  });
+
+  it('is an open container that one stands in front of', () => {
+    // A cabinet that looks to the north, with someone looking back at it.
+    const [id, { box }] = [...CONTAINERS].find(([, { kind, facing }]) => {
+      return kind === 'cabinet' && facing === 0;
+    })!;
+    const player = { x: box.x, z: box.z + box.depth / 2 + 0.6, yaw: Math.PI, vehicle: '' as const };
+    const closed = state(false);
+    expect(storageFor(closed, player)).toBeNull();
+    closed.containers.set(id, { items: new Map([['cloth', 3]]) });
+    const storage = storageFor(closed, player);
+    expect(storage?.title).toBe('In the cabinet, 1 of 8 slots used. Everyone can take from it.');
+    expect(storage?.takeAll).toBe(true);
+    expect(storage?.roomFor('scrap')).toBe(ITEMS.scrap.stack * 7);
+    closed.containers.set(id, { items: new Map() });
+    expect(storageFor(closed, player)?.title).toBe('The cabinet is empty.');
   });
 });

@@ -11,6 +11,7 @@ import {
   PLAYER_EYE_HEIGHT,
   PlayerState,
   STRUCTURES,
+  surroundings,
   SurvivalState,
   VEHICLE_KINDS,
   VEHICLES,
@@ -273,14 +274,16 @@ describe('riders', () => {
 
   it('are followed by spectators from behind and above, never from inside a wall', () => {
     const spectator = new Spectator();
+    const state = new SurvivalState();
     for (const kind of VEHICLE_KINDS) {
       const { parked } = VEHICLES[kind];
       const seat = { x: parked.x, y: -0.5, z: parked.z };
-      const ahead = spectator.view(seat, parked.yaw, 0.1, true);
+      const near = STRUCTURES.filter((box) => distanceToStructure(parked, box) < 15);
+      const ahead = spectator.view(state, seat, parked.yaw, 0.1, true);
       expect(ahead.y, kind).toBeGreaterThan(1.9);
       for (let yaw = 0; yaw < 6.2; yaw += 0.2) {
-        const view = spectator.view(seat, yaw, 0.1, true);
-        for (const box of STRUCTURES) {
+        const view = spectator.view(state, seat, yaw, 0.1, true);
+        for (const box of near) {
           if (box.height > view.y) expect(distanceToStructure(view, box)).toBeGreaterThan(0.05);
         }
       }
@@ -315,6 +318,7 @@ describe('headlights', () => {
     camera.computeWorldMatrix();
     const update = (headlights: { x: number; y: number; z: number; yaw: number } | null): void =>
       lighting.update({
+        around: surroundings(new SurvivalState()),
         phase: 'night',
         generatorOn: false,
         flashlightOn: true,
@@ -342,6 +346,8 @@ describe('engines', () => {
   it('are heard while someone is at the wheel, the nearest one most', () => {
     const listener = { x: 0, z: 0 };
     expect(loudestEngine(state, listener)).toBeNull();
+    // Not every vehicle is parked in the same town.
+    Object.assign(vehicle('policeCar'), { x: 0, z: 25 });
     rider('a', 'tricycle');
     rider('b', 'policeCar');
     const engine = loudestEngine(state, listener)!;

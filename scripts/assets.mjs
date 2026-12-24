@@ -7,7 +7,16 @@ import { join } from 'node:path';
 const SCRIPTS = join('assets-src', 'blender');
 const EVERYTHING = [
   ...['textures', 'weapons', 'items', 'characters', 'zombies'],
-  ...['buildings', 'environment', 'props', 'vehicles'],
+  ...[
+    'buildings',
+    'plans',
+    'environment',
+    'island',
+    'props',
+    'fittings',
+    'construction',
+    'vehicles',
+  ],
 ];
 
 function findBlender() {

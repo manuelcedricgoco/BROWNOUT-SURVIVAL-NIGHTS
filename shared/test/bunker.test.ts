@@ -24,6 +24,8 @@ function standingAt(x: number, z: number, more: Partial<MovementState> = {}): Mo
     weakened: false,
     boosted: false,
     slowed: false,
+    climbing: false,
+    gripping: false,
     ...more,
   };
 }

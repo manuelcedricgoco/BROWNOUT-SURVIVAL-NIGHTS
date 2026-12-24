@@ -1,5 +1,8 @@
 import {
+  surroundings,
   SurvivalState,
+  zombieSurroundings,
+  type Surroundings,
   type PlayerState,
   type Point,
   type ServerMessagePayloads,
@@ -36,10 +39,11 @@ export interface ZombieEntity {
   health: number;
   /** Where it returns to when it loses interest. */
   home: Point;
-  /** Where it is walking, or where it last saw its target. */
+  /** Where it is walking, or where it last noticed its target. */
   goal: Point;
   /** Session it is hunting. */
   target: string | null;
+  /** When it last saw its target or, blinded by daylight, heard or felt it. */
   lastSeenAt: number;
   /** When the current state gives up or moves on. */
   modeUntil: number;
@@ -51,12 +55,19 @@ export interface ZombieEntity {
   /** Seconds a vehicle has been in its way, and where it stood when that began. */
   blockedFor: number;
   blockedFrom: Point;
+  /** The lock whose key it has in its pocket. */
+  carries: string | null;
 }
 
-/** A sound that zombies in range walk towards. */
+/** A sound that zombies in range come for. */
 export interface Noise extends Point {
   readonly radius: number;
+  /** Session of the player who made it, unless it only happened somewhere. */
+  readonly by: string | null;
 }
+
+/** For this long the screen shows how loud a noise was, in milliseconds. */
+const NOISE_SHOWN_MS = 600;
 
 /** Everything the game systems share. One per room. */
 export class World {
@@ -69,6 +80,9 @@ export class World {
   readonly events: WorldEvent[] = [];
   /** Noises made since zombies last listened. */
   readonly noises: Noise[] = [];
+  /** What stands on the island right now, for players and what they throw, and for zombies. */
+  readonly surroundings: Surroundings = surroundings(this.state);
+  readonly zombieSurroundings: Surroundings = zombieSurroundings(this.state);
   /** Where players are going. */
   readonly travel = new TravelTracker();
 
@@ -92,8 +106,11 @@ export class World {
     this.events.push(event);
   }
 
-  makeNoise(at: Point, radius: number): void {
-    this.noises.push({ x: at.x, z: at.z, radius });
+  makeNoise(at: Point, radius: number, by?: PlayerSession): void {
+    this.noises.push({ x: at.x, z: at.z, radius, by: by?.sessionId ?? null });
+    if (!by || radius < by.state.noise) return;
+    by.state.noise = Math.round(radius);
+    by.quietAt = this.now + NOISE_SHOWN_MS;
   }
 
   get isPlaying(): boolean {

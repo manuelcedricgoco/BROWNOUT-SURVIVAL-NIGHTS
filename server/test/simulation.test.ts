@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
+  openingAt,
+  safehouseOpening,
   BLEEDOUT_SECONDS,
   countOf,
   FUEL_SECONDS_PER_CAN,
@@ -19,6 +21,7 @@ import { validateMatchResult } from '../src/database/validateMatchResult.js';
 import { addItem } from '../src/inventory/bag.js';
 import type { PlayerSession } from '../src/players/PlayerSession.js';
 import { Simulation } from '../src/rooms/Simulation.js';
+import { wakeAll, darken } from './garage.js';
 
 function input(seq: number, overrides: Partial<PlayerInput> = {}): PlayerInput {
   return {
@@ -67,6 +70,7 @@ beforeEach(() => {
 /** Starts a match without supplies or stray zombies, so a test controls everything in it. */
 function startMatch(): void {
   simulation.director.start(1);
+  wakeAll(simulation);
   simulation.world.state.items.clear();
   simulation.zombies.clear();
 }
@@ -210,6 +214,7 @@ describe('combat', () => {
 describe('zombies', () => {
   beforeEach(() => {
     startMatch();
+    darken(simulation);
     Object.assign(ana.state, { x: -12, z: -4, flashlightOn: false });
     Object.assign(ben.state, { x: 44, z: -56, flashlightOn: false });
   });
@@ -261,6 +266,9 @@ describe('zombies', () => {
     run(simulation, 2.5);
     expect(zombie.state.mode).toBe('chase');
     Object.assign(ana.state, { x: 50, z: 50 });
+    run(simulation, 2);
+    // Gone from there too by the time it arrives.
+    Object.assign(ana.state, { x: -100, z: -100 });
     expect(modesDuring(20, zombie)).toContain('search');
   });
 
@@ -324,27 +332,32 @@ describe('barricades', () => {
   it('go up one plank at a time', () => {
     give(ana, 'wood', 2);
     interact(simulation, ana, 1);
-    expect(simulation.world.state.barricades.get('front')).toBe(0);
+    expect(openingAt(simulation.world.state.openings, 'dalisay.front').boards).toBe(0);
     interact(simulation, ana, 1.6);
-    expect(simulation.world.state.barricades.get('front')).toBe(PLANK_HEALTH);
+    expect(openingAt(simulation.world.state.openings, 'dalisay.front').boards).toBe(PLANK_HEALTH);
     expect(countOf(ana.state, 'wood')).toBe(1);
   });
 
-  it('hold zombies off until they are broken', () => {
-    for (const id of ['front', 'back', 'side'] as const) simulation.barricades.addPlank(id);
+  it('hold zombies off until they and the door are broken', () => {
+    for (const id of ['front', 'back', 'side'] as const)
+      simulation.openings.addPlank(safehouseOpening('dalisay', id));
     Object.assign(ana.state, { z: -16 });
+    darken(simulation);
     const zombie = simulation.zombies.spawn('brute', { x: 0, z: -9 }, 1);
     simulation.zombies.damage(zombie, 1, ana);
     run(simulation, 3);
     expect(zombie.state.z).toBeGreaterThan(-12);
-    expect(simulation.world.state.barricades.get('front')).toBeLessThan(PLANK_HEALTH);
-    run(simulation, 12);
-    expect(simulation.world.state.barricades.get('front')).toBe(0);
+    expect(openingAt(simulation.world.state.openings, 'dalisay.front').boards).toBeLessThan(
+      PLANK_HEALTH,
+    );
+    run(simulation, 21);
+    expect(openingAt(simulation.world.state.openings, 'dalisay.front').boards).toBe(0);
     expect(ana.state.health).toBeLessThan(100);
   });
 
   it('do not stop players', () => {
-    simulation.barricades.addPlank('front');
+    simulation.openings.toggle('dalisay.front');
+    simulation.openings.addPlank('dalisay.front');
     for (let tick = 0; tick < 2 * TICK_RATE; tick += 1) {
       simulation.players.queueInput(ana, input(ana.receivedSeq + 1, { moveZ: 1 }));
       simulation.step();
@@ -409,7 +422,8 @@ describe('generator', () => {
     startMatch();
     const { state } = simulation.world;
     Object.assign(ana.state, { x: 0, z: 4 });
-    give(ana, 'scrap', 3);
+    // Three at a time, so that is two goes for six.
+    give(ana, 'scrap', 7);
     give(ana, 'fuel', 1);
     interact(simulation, ana, 5);
     expect(state.scrapDelivered).toBe(getNight(1).scrapRequired);

@@ -176,6 +176,134 @@ class Piece:
                 self.box(tile, color, (width * math.cos(share), height - step * 0.004 * width, width * math.sin(share)), **options)
         return self
 
+    # Rounded shapes, for what is not a block: vehicles and other machines.
+    def panel(self, tile, color, corners, outward, uv=None, **options):
+        """A flat face with four corners in any direction around, seen from the side that `outward` points to.
+
+        `uv` are places on the tile from 0 to 1, with y down, for each of the corners.
+        """
+        corners = [Vector(c) for c in corners]
+        normal = (corners[1] - corners[0]).cross(corners[2] - corners[0])
+        if normal.length < 1e-9:
+            normal = (corners[2] - corners[0]).cross(corners[3] - corners[0])
+        # The game's space is mirrored: seen from outside, the corners run the other way around.
+        if normal.dot(Vector(outward)) > 0:
+            corners = [corners[1], corners[0], corners[3], corners[2]]
+            uv = uv and [uv[1], uv[0], uv[3], uv[2]]
+        world = [self.frame @ c for c in corners]
+        if uv is None:
+            self.face(tile, color, world, **options)
+            return self
+        u0, v0, u1, v1 = atlas.region(tile)
+        spots = [(u0 + (u1 - u0) * u, v0 + (v1 - v0) * v) for u, v in uv]
+        self.quads.append((world, spots, rgb(color), options.get("material", "blocks"), self.bone, options.get("light", 1.0), None))
+        return self
+
+    def hull(self, tile, color, width, profile, place=(0, 0, 0), bevel=0.05, axis="x", caps=True, open=(), cap_tile=None, **options):
+        """A rounded body: `profile` is its outline from the side as (z, y), without dents, and it is `width` wide.
+
+        The edges of both ends are cut off by `bevel`. With axis "z" the outline is (x, y), seen from the front. `open` are
+        numbers of the parts of the outline that are left out.
+        """
+        with self.moved(*place, (0, 90 if axis == "z" else 0, 0)):
+            count = len(profile)
+            middle_z, middle_y = (sum(p[i] for p in profile) / count for i in (0, 1))
+            long, tall = (max(p[i] for p in profile) - min(p[i] for p in profile) for i in (0, 1))
+            less = [max(0.05, 1 - 2 * bevel / max(length, 1e-6)) for length in (long, tall)]
+            inner = [(middle_z + (z - middle_z) * less[0], middle_y + (y - middle_y) * less[1]) for z, y in profile]
+            half, light = width / 2, 1 + self.random.uniform(-0.02, 0.02)
+            for i in range(count):
+                if i in open:
+                    continue
+                (z0, y0), (z1, y1) = profile[i], profile[(i + 1) % count]
+                out = (0, (y0 + y1) / 2 - middle_y, (z0 + z1) / 2 - middle_z)
+                # Across the edge, so that it points away also where the outline is long and flat.
+                edge = Vector((0, z0 - z1, y1 - y0))
+                out = edge if edge.dot(Vector(out)) > 0 else -edge
+                flat = half - bevel
+                self.panel(tile, color, ((-flat, y0, z0), (flat, y0, z0), (flat, y1, z1), (-flat, y1, z1)), out, light=light, **options)
+                if bevel <= 0:
+                    continue
+                (a0, b0), (a1, b1) = inner[i], inner[(i + 1) % count]
+                for s in (-1, 1):
+                    self.panel(tile, color, ((s * flat, y0, z0), (s * half, b0, a0), (s * half, b1, a1), (s * flat, y1, z1)), Vector(out).normalized() + Vector((s, 0, 0)), light=light, **options)
+            if caps:
+                edge = inner if bevel > 0 else profile
+                for s in (-1, 1):
+                    self.disc(cap_tile or tile, color, [(s * half, y, z) for z, y in edge], (s, 0, 0), light=light, **options)
+        return self
+
+    def disc(self, tile, color, points, outward, uv=None, **options):
+        """A flat shape with any number of corners and without dents. The picture lies on it as a whole, without a seam."""
+        if uv is None:
+            out = [abs(v) for v in outward]
+            flat = [k for k in range(3) if k != out.index(max(out))]
+            across, up = (flat[1], flat[0]) if flat[0] == 1 else flat
+            spots = [(q[across], q[up]) for q in points]
+            low = [min(s[k] for s in spots) for k in (0, 1)]
+            wide = max(atlas.TILE / (options.get("density") or self.density), *(max(s[k] for s in spots) - low[k] for k in (0, 1)))
+            uv = [((s[0] - low[0]) / wide, 1 - (s[1] - low[1]) / wide) for s in spots]
+        for i in range(1, len(points) - 1, 2):
+            which = (0, i, i + 1, min(i + 2, len(points) - 1))
+            self.panel(tile, color, [points[k] for k in which], outward, uv=uv and [uv[k] for k in which], **options)
+        return self
+
+    def soft(self, tile, color, size, place=(0, 0, 0), bevel=0.03, turn=(0, 0, 0), ends=True, **options):
+        """A box without sharp edges. Without `ends` those at its left and right stay sharp, which takes half as much."""
+        width, height, depth = size
+        y, z, b = height / 2, depth / 2, min(bevel, height * 0.45, depth * 0.45)
+        outline = ((-z, -y + b), (-z, y - b), (-z + b, y), (z - b, y), (z, y - b), (z, -y + b), (z - b, -y), (-z + b, -y))
+        with self.moved(*place, turn):
+            return self.hull(tile, color, width, outline, bevel=min(b, width * 0.45) if ends else 0, **options)
+
+    def barrel(self, tile, color, width, height, place=(0, 0, 0), axis="y", sides=16, bevel=0, face=None, face_color="#ffffff", top=None, ends=(-1, 1), **options):
+        """A round body with real corners. `face` is a tile that its ends show whole. `top` is the width of the far end.
+
+        `ends` are those that are closed: 1 is the far one, which is the left, the upper or the back.
+        """
+        turn = {"y": (0, 0, 90), "x": (0, 180, 0), "z": (0, 90, 0)}[axis]
+        ring = lambda wide, x: [(x, math.sin(a) * wide / 2, math.cos(a) * wide / 2) for a in (2 * math.pi * (i + 0.5) / sides for i in range(sides))]
+        half = height / 2
+        ends = {-1: width, 1: top if top is not None else width}
+        with self.moved(*place, turn):
+            rings = [ring(ends[-1] - 2 * bevel, -half), ring(ends[-1], -half + bevel), ring(ends[1], half - bevel), ring(ends[1] - 2 * bevel, half)]
+            if not bevel:
+                rings = [rings[0], rings[3]]
+            for low, high in zip(rings, rings[1:]):
+                for i in range(sides):
+                    k = (i + 1) % sides
+                    out = (Vector(low[i]) + Vector(low[k]) + Vector(high[i]) + Vector(high[k])) / 4
+                    tilt = (Vector(high[i]).yz.length - Vector(low[i]).yz.length) / max(1e-6, high[i][0] - low[i][0])
+                    self.panel(tile, color, (low[i], low[k], high[k], high[i]), (-tilt * out.yz.length, out.y, out.z), **options)
+            for s, points in ((-1, rings[0]), (1, rings[-1])):
+                if s not in ends:
+                    continue
+                wide = max(1e-6, max(Vector(q).yz.length for q in points) * 2)
+                uv = [(0.5 + z / wide, 0.5 - y / wide) for _, y, z in points] if face else None
+                self.disc(face or tile, face_color if face else color, points, (s, 0, 0), uv=uv, **options)
+        return self
+
+    def arc(self, tile, color, place, radius, width, start, end, steps=6, thick=0.03, **options):
+        """A bent strip around the x axis, such as a mudguard. Angles in degrees: 0 is ahead and 90 above."""
+        x, y, z = place
+        spot = lambda angle, far, side: (x + side * width / 2, y + math.sin(angle) * far, z + math.cos(angle) * far)
+        angles = [math.radians(start + (end - start) * i / steps) for i in range(steps + 1)]
+        for a, b in zip(angles, angles[1:]):
+            out = Vector((0, math.sin((a + b) / 2), math.cos((a + b) / 2)))
+            far = radius + thick
+            self.panel(tile, color, (spot(a, far, -1), spot(a, far, 1), spot(b, far, 1), spot(b, far, -1)), out, **options)
+            self.panel(tile, shade(color, 0.8), (spot(a, radius, -1), spot(a, radius, 1), spot(b, radius, 1), spot(b, radius, -1)), -out, **options)
+            for s in (-1, 1):
+                self.panel(tile, color, (spot(a, radius, s), spot(a, far, s), spot(b, far, s), spot(b, radius, s)), (s, 0, 0), **options)
+        return self
+
+    def sheet(self, tile, color, width, points, place=(0, 0, 0), thick=0.04, **options):
+        """Slabs from point to point, each (y, z), as wide as x. `color` may be one for each."""
+        with self.moved(*place):
+            for i, (a, b) in enumerate(zip(points, points[1:])):
+                self.limb(tile, color if isinstance(color, str) else color[i % len(color)], (0, *a), (0, *b), width, thick, beyond=(0.004, 0.004), jitter=0, **options)
+        return self
+
     # From here on it becomes a mesh.
     def _hidden(self, corners, own):
         middle = sum(corners, Vector()) / 4

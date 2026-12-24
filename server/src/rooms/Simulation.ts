@@ -1,21 +1,33 @@
 import { randomUUID } from 'node:crypto';
 import {
+  findInteraction,
   isDriver,
   TICK_MS,
   TICK_SECONDS,
   type MatchOutcome,
   type MatchPlayerResult,
   type MatchResult,
+  type StartTownId,
 } from '@brownout/shared';
 import { CombatSystem } from '../combat/CombatSystem.js';
 import { FireSystem } from '../combat/FireSystem.js';
+import { ThrowSystem } from '../combat/ThrowSystem.js';
+import { ContainerSystem } from '../inventory/ContainerSystem.js';
 import { CraftingSystem } from '../inventory/CraftingSystem.js';
 import { InventorySystem } from '../inventory/InventorySystem.js';
-import { BarricadeSystem } from '../objectives/BarricadeSystem.js';
+
+import { BuildingSystem } from '../objectives/BuildingSystem.js';
+import { GatheringSystem } from '../objectives/GatheringSystem.js';
 import { GeneratorSystem } from '../objectives/GeneratorSystem.js';
 import { InteractionSystem } from '../objectives/InteractionSystem.js';
+import { LadderSystem } from '../objectives/LadderSystem.js';
+import { LandSystem } from '../objectives/LandSystem.js';
+import { LockSystem } from '../objectives/LockSystem.js';
 import { NightDirector } from '../objectives/NightDirector.js';
+import { OpeningSystem } from '../objectives/OpeningSystem.js';
+import { RoofSystem } from '../objectives/RoofSystem.js';
 import { createSession, type PlayerSession, type PlayerTally } from '../players/PlayerSession.js';
+import { CallSystem } from '../players/CallSystem.js';
 import { PlayerSystem } from '../players/PlayerSystem.js';
 import { SurvivalSystem } from '../survival/SurvivalSystem.js';
 import { SpawnDirector } from '../zombies/SpawnDirector.js';
@@ -34,13 +46,22 @@ export class Simulation {
   readonly survival: SurvivalSystem;
   readonly zombies: ZombieSystem;
   readonly fire: FireSystem;
+  readonly throwing: ThrowSystem;
   readonly combat: CombatSystem;
+  readonly calls: CallSystem;
   readonly inventory: InventorySystem;
   readonly crafting: CraftingSystem;
   readonly generator: GeneratorSystem;
-  readonly barricades: BarricadeSystem;
+  readonly openings: OpeningSystem;
+  readonly building: BuildingSystem;
+  readonly gathering: GatheringSystem;
+  readonly ladders: LadderSystem;
+  readonly roofs: RoofSystem;
+  readonly locks: LockSystem;
+  readonly containers: ContainerSystem;
   readonly vehicles: VehicleSystem;
   readonly director: NightDirector;
+  readonly land: LandSystem;
   private readonly interactions: InteractionSystem;
   private readonly ramming: RammingSystem;
   private readonly spawner: SpawnDirector;
@@ -51,15 +72,41 @@ export class Simulation {
     this.timeScale = options.timeScale ?? 1;
     this.world = new World(options.random);
     this.vehicles = new VehicleSystem(this.world);
-    this.players = new PlayerSystem(this.world, this.vehicles);
     this.survival = new SurvivalSystem(this.world, this.vehicles);
-    this.barricades = new BarricadeSystem(this.world);
-    this.zombies = new ZombieSystem(this.world, this.survival, this.barricades, this.vehicles);
+    this.players = new PlayerSystem(this.world, this.vehicles, this.survival);
+    this.openings = new OpeningSystem(this.world);
+    this.locks = new LockSystem(this.world);
+    this.containers = new ContainerSystem(this.world, this.locks);
+    this.ladders = new LadderSystem(this.world);
+    this.roofs = new RoofSystem(this.world, this.ladders);
+    this.zombies = new ZombieSystem(this.world, {
+      survival: this.survival,
+      openings: this.openings,
+      vehicles: this.vehicles,
+      locks: this.locks,
+      ladders: this.ladders,
+      roofs: this.roofs,
+    });
     this.ramming = new RammingSystem(this.world, this.vehicles, this.zombies);
-    this.spawner = new SpawnDirector(this.world, this.zombies);
+    this.spawner = new SpawnDirector(this.world, this.zombies, this.locks);
     this.fire = new FireSystem(this.world, this.zombies);
-    this.combat = new CombatSystem(this.world, this.zombies, this.fire);
-    this.inventory = new InventorySystem(this.world, this.survival);
+    this.inventory = new InventorySystem(this.world, this.survival, this.locks, this.containers);
+    this.throwing = new ThrowSystem(this.world, {
+      zombies: this.zombies,
+      fire: this.fire,
+      openings: this.openings,
+      inventory: this.inventory,
+    });
+    this.gathering = new GatheringSystem(this.world, this.inventory);
+    this.building = new BuildingSystem(this.world, this.openings, this.inventory);
+    this.combat = new CombatSystem(
+      this.world,
+      this.zombies,
+      this.throwing,
+      this.openings,
+      this.gathering,
+    );
+    this.calls = new CallSystem(this.world);
     this.crafting = new CraftingSystem(this.world);
     this.generator = new GeneratorSystem(this.world);
     this.interactions = new InteractionSystem(this.world, {
@@ -67,18 +114,26 @@ export class Simulation {
       inventory: this.inventory,
       crafting: this.crafting,
       generator: this.generator,
-      barricades: this.barricades,
+      openings: this.openings,
+      building: this.building,
+      gathering: this.gathering,
+      ladders: this.ladders,
+      locks: this.locks,
+      containers: this.containers,
       vehicles: this.vehicles,
     });
     this.vehicles.prepare();
+    this.land = new LandSystem(this.world, { inventory: this.inventory, spawner: this.spawner });
     this.director = new NightDirector(this.world, {
       players: this.players,
       survival: this.survival,
       zombies: this.zombies,
       fire: this.fire,
+      throwing: this.throwing,
       spawner: this.spawner,
-      inventory: this.inventory,
+      land: this.land,
       generator: this.generator,
+      gathering: this.gathering,
     });
   }
 
@@ -115,6 +170,8 @@ export class Simulation {
     const session = this.world.sessions.get(sessionId);
     if (!session) return;
     session.state.connected = connected;
+    // Whoever comes back does not know what they were building.
+    session.building = null;
     if (!connected) this.players.release(session);
     this.reassignHost();
   }
@@ -122,6 +179,15 @@ export class Simulation {
   setReady(sessionId: string, ready: boolean): void {
     const session = this.world.sessions.get(sessionId);
     if (session && this.world.state.phase === 'lobby') session.state.ready = ready;
+  }
+
+  /** Only the host can choose where the match begins, and only before it does. */
+  chooseTown(sessionId: string, town: StartTownId): void {
+    const { state, sessions } = this.world;
+    if (state.phase !== 'lobby' || sessionId !== state.hostSessionId || town === state.town) return;
+    state.town = town;
+    this.vehicles.prepare();
+    for (const session of sessions.values()) this.players.spawn(session);
   }
 
   /** Only the host can start, once every other connected player is ready. */
@@ -132,7 +198,17 @@ export class Simulation {
       if (id !== sessionId && player.connected && !player.ready) return;
     }
     for (const session of sessions.values()) this.players.spawn(session);
+    this.locks.draw();
+    this.openings.scatter();
     this.director.start(startNight);
+  }
+
+  /** Only at the door that the code is for. */
+  enterPin(session: PlayerSession, code: string): void {
+    const { state, sessionId } = session;
+    if (!this.world.isPlaying || state.status !== 'alive') return;
+    const interaction = findInteraction(this.world.state, state, sessionId);
+    if (interaction?.type === 'keypad') this.locks.enter(session, interaction.id, code);
   }
 
   /** The reload button: a driver pours in fuel instead. */
@@ -154,12 +230,16 @@ export class Simulation {
     world.travel.update(world.now, world.sessions);
     this.ramming.update();
     this.combat.update();
-    this.fire.update(TICK_SECONDS);
+    this.throwing.update(TICK_SECONDS);
+    this.fire.update();
+    this.calls.update();
     this.interactions.update(TICK_SECONDS);
+    this.building.update();
     this.zombies.update(TICK_SECONDS);
     this.survival.update(TICK_SECONDS);
     this.vehicles.update(TICK_SECONDS);
     this.generator.update(TICK_SECONDS * this.timeScale);
+    this.land.update(TICK_SECONDS);
     this.spawner.update(TICK_SECONDS * this.timeScale);
     this.director.update(TICK_SECONDS * this.timeScale);
   }

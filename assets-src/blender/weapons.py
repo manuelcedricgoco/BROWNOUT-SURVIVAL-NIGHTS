@@ -191,12 +191,38 @@ def sniper(p):
         p.box("cloth-filthy", "#8a8f6a", (0.041, 0.083, 0.022), (0, -0.02, z), turn=(5, 0, 0))
 
 
+def crowbar(p):
+    red = "#b83a2a"
+    p.box("metal", red, (0.022, 0.022, 0.56), (0, 0, 0.14)).box("metal-worn", shade(red, 0.9), (0.0225, 0.0225, 0.1), (0, 0, 0.3))
+    # The claw at the end, and the flat one below the hand.
+    p.box("metal", red, (0.022, 0.05, 0.022), (0, 0.016, 0.43)).box("metal", red, (0.022, 0.022, 0.05), (0, 0.044, 0.418), turn=(25, 0, 0))
+    for side in (-1, 1):
+        p.box("metal", EDGE, (0.009, 0.012, 0.06), (side * 0.009, 0.05, 0.375), turn=(14, 0, 0))
+    p.box("metal", red, (0.024, 0.016, 0.04), (0, 0.004, -0.155), turn=(16, 0, 0)).box("metal", EDGE, (0.032, 0.007, 0.05), (0, 0.013, -0.19), turn=(16, 0, 0))
+    p.box("handle-wrap", "#3a3a3c", (0.027, 0.027, 0.13), (0, 0, -0.06))
+
+
+def axe(p):
+    """The blade looks down, as it does in the hand."""
+    p.box("wood", WOOD, (0.028, 0.042, 0.4), (0, 0, 0.15), grain="all").box("wood", shade(WOOD, 0.95), (0.028, 0.04, 0.16), (0, 0.002, 0.42), grain="all")
+    p.box("wood", shade(WOOD, 0.85), (0.03, 0.045, 0.12), (0, -0.004, -0.1), grain="all").box("wood", shade(WOOD, 0.7), (0.034, 0.06, 0.03), (0, -0.008, -0.165))
+    p.box("handle-wrap", "#8e3a2c", (0.031, 0.046, 0.1), (0, 0, -0.02))
+    # The head, thin towards its edge, and red where the paint is left.
+    p.box("metal-worn", "#a8322a", (0.042, 0.075, 0.085), (0, 0.004, 0.45)).box("metal", "#6d767b", (0.036, 0.05, 0.075), (0, 0.056, 0.45))
+    for y, wide, thick in ((-0.048, 0.1, 0.03), (-0.078, 0.128, 0.021), (-0.104, 0.156, 0.013)):
+        p.box("metal", "#939ca1", (thick, 0.034, wide), (0, y, 0.45))
+    p.box("metal", EDGE, (0.006, 0.02, 0.166), (0, -0.127, 0.45))
+    p.box("metal", STEEL, (0.012, 0.03, 0.02), (0, 0.004, 0.505))
+
+
 WEAPONS = {
     "knife": knife,
     "bolo": bolo,
     "machete": machete,
     "sword": sword,
     "spikedBat": spiked_bat,
+    "crowbar": crowbar,
+    "axe": axe,
     "molotov": molotov,
     "pistol": pistol,
     "shotgun": shotgun,

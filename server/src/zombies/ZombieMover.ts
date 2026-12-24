@@ -1,27 +1,41 @@
 import {
   distanceSquared,
   floorHeight,
+  heartOf,
+  distanceToStructure,
   isGeneratorRunning,
   isUnderground,
   isWayClear,
-  LIT_AREA,
   LIT_AREA_SPEED_FACTOR,
+  findOpening,
+  openingsNear,
   pushAside,
   resolveCircle,
   ZOMBIES,
-  type BarricadeId,
   type Point,
   type VehicleKind,
 } from '@brownout/shared';
-import type { BarricadeSystem } from '../objectives/BarricadeSystem.js';
+import type { OpeningSystem } from '../objectives/OpeningSystem.js';
 import type { World, ZombieEntity } from '../rooms/World.js';
 import type { VehicleSystem } from '../vehicles/VehicleSystem.js';
-import { cellIndex, FlowField } from './FlowField.js';
+import { BuiltCells } from './BuiltCells.js';
+import { cellIndex, FlowField, GRID } from './FlowField.js';
 
 /** Closer than this, zombies walk straight at their goal when nothing is in between. */
 const DIRECT_DISTANCE = 4;
-/** Fields kept per room of each sort, about 115 KB each. */
-const MAX_FIELDS = 32;
+/** Fields kept per room. More near ones than zombies, because each that wanders has a goal of its own: 31 KB each. */
+const MAX_NEAR_FIELDS = 128;
+/** 80 KB each. */
+const MAX_FAR_FIELDS = 32;
+/** When a door changes, every path through it is searched again, but only so many each tick. Until then the old one will do. */
+const RENEWED_PER_TICK = 2;
+/**
+ * A search takes up to 4 ms, and many begin at once when a whole team turns round. Zombies that find no time left follow the
+ * path they had, or go straight ahead, until a later tick.
+ */
+const SEARCHES_PER_TICK = 5;
+/** What a search close by counts for. */
+const NEAR_SEARCH = 0.2;
 /** Zombies within this many steps walk to the exact place. */
 const NEAR_STEPS = 60;
 /** The others head for a place in the same square of this many metres, so they can share a field. */
@@ -34,38 +48,87 @@ const BLOCKED_PROGRESS = 0.4;
 /** How far ahead to look for the better way round a vehicle, in steps. */
 const ROUND_STEPS = 6;
 
-/** What a zombie has to break before it can go on. */
+/**
+ * Extra steps that something to break is worth, per cell: some for stopping at all and one for so much of its strength.
+ * Zombies prefer an open way round, and glass to a steel door.
+ */
+const BREAKING_COST = 5;
+const STRENGTH_PER_STEP = 30;
+/** Climbing through a window takes a second longer than walking through a door. */
+const WINDOW_COST = 3;
+const CLIMBING_PACE = 0.4;
+
+/** How a zombie gets along. Only one that hunts breaks doors; others treat them as walls. */
+export interface Gait {
+  /** Share of its full speed. */
+  readonly pace: number;
+  readonly hunting: boolean;
+}
+
+/** What a zombie has to break before it can go on, or get at someone. */
 export type Blocker =
-  | { readonly type: 'barricade'; readonly id: BarricadeId }
+  | { readonly type: 'opening' | 'roof' | 'ladder'; readonly id: string }
   | { readonly type: 'vehicle'; readonly id: VehicleKind };
 
 /** Walks zombies around the town. */
 export class ZombieMover {
   /** Least recently used first. */
-  private readonly near = new Map<number, FlowField>();
+  private readonly near = new Map<string, FlowField>();
   private readonly far = new Map<string, FlowField>();
-  private fieldsVersion = 0;
+  /** Fields from before a door on their way changed. */
+  private readonly outdated = new WeakSet<FlowField>();
+  private renewed = { at: -1, count: 0 };
+  private searched = { at: -1, count: 0 };
+  /** What each zombie followed last, by ID. */
+  private readonly followed = new Map<string, FlowField>();
+  private readonly built: BuiltCells;
+  /** Whether there was no way to the goal for the zombie that walked last. */
+  foundNoWay = false;
 
   constructor(
     private readonly world: World,
-    private readonly barricades: BarricadeSystem,
+    private readonly openings: OpeningSystem,
     private readonly vehicles: VehicleSystem,
-  ) {}
+  ) {
+    this.built = new BuiltCells(world.state, GRID);
+    openings.watch((id, isNew) => {
+      const cells = isNew ? this.built.cellsOf(id) : [];
+      for (const fields of [this.near, this.far]) {
+        for (const field of fields.values()) {
+          if (field.depends(id) || field.crosses(cells)) this.outdated.add(field);
+        }
+      }
+    });
+  }
+
+  /** Whether a zombie at one point could walk to another, if it breaks what is in the way. */
+  hasWay(from: Point, to: Point): boolean {
+    return this.fieldTo(to, from, true, true)?.reaches(from) ?? false;
+  }
+
+  /** Forgets a zombie that is gone. */
+  forget(id: string): void {
+    this.followed.delete(id);
+  }
 
   /** Returns what has to be broken before the zombie can go on, if anything. */
-  walk(zombie: ZombieEntity, pace: number, dt: number): Blocker | null {
+  walk(zombie: ZombieEntity, { pace: share, hunting }: Gait, dt: number): Blocker | null {
     const { state, goal } = zombie;
     const { radius } = ZOMBIES[state.kind];
+    const pace = share * (this.isClimbing(state) ? CLIMBING_PACE : 1);
     const direct =
       distanceSquared(state, goal) < DIRECT_DISTANCE ** 2 &&
-      isWayClear(state, goal, this.barricades.colliders);
-    const field = direct ? null : this.fieldTo(goal, state);
+      isWayClear(state, goal, this.world.zombieSurroundings);
+    const known = direct ? null : this.fieldTo(goal, state, hunting);
+    if (known) this.followed.set(zombie.id, known);
+    this.foundNoWay = known !== null && !known.reaches(state);
+    const field = direct ? null : (known ?? this.followed.get(zombie.id) ?? null);
     const next = field?.nextWaypoint(state) ?? goal;
 
-    const blocking = this.barricades.findBlocking(state, next, radius + 0.35);
+    const blocking = hunting ? this.openings.findBlocking(state, next, radius + 0.35) : null;
     if (blocking !== null) {
       this.face(zombie, next);
-      return { type: 'barricade', id: blocking };
+      return { type: 'opening', id: blocking };
     }
 
     const dx = next.x - state.x;
@@ -113,8 +176,8 @@ export class ZombieMover {
     const forwardX = Math.sin(state.yaw);
     const forwardZ = Math.cos(state.yaw);
     const ahead = { x: state.x + forwardX, z: state.z + forwardZ };
-    const barricade = this.barricades.findBlocking(state, ahead, radius + 0.35);
-    if (barricade !== null) return { type: 'barricade', id: barricade };
+    const opening = this.openings.findBlocking(state, ahead, radius + 0.35);
+    if (opening !== null) return { type: 'opening', id: opening };
 
     const step = speed * this.lightFactor(state) * dt;
     const wanted = { x: state.x + forwardX * step, z: state.z + forwardZ * step };
@@ -135,40 +198,92 @@ export class ZombieMover {
 
   /** Out of vehicles first and walls last, so nobody ends up in a wall. */
   private settle(from: Point, wanted: Point, radius: number): Point {
-    const { colliders } = this.barricades;
+    const { zombieSurroundings: around } = this.world;
     return resolveCircle(
-      pushAside(from, wanted, radius, this.vehicles.at(wanted, radius)?.body ?? [], colliders),
+      pushAside(from, wanted, radius, this.vehicles.at(wanted, radius)?.body ?? [], around),
       radius,
-      colliders,
+      around,
       floorHeight(from),
     );
   }
 
-  private lightFactor(at: Point): number {
-    if (!isGeneratorRunning(this.world.state)) return 1;
-    return distanceSquared(at, LIT_AREA) < LIT_AREA.radius ** 2 ? LIT_AREA_SPEED_FACTOR : 1;
+  private isClimbing(at: Point): boolean {
+    return openingsNear(at, this.world.state).some(({ kind, passage }) => {
+      return kind === 'window' && distanceToStructure(at, passage) < 0.3;
+    });
   }
 
-  private fieldTo(goal: Point, from: Point): FlowField {
-    if (this.fieldsVersion !== this.barricades.version) {
-      this.near.clear();
-      this.far.clear();
-      this.fieldsVersion = this.barricades.version;
-    }
-    const isStanding = (id: BarricadeId): boolean => this.barricades.isStanding(id);
+  private lightFactor(at: Point): number {
+    if (!isGeneratorRunning(this.world.state)) return 1;
+    const { litArea } = heartOf(this.world.state.town);
+    return distanceSquared(at, litArea) < litArea.radius ** 2 ? LIT_AREA_SPEED_FACTOR : 1;
+  }
+
+  /** Null when it is not known yet and there is no time left to search for it. `must` takes the time. */
+  private fieldTo(goal: Point, from: Point, hunting: boolean, must = false): FlowField | null {
+    const costOf = (id: string): number => {
+      const climbing = findOpening(this.world.state, id)?.kind === 'window' ? WINDOW_COST : 0;
+      if (!this.openings.isBarred(id)) return climbing;
+      if (!hunting) return Infinity;
+      const strength = this.openings.strengthOf(id);
+      return climbing + BREAKING_COST + Math.ceil(strength / STRENGTH_PER_STEP);
+    };
+    const surroundings = this.world.zombieSurroundings;
+    const { built } = this;
+    const way = hunting ? '' : 'calm ';
     // Searching the whole map on every step of every player would take most of a tick.
     if (distanceSquared(goal, from) < NEAR_STEPS ** 2) {
-      const near = recall(this.near, cellIndex(goal), () => {
-        return new FlowField(goal, isStanding, NEAR_STEPS);
+      const key = `${way}${cellIndex(goal)}`;
+      if (!must && !this.near.has(key) && !this.hasTimeFor(NEAR_SEARCH)) return null;
+      const near = this.recall(this.near, MAX_NEAR_FIELDS, key, () => {
+        return new FlowField(goal, costOf, { maxSteps: NEAR_STEPS, surroundings, built });
       });
       if (near.reaches(from)) return near;
     }
     // Towards wherever in the square the first zombie was heading. By the time that matters, the exact
     // field takes over. Above and below the ground can be far apart, so they never share.
     const square = [goal.x, goal.z].map((value) => Math.floor(value / FAR_SQUARE)).join();
-    return recall(this.far, isUnderground(goal) ? `${square} below` : square, () => {
-      return new FlowField(goal, isStanding);
-    });
+    const key = `${way}${square}${isUnderground(goal) ? ' below' : ''}`;
+    if (!must && !this.far.has(key) && !this.hasTimeFor(1)) return null;
+    return this.recall(
+      this.far,
+      MAX_FAR_FIELDS,
+      key,
+      () => new FlowField(goal, costOf, { surroundings, built }),
+    );
+  }
+
+  private hasTimeFor(search: number): boolean {
+    if (this.searched.at !== this.world.now) this.searched = { at: this.world.now, count: 0 };
+    this.searched.count += search;
+    return this.searched.count <= SEARCHES_PER_TICK;
+  }
+
+  /** Returns what is stored, or creates it and forgets what was not used for longest. */
+  private recall(
+    fields: Map<string, FlowField>,
+    most: number,
+    key: string,
+    create: () => FlowField,
+  ): FlowField {
+    const stored = fields.get(key);
+    const field = stored && !this.shouldRenew(stored) ? stored : create();
+    fields.delete(key);
+    fields.set(key, field);
+    if (fields.size > most) {
+      for (const oldest of fields.keys()) {
+        fields.delete(oldest);
+        break;
+      }
+    }
+    return field;
+  }
+
+  private shouldRenew(field: FlowField): boolean {
+    if (!this.outdated.has(field)) return false;
+    if (this.renewed.at !== this.world.now) this.renewed = { at: this.world.now, count: 0 };
+    this.renewed.count += 1;
+    return this.renewed.count <= RENEWED_PER_TICK;
   }
 
   /** Keeps a horde from collapsing into a single point. */
@@ -189,18 +304,4 @@ export class ZombieMover {
     }
     return { x, z };
   }
-}
-
-/** Returns what is stored, or creates it and forgets what was not used for longest. */
-function recall<Key>(fields: Map<Key, FlowField>, key: Key, create: () => FlowField): FlowField {
-  const field = fields.get(key) ?? create();
-  fields.delete(key);
-  fields.set(key, field);
-  if (fields.size > MAX_FIELDS) {
-    for (const oldest of fields.keys()) {
-      fields.delete(oldest);
-      break;
-    }
-  }
-  return field;
 }

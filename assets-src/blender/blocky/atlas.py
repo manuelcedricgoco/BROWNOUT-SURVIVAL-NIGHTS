@@ -869,7 +869,7 @@ def sign(name, words, ground, ink, wide=4, scale=2, frame=None, sub=None):
 
 
 new_row()
-sign("sign-health", "HEALTH CENTER", "#e9efe9", "#2f7a52", 4, 2, "#2f8a5b", "BRGY. SAN DALISAY")
+sign("sign-health", "HEALTH CENTER", "#e9efe9", "#2f7a52", 4, 2, "#2f8a5b", "OPEN DAY AND NIGHT")
 sign("sign-school", "SAN DALISAY", "#3f5f3f", "#f0e8cc", 4, 2, "#d9c37a", "ELEMENTARY SCHOOL")
 sign("sign-market", "PUBLIC MARKET", "#a03a30", "#f4d95a", 4, 2, "#e2c33b")
 sign("sign-hospital", "HOSPITAL", "#e9efe9", "#2f7a52", 4, 3, "#2f8a5b")
@@ -901,6 +901,12 @@ def _(c):
     c.text("STAY", 6, 5, "#dfe6da").text("QUIET", 30, 5, "#dfe6da")
     for x in range(8, 52, 4):
         c.rect(x, 15 + x % 3, 1, 6, "#c9d2c4")
+
+
+# New ones go to the end, or every model would have to be made again.
+for _town, _words in (("dalisay", "SAN DALISAY"), ("habagat", "PUERTO HABAGAT"), ("ulap", "BARYO ULAP"), ("hiraya", "SANTA HIRAYA"), ("tanglaw", "TANGLAW"), ("abuhan", "ABUHAN"), ("kalawang", "KALAWANG CITY")):
+    _red = _town == "kalawang"
+    sign("way-" + _town, _words, "#8a3328" if _red else "#3f6247", "#f4ecd2", 4, 2, "#e6d9b0", "DO NOT ENTER" if _red else None)
 
 
 _image = [None]

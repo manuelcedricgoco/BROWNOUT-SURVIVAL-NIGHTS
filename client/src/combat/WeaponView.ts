@@ -1,8 +1,9 @@
 import type { Camera } from '@babylonjs/core/Cameras/camera';
 import type { Material } from '@babylonjs/core/Materials/material';
+import { Matrix } from '@babylonjs/core/Maths/math.vector';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
-import { WEAPON_IDS, WEAPONS, type WeaponId } from '@brownout/shared';
+import { isWeaponItem, WEAPON_IDS, WEAPONS, type ItemKind, type WeaponId } from '@brownout/shared';
 import { MeshSketch } from '../environment/MeshSketch';
 import { createPaintedMaterial } from '../environment/materials';
 import { reshape, wholeOf } from '../models/kits';
@@ -10,6 +11,12 @@ import type { ModelLibrary } from '../models/ModelLibrary';
 import { drawHands, drawWeapon, MUZZLE_Z } from './weaponShapes';
 
 const KICK_SECONDS = 0.22;
+/** Things to throw are held as large as fits in a hand, in metres. */
+const HELD_SIZE = 0.18;
+/** Its middle above the fist, in metres. */
+const HELD_HEIGHT = 0.06;
+/** Until the next piece is at hand. */
+const EMPTY_HAND = { from: 0.12, to: 0.6 } as const;
 /** What little light finds its way to things right in front of the eyes. */
 const GLOOM = '#14161a';
 
@@ -21,6 +28,8 @@ const ARMS: Readonly<Record<WeaponId, string>> = {
   machete: 'armsHandle',
   sword: 'armsHandle',
   spikedBat: 'armsHandle',
+  crowbar: 'armsHandle',
+  axe: 'armsHandle',
   molotov: 'armsBottle',
   pistol: 'armsPistol',
   shotgun: 'armsLong',
@@ -33,6 +42,8 @@ const ARMS: Readonly<Record<WeaponId, string>> = {
 export class WeaponView {
   private readonly weapons = new Map<WeaponId, Mesh>();
   private readonly hands = new Map<WeaponId, Mesh>();
+  /** Things to throw, made when they are first held. */
+  private readonly things = new Map<ItemKind, Mesh>();
   /** Everything that may be in view now. */
   private shown: readonly Mesh[] = [];
   private readonly flash: Mesh;
@@ -43,6 +54,7 @@ export class WeaponView {
     scene: Scene,
     private readonly camera: Camera,
     models: ModelLibrary,
+    private readonly items: Readonly<Record<ItemKind, Mesh>>,
     /** Told about every mesh right in front of the lens. */
     private readonly onPart: (mesh: Mesh) => void,
   ) {
@@ -73,33 +85,45 @@ export class WeaponView {
 
   update(options: {
     weapon: WeaponId;
+    /** Held in place of the weapon, to be thrown. */
+    throwing: ItemKind | '';
     visible: boolean;
     /** Lowered while reloading or working with both hands. */
     lowered: boolean;
+    /** Hands on a ladder or a fence, one after the other. */
+    climbing: boolean;
     moving: boolean;
     deltaSeconds: number;
   }): void {
     this.sinceAttack += options.deltaSeconds;
     if (options.moving) this.bob += options.deltaSeconds * 9;
-    const { ammo, cooldownMs, thrown } = WEAPONS[options.weapon];
+    const throwing = options.climbing ? '' : options.throwing;
+    const { ammo, cooldownMs, thrown } = WEAPONS[throwing === '' ? options.weapon : 'molotov'];
     // Settles before the next shot, so a machine gun shakes instead of staying raised.
     const settle = Math.min(KICK_SECONDS, cooldownMs / 1000);
     const kick = Math.max(0, 1 - this.sinceAttack / settle);
     const melee = ammo === null;
-    // Until the next bottle is at hand.
-    const inTheAir = thrown && this.sinceAttack > 0.12 && this.sinceAttack < 0.6;
+    const inTheAir =
+      thrown && this.sinceAttack > EMPTY_HAND.from && this.sinceAttack < EMPTY_HAND.to;
     const x = 0.2;
     const y = -0.17;
     const z = 0.48;
 
     for (const mesh of this.shown) mesh.isVisible = false;
-    const { weapon } = options;
-    this.shown = [this.weapons.get(weapon), this.hands.get(weapon)].filter((mesh) => !!mesh);
+    const weapon = options.climbing ? 'fists' : options.weapon;
+    this.shown = (
+      throwing === ''
+        ? [this.weapons.get(weapon), this.hands.get(weapon)]
+        : [this.thingOf(throwing), this.hands.get(isWeaponItem(throwing) ? throwing : 'molotov')]
+    ).filter((mesh) => !!mesh);
     for (const mesh of this.shown) {
       mesh.isVisible = options.visible && !inTheAir;
       mesh.position.set(
         x - (melee ? kick * 0.24 : 0),
-        y + Math.sin(this.bob) * 0.007 - (options.lowered ? 0.13 : 0),
+        y +
+          (options.climbing
+            ? 0.07 + Math.sin(this.bob) * 0.05
+            : Math.sin(this.bob) * 0.007 - (options.lowered ? 0.13 : 0)),
         z - (melee ? 0 : kick * 0.07),
       );
       mesh.rotation.x = melee ? -0.5 + kick * 0.9 : -kick * 0.16;
@@ -110,6 +134,36 @@ export class WeaponView {
     // At the end of the barrel, which rises and jumps back.
     const reach = MUZZLE_Z[weapon];
     this.flash.position.set(x, y + 0.03 + reach * kick * 0.16, z + reach - kick * 0.07);
+  }
+
+  /** The items have their models now, so those in hand are made again. */
+  refreshItems(): void {
+    for (const thing of this.things.values()) thing.dispose();
+    this.things.clear();
+    this.shown = [];
+  }
+
+  private thingOf(kind: ItemKind): Mesh | undefined {
+    if (isWeaponItem(kind)) return this.weapons.get(kind);
+    let thing = this.things.get(kind);
+    if (!thing) {
+      thing = this.items[kind].clone(`held-${kind}`);
+      const { minimum, maximum } = thing.getBoundingInfo().boundingBox;
+      const size = maximum.subtract(minimum);
+      const scale = Math.min(1, HELD_SIZE / Math.max(size.x, size.y, size.z));
+      const middle = maximum.add(minimum).scale(0.5);
+      // What lies on the ground lengthwise, such as a bottle, is held upright.
+      const turn = size.x > size.y * 1.5 && size.x > size.z ? Math.PI / 2 : 0;
+      thing.makeGeometryUnique();
+      thing.bakeTransformIntoVertices(
+        Matrix.Translation(-middle.x, -middle.y, -middle.z)
+          .multiply(Matrix.RotationZ(turn))
+          .multiply(Matrix.Scaling(scale, scale, scale))
+          .multiply(Matrix.Translation(0, HELD_HEIGHT, 0)),
+      );
+      this.things.set(kind, this.hold(thing));
+    }
+    return thing;
   }
 
   private hold(mesh: Mesh): Mesh {

@@ -10,6 +10,7 @@ import {
 } from '@brownout/shared';
 import { slotActionLabel } from '../src/inventory/weapons';
 import { CraftingList, describeMade, describeRecipe } from '../src/survival/recipes';
+import { WaterWatch } from '../src/survival/WaterWatch';
 
 type Contents = Partial<Record<ItemKind, number>>;
 
@@ -37,6 +38,10 @@ describe('a recipe in words', () => {
       '12 pistol rounds',
       '5 shotgun shells',
       'Steel plate',
+      'Ladder',
+      '5 nails',
+      'Wooden door',
+      'Metal door',
     ]);
   });
 
@@ -80,12 +85,16 @@ describe('the list at the table', () => {
     expect(list.order).toEqual([
       'spikedBat',
       'steelPlate',
+      'nails',
       'bandage',
       'firstAidKit',
       'lightVest',
       'molotov',
       'pistolAmmo',
       'shotgunAmmo',
+      'ladder',
+      'woodenDoor',
+      'metalDoor',
     ]);
   });
 
@@ -144,4 +153,27 @@ it('tells what was made and where it went', () => {
 it('labels what was made in the bag', () => {
   const labels = (['molotov', 'spikedBat', 'steelPlate', 'cloth'] as const).map(slotActionLabel);
   expect(labels).toEqual(['Hold', 'Hold', null, null]);
+});
+
+describe('water', () => {
+  it('is heard when it is drunk or filled in, but not when a bottle is picked up', () => {
+    const { player } = team({ emptyBottle: 1 });
+    const watch = new WaterWatch();
+    const put = (kind: ItemKind | '', quantity = 1, loaded = 0): boolean => {
+      Object.assign(player.slots[0]!, { kind, quantity, loaded });
+      return watch.update(player);
+    };
+    expect(watch.update(player)).toBe(false);
+    expect(put('water')).toBe(true);
+    expect(put('water')).toBe(false);
+    expect(put('water', 2)).toBe(false);
+    player.thirst = 30;
+    expect(put('water', 2)).toBe(false);
+    player.thirst = 70;
+    expect(put('emptyBottle')).toBe(true);
+    // With one drink left, then filled up, then with one drink missing.
+    expect(put('canteen', 1, 2)).toBe(true);
+    expect(put('canteen')).toBe(true);
+    expect(put('canteen', 1, 1)).toBe(false);
+  });
 });

@@ -41,6 +41,52 @@ def tree(p, w, h, d, variant):
             p.box("leaves", "#e0b040", (0.15, 0.2, 0.15), (x, y, z))
 
 
+def stump(p, w, h, d, variant):
+    """What an axe leaves, with fresh splinters around it. People step over it."""
+    bark = "#6d5a48" if variant == 0 else "#7d6a58"
+    wide = w * 0.76
+    p.box({"all": "bark", "top": "rings"}, {"all": bark, "top": "#d9b884"}, (wide, h - 0.03, wide), (0, (h - 0.03) / 2, 0), skip=("bottom",), fit=("top",)).box("bark", bark, (wide * 0.5, 0.09, 0.05), (-wide * 0.2, h - 0.01, -wide / 2 + 0.03), turn=(0, 0, 4))
+    for i, turn in enumerate((15, 100, 190, 285)):
+        with p.moved(turn=(0, turn, 0)):
+            p.box("bark", shade(bark, 0.85), (0.16, 0.2 - 0.03 * (i % 2), 0.2), (0, 0.08, wide / 2 + 0.03), skip=("bottom", "back"))
+    for i in range(7):
+        x, z = math.sin(i * 2.4) * (0.42 + 0.05 * i), math.cos(i * 2.4) * (0.42 + 0.05 * i)
+        p.box("wood", ("#e0c08a", "#cfa870")[i % 2], (0.13, 0.02, 0.05), (x, 0.012, z), turn=(0, i * 47, 0), skip=("bottom",))
+
+
+def heap(p, w, h, d, variant):
+    """Metal that somebody threw together: sheets, pipes, a tyre, half a washing machine."""
+    p.box("rust", "#a89c94", (w * 0.92, h * 0.3, d * 0.9), (0, h * 0.13, 0), turn=(0, 8, 0), skip=("bottom",)).box("earth", "#8a7a66", (w * 0.98, 0.05, d * 0.98), (0, 0.025, 0), skip=("bottom",))
+    lying = (
+        ("corrugated-rust", "#dfe3e4", (1.15, 0.04, 0.7), (-0.2, 0.42, 0.25), (12, 24, 8)),
+        ("metal-worn", "#8fa3b3", (0.85, 0.05, 0.6), (0.35, 0.44, -0.3), (-14, -30, -10)),
+        ("corrugated", "#c3cbce", (0.95, 0.04, 0.55), (0.05, 0.58, 0.05), (6, 70, -9)),
+        ("metal", "#7d868b", (0.5, 0.05, 0.42), (-0.4, 0.6, -0.25), (18, 10, 14)),
+    )
+    for i, (tile, color, size, place, turn) in enumerate(lying):
+        s = -1 if variant else 1
+        p.box(tile, color if (i + variant) % 2 else shade(color, 0.92), size, (s * place[0], place[1], place[2]), turn=(turn[0], s * turn[1], s * turn[2]))
+    s = -1 if variant else 1
+    p.barrel("rust", "#ffffff", 0.11, 1.25, (s * 0.1, 0.68, -0.1), axis="x", sides=8).barrel("metal", "#a3adb1", 0.07, 1.1, (s * -0.3, 0.52, 0.42), axis="z", sides=8)
+    with p.moved(s * 0.52, 0.3, 0.45, (62, s * 25, 0)):
+        p.barrel("tyre", "#5a5a5c", 0.52, 0.16, sides=12, bevel=0.03, face="wheel")
+    if variant:
+        p.box("metal", "#e2e4de", (0.5, 0.52, 0.46), (0.42, 0.36, -0.42), turn=(0, 20, 9)).box("window", "#ffffff", (0.26, 0.26, 0.02), (0.5, 0.38, -0.17), turn=(0, 20, 9), fit=("front",))
+    else:
+        p.box("vents", "#c9ced0", (0.5, 0.32, 0.12), (-0.5, 0.36, -0.5), turn=(-20, 30, 0), fit=("ends",)).box("rust", "#ffffff", (0.4, 0.3, 0.34), (0.1, 0.52, 0.42), turn=(10, 40, 15))
+    for i in range(3):
+        a = i * 2.2 + variant
+        p.rod("metal", ("#c9a24a", "#8d969b", "#6d7579")[i], (math.sin(a) * 0.5, 0.2, math.cos(a) * 0.5), (math.sin(a) * 0.2, h - 0.05 - i * 0.05, math.cos(a) * 0.1), 0.035)
+
+
+def empty_heap(p, w, h, d, variant):
+    """What nobody can use: the outline of the heap, until tomorrow."""
+    p.box("earth", "#8a7a66", (w * 0.98, 0.05, d * 0.98), (0, 0.025, 0), skip=("bottom",)).box("rust", "#a89c94", (w * 0.6, 0.05, d * 0.5), (0.1, 0.055, 0), turn=(0, 14, 0), skip=("bottom",))
+    s = -1 if variant else 1
+    p.box("corrugated-rust", "#b8aca2", (0.6, 0.03, 0.36), (-0.4 * s, 0.1, 0.35), turn=(5, 30 * s, 6)).rod("rust", "#ffffff", (0.2 * s, 0.09, -0.5), (0.7 * s, 0.12, -0.1), 0.05)
+    p.box("metal", "#5d6468", (0.18, 0.06, 0.14), (0.45 * s, 0.09, 0.45), turn=(0, 50, 0)).box("rust", "#ffffff", (0.14, 0.05, 0.2), (-0.5 * s, 0.08, -0.45), turn=(0, 20, 0))
+
+
 def palm(p, w, h, d, variant):
     """A coconut palm that leans a little, with its crown at the full height."""
     lean = 0.5 if variant else 0.3
@@ -201,6 +247,30 @@ def fence_panel(p, w, h, d, _):
             p.box("metal", "#b9c1c3", (0.02, 0.09, 0.09), (-w / 2 + 0.25 + i * 0.5, y, 0.03), turn=(45, 0, 30))
 
 
+def bamboo_panel(p, w, h, d, _):
+    count = 9
+    for i in range(count):
+        high = h - 0.05 * (i * 5 % 3)
+        p.box("bamboo", ("#c9ad6e", "#b89a62", "#d4ba7c")[i % 3], (w / count - 0.035, high, d * 0.5), ((i + 0.5) * w / count - w / 2, high / 2, 0), grain="all", skip=("bottom",))
+    for y in (0.38, h - 0.35):
+        p.box("bamboo", "#8f7440", (w, 0.08, d), (0, y, 0))
+        for x in (-w / 3, 0, w / 3):
+            p.box("webbing", "#6b5230", (0.06, 0.12, d + 0.01), (x, y, 0))
+
+
+def board_panel(p, w, h, d, _):
+    """Boards and old sheets, whatever there was."""
+    for i in range(6):
+        wide = w / 6
+        sheet = i in (2, 3)
+        high = h - (0.0, 0.08, 0.03, 0.03, 0.1, 0.02)[i]
+        p.box("corrugated-rust" if sheet else "planks-old", "#d9cfc6" if sheet else ("#a8906a", "#b39a74", "#a8906a", "#a8906a", "#96805c", "#ab936c")[i], (wide - (0.0 if sheet else 0.025), high - 0.05, d * 0.4), ((i + 0.5) * wide - w / 2, high / 2 + 0.025, 0.02 * (i % 2)))
+    for x in (-w / 2 + 0.05, w / 2 - 0.05):
+        p.box("wood", "#6b5640", (0.1, h, d), (x, h / 2, 0), skip=("bottom",))
+    for y in (0.36, h - 0.32):
+        p.box("wood", "#7a6248", (w, 0.1, d * 0.45), (0, y, -d * 0.27))
+
+
 def mast(p, w, h, d, _):
     foot = w / 2 - 0.1
     red, white = "#c2492f", "#e6e0d0"
@@ -248,6 +318,6 @@ def tent(p, w, h, d, variant):
 
 
 KITS = {
-    "environment/nature": {"tree": tree, "palm": palm, "grass": grass, "shrub": shrub, "rock": rock, "paddy": paddy, "water": water},
-    "environment/street": {"lampPole": lamp_pole, "wire": wire, "wall": low_wall, "fencePanel": fence_panel, "mast": mast, "tent": tent},
+    "environment/nature": {"tree": tree, "stump": stump, "palm": palm, "grass": grass, "shrub": shrub, "rock": rock, "paddy": paddy, "water": water},
+    "environment/street": {"lampPole": lamp_pole, "wire": wire, "wall": low_wall, "fencePanel": fence_panel, "bambooPanel": bamboo_panel, "boardPanel": board_panel, "mast": mast, "tent": tent, "scrapHeap": heap, "emptyHeap": empty_heap},
 }

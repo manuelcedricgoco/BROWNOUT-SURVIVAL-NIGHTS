@@ -8,28 +8,35 @@ import {
   ITEM_SPAWNS,
   landingSpot,
   MAX_PITCH,
-  MOLOTOV,
+  THROW,
   PLAYER_RADIUS,
+  PLAN_BUILDINGS,
+  PLAN_IDS,
+  PLANS,
   PLAYER_SPAWNS,
   RAMP,
+  ROOF_SLABS,
   SAFEHOUSE,
   resolveCircle,
   stepFlight,
   throwFrom,
   TOWN,
   WATER_SOURCES,
-  WORLD_HALF_SIZE,
+  TOWN_HALF_SIZE,
   type Point,
   type Vec3,
 } from '../src/index';
+
+/** With all doors open. */
+const ISLAND = TOWN.with(ROOF_SLABS);
 
 /** Where a bottle breaks, where its fire burns, and how long it was in the air. */
 function thrown(from: Point & { y?: number }, yaw: number, pitch: number, step = 1 / 20) {
   let flight = throwFrom({ x: from.x, y: from.y ?? floorHeight(from), z: from.z }, yaw, pitch);
   for (let seconds = step; seconds < 5; seconds += step) {
-    const next = stepFlight(flight, step);
+    const next = stepFlight(flight, step, ISLAND);
     flight = next.flight;
-    if (next.hit) return { hit: next.hit, fire: landingSpot(from, next.hit), seconds };
+    if (next.hit) return { hit: next.hit, fire: landingSpot(from, next.hit, ISLAND), seconds };
   }
   throw new Error('Still in the air');
 }
@@ -70,12 +77,17 @@ describe('a thrown bottle', () => {
     expect(fire.x).toBeGreaterThan(5.2);
   });
 
-  it.each([SAFEHOUSE, ...BUILDINGS].map((building, index) => [index, building] as const))(
+  // Nobody can throw as high as the others are.
+  const low = PLAN_IDS.filter((id) => PLANS[id].height < 5);
+  const planned = low.map((id) => PLAN_BUILDINGS.find(({ plan }) => plan === id)!);
+  it.each(
+    [SAFEHOUSE, ...BUILDINGS, ...planned].map((building, index) => [index, building] as const),
+  )(
     'does not go through the roof of building %i, up or down',
     (_, { x, z, width, depth, height }) => {
       const isInside = (at: Point, room = 0): boolean =>
         Math.abs(at.x - x) < width / 2 + room && Math.abs(at.z - z) < depth / 2 + room;
-      const inside = ITEM_SPAWNS.concat({ x, z }).filter((at) => isInside(at, -1));
+      const inside = [...ITEM_SPAWNS, { x, z }].filter((at) => isInside(at, -1));
       let ceilings = 0;
       let roofs = 0;
       for (let turn = 0; turn < 16; turn += 1) {
@@ -135,14 +147,18 @@ describe('a thrown bottle', () => {
 
   it('breaks at the edge of water and of the world', () => {
     // The southernmost part of the lake.
-    const lake = WATER_SOURCES.reduce((a, b) => (b.z < a.z ? b : a));
+    const lake = WATER_SOURCES.filter(({ x, kind }) => kind === 'water' && x === 88)[0]!;
     const south = lake.z - lake.depth / 2;
     const ashore = thrown({ x: lake.x, z: south - 3 }, 0, -0.4).fire;
     expect(ashore.z).toBeLessThan(south - 0.25);
     expect(ashore.z).toBeGreaterThan(south - 1);
-    const { fire } = thrown({ x: 117, z: 20 }, Math.PI / 2, -0.6);
-    expect(fire.x).toBeGreaterThan(116);
-    expect(fire.x).toBeLessThan(WORLD_HALF_SIZE);
+    // And at the sea.
+    const coast = TOWN.all.filter(({ kind, z }) => kind === 'sea' && Math.abs(z) < 60);
+    const sea = coast.reduce((a, b) => (b.x > a.x ? b : a));
+    const shore = sea.x - sea.width / 2;
+    const { fire } = thrown({ x: shore - 2, z: sea.z }, Math.PI / 2, -0.6);
+    expect(fire.x).toBeGreaterThan(shore - 1);
+    expect(fire.x).toBeLessThan(shore);
   });
 
   it('always lands where a fire can burn', () => {
@@ -154,8 +170,8 @@ describe('a thrown bottle', () => {
     const places: Point[] = [...ITEM_SPAWNS, ...PLAYER_SPAWNS];
     while (places.length < 1000) {
       const spot = {
-        x: (random() * 2 - 1) * (WORLD_HALF_SIZE - 1),
-        z: (random() * 2 - 1) * (WORLD_HALF_SIZE - 1),
+        x: (random() * 2 - 1) * (TOWN_HALF_SIZE - 1),
+        z: (random() * 2 - 1) * (TOWN_HALF_SIZE - 1),
       };
       const free = resolveCircle(spot, PLAYER_RADIUS, TOWN, floorHeight(spot));
       // Pushed back and forth, it was in a gap too narrow to stand in.
@@ -174,7 +190,6 @@ describe('a thrown bottle', () => {
       const name = JSON.stringify({ from, yaw, pitch, hit, fire });
       const settled = resolveCircle(fire, 0.25, TOWN, floorHeight(fire));
       if (apart(settled, fire) > 1e-6) throw new Error(`Inside something: ${name}`);
-      if (Math.max(Math.abs(fire.x), Math.abs(fire.z)) > WORLD_HALF_SIZE) throw new Error(name);
       // Between whoever threw it and where it broke.
       const forward = directionFromAngles(yaw, 0);
       const along = (fire.x - from.x) * forward.x + (fire.z - from.z) * forward.z;
@@ -185,6 +200,6 @@ describe('a thrown bottle', () => {
   it('is thrown from the eyes', () => {
     const start: Vec3 = { x: 1, y: 2, z: 3 };
     const flight = throwFrom(start, 0, 0);
-    expect(flight).toMatchObject({ x: 1, y: 3.65, z: 3, velocityZ: MOLOTOV.speed });
+    expect(flight).toMatchObject({ x: 1, y: 3.65, z: 3, velocityZ: THROW.speed });
   });
 });

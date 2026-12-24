@@ -1,19 +1,19 @@
 import {
   distanceSquared,
+  isHeard,
   nightSpeedFactor,
   ServerMessage,
+  SLEEP_DISTANCE,
   ZombieState,
   ZOMBIES,
   type Point,
   type ZombieKind,
   type ZombieMode,
 } from '@brownout/shared';
-import type { BarricadeSystem } from '../objectives/BarricadeSystem.js';
+import type { LockSystem } from '../objectives/LockSystem.js';
 import type { PlayerSession } from '../players/PlayerSession.js';
 import type { World, ZombieEntity } from '../rooms/World.js';
-import type { SurvivalSystem } from '../survival/SurvivalSystem.js';
-import type { VehicleSystem } from '../vehicles/VehicleSystem.js';
-import { ZombieBrain } from './ZombieBrain.js';
+import { ZombieBrain, type BrainSystems } from './ZombieBrain.js';
 import { ZombieMover } from './ZombieMover.js';
 
 /** How long a dead zombie stays in the room state, so clients can show it falling. */
@@ -41,17 +41,16 @@ const LEISURE: ReadonlySet<ZombieMode> = new Set([
 /** Creates, updates and removes zombies. What they do is decided in ZombieBrain. */
 export class ZombieSystem {
   private readonly brain: ZombieBrain;
+  private readonly mover: ZombieMover;
   private corpses: { id: string; removeAt: number }[] = [];
   private tick = 0;
 
   constructor(
     private readonly world: World,
-    private readonly survival: SurvivalSystem,
-    barricades: BarricadeSystem,
-    vehicles: VehicleSystem,
+    private readonly systems: BrainSystems & { readonly locks: LockSystem },
   ) {
-    const mover = new ZombieMover(world, barricades, vehicles);
-    this.brain = new ZombieBrain(world, mover, { barricades, survival, vehicles });
+    this.mover = new ZombieMover(world, systems.openings, systems.vehicles);
+    this.brain = new ZombieBrain(world, this.mover, systems);
   }
 
   spawn(kind: ZombieKind, point: Point, healthMultiplier: number): ZombieEntity {
@@ -78,6 +77,7 @@ export class ZombieSystem {
       nextChargeAt: 0,
       blockedFor: 0,
       blockedFrom: at,
+      carries: null,
     };
     world.zombies.set(id, zombie);
     world.state.zombies.set(id, replica);
@@ -85,9 +85,13 @@ export class ZombieSystem {
     return zombie;
   }
 
+  hasWay(from: Point, to: Point): boolean {
+    return this.mover.hasWay(from, to);
+  }
+
   /** Sends a zombie to look around a place, as if it had heard something there. */
   lure(zombie: ZombieEntity, at: Point): void {
-    this.brain.hear(zombie, at);
+    this.brain.lure(zombie, at);
   }
 
   /** Counts for the attacker when it kills. They may have left since they lit a fire. */
@@ -107,7 +111,8 @@ export class ZombieSystem {
     publish(zombie);
     world.zombies.delete(zombie.id);
     this.brain.forget(zombie.id);
-    this.survival.releaseSpores(zombie.state, zombie.state.kind);
+    if (zombie.carries !== null) this.systems.locks.find(zombie.carries);
+    this.systems.survival.releaseSpores(zombie.state, zombie.state.kind);
     this.corpses.push({ id: zombie.id, removeAt: world.now + CORPSE_MS });
     world.emit({
       type: ServerMessage.ZombieDied,
@@ -159,17 +164,36 @@ export class ZombieSystem {
     const players = world.activeSessions();
     for (const noise of world.noises.splice(0)) {
       for (const zombie of world.zombies.values()) {
-        const range = noise.radius * ZOMBIES[zombie.state.kind].hearing;
-        if (distanceSquared(zombie.state, noise) <= range * range) this.brain.hear(zombie, noise);
+        if (world.now < zombie.nextHearAt) continue;
+        const reach = noise.radius * ZOMBIES[zombie.state.kind].hearing;
+        // Asked last, because looking for walls takes longest.
+        if (isHeard(noise, zombie.state, reach, world.zombieSurroundings)) {
+          this.brain.hear(zombie, noise);
+        }
       }
     }
-    for (const zombie of world.zombies.values()) this.brain.update(zombie, players, dt);
+    const present = [...world.sessions.values()].map(({ state }) => state);
+    for (const zombie of world.zombies.values()) {
+      // Nobody would notice what it does, and there can be many of them all over the island.
+      if (nearestSquared(zombie, present) > SLEEP_DISTANCE ** 2) continue;
+      this.brain.update(zombie, players, dt);
+    }
+    this.warn();
     this.replicate();
 
     while (this.corpses[0] && this.corpses[0].removeAt <= world.now) {
       const corpse = this.corpses.shift();
       if (corpse) world.state.zombies.delete(corpse.id);
     }
+  }
+
+  /** Lets players know that something is after them. */
+  private warn(): void {
+    const hunted = new Set<string | null>();
+    for (const zombie of this.world.zombies.values()) {
+      if (this.isHunting(zombie)) hunted.add(zombie.target);
+    }
+    for (const [id, { state }] of this.world.sessions) state.hunted = hunted.has(id);
   }
 
   private replicate(): void {
@@ -185,11 +209,12 @@ export class ZombieSystem {
   }
 }
 
-function updateInterval({ state }: ZombieEntity, players: readonly Point[]): number {
-  const nearest = players.reduce(
-    (best, player) => Math.min(best, distanceSquared(state, player)),
-    Infinity,
-  );
+function nearestSquared({ state }: ZombieEntity, players: readonly Point[]): number {
+  return players.reduce((best, player) => Math.min(best, distanceSquared(state, player)), Infinity);
+}
+
+function updateInterval(zombie: ZombieEntity, players: readonly Point[]): number {
+  const nearest = nearestSquared(zombie, players);
   return REPLICATION.find(({ within }) => nearest <= within ** 2)?.everyTicks ?? 1;
 }
 

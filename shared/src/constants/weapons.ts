@@ -5,6 +5,8 @@ export const WEAPON_IDS = [
   'machete',
   'sword',
   'spikedBat',
+  'crowbar',
+  'axe',
   'molotov',
   'pistol',
   'shotgun',
@@ -69,6 +71,10 @@ export const WEAPONS: Readonly<Record<WeaponId, WeaponDefinition>> = {
   machete: melee('Machete', { damage: 55, range: 2.4, cooldownMs: 600, noise: 7 }),
   sword: melee('Sword', { damage: 70, range: 2.8, cooldownMs: 750, noise: 7 }),
   spikedBat: melee('Spiked bat', { damage: 62, range: 2.5, cooldownMs: 700, noise: 7 }),
+  /** Slower than a bolo, but it opens doors. */
+  crowbar: melee('Crowbar', { damage: 40, range: 2.2, cooldownMs: 650, noise: 7 }),
+  /** Heavy, but it fells a tree in three strokes; see CHOP. */
+  axe: melee('Axe', { damage: 60, range: 2.3, cooldownMs: 900, noise: 8 }),
   molotov: {
     ...melee('Molotov cocktail', { damage: 0, range: 0, cooldownMs: 1000, noise: 4 }),
     thrown: true,

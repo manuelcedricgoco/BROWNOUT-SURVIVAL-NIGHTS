@@ -111,9 +111,36 @@ def tiers(p, width, depth, y, rise, tile, color, over=0.6, steps=5, top=0.18, hi
         p.box(tile, shade(color, 0.9 + 0.05 * (i % 3)), (w, h * high, d), (0, y + h * (i + 0.5), 0), skip=() if i == 0 else ("bottom",))
 
 
+def hipped(p, width, depth, y, rise, until, tile, color, over=0.2, steps=8):
+    """A hipped roof in steps around the slope that people walk on: `rise` and `until` are those of its shape in roofs.ts."""
+    half = min(width, depth) / 2
+    inner = until * half + over
+    high = rise / (until * half) * inner
+    tiers(p, width, depth, y - high * over / inner - high / steps / 2, high, tile, color, over=over, steps=steps, top=1 - inner / (half + over))
+
+
+def ruin(p, w, h, d, look):
+    """What is left where a roof came down: beams over the walls, and rubble on the floor that nobody stumbles over."""
+    beam, tile, color = (("bamboo", "thatch", "#b89a5c"), ("wood", "corrugated-rust", "#c9beb4"), ("rust", "concrete", "#a39a8c"))[look]
+    wood = ("#8f7440", "#7a5f42", "#8d6a58")[look]
+    thick = 0.12 if look != 1 else 0.16
+    for share in (-0.38, 0.12, 0.34):
+        p.box(beam, wood, (thick, thick, d), (share * w, h - thick / 2, 0), grain="all")
+    # Two that broke and lean in the corners, where nobody walks through them.
+    p.rod(beam, shade(wood, 0.9), (-w / 2 + 0.3, h * 0.72, -d / 2 + 0.25), (-w / 2 + 0.7, 0.1, -d / 2 + 1.5), thick)
+    p.rod(beam, shade(wood, 0.8), (w / 2 - 0.3, h * 0.64, d / 2 - 0.25), (w / 2 - 1.3, 0.1, d / 2 - 0.6), thick)
+    for i, (x, z) in enumerate(((-0.3, 0.28), (0.18, -0.3), (0.0, 0.05), (0.32, 0.22), (-0.24, -0.2), (0.06, 0.34), (-0.05, -0.34))):
+        turn = i * 53
+        size = (1.5 - 0.12 * i, 0.07 if look == 1 else 0.14, 0.9 - 0.05 * i)
+        p.box(tile, shade(color, 0.85 + 0.07 * (i % 3)), size, (x * w, 0.13 + 0.02 * (i % 3), z * d), turn=(3 * (i % 2), turn, 2))
+        p.box(beam, shade(wood, 0.85), (1.3, 0.09, 0.09), (x * w + 0.2, 0.24, z * d), turn=(0, turn + 60, 0))
+        if look == 2:
+            p.box("stone", "#a8a294", (0.35, 0.24, 0.3), (x * w - 0.6, 0.12, z * d + 0.4), turn=(0, turn, 0), skip=("bottom",))
+
+
 def sign(p, tile, wide, high, x, y, z=0.06, board="#4a3f33", posts=False):
     p.box("wood", board, (wide + 0.16, high + 0.14, 0.08), (x, y, z - 0.03))
     p.box(tile, "#ffffff", (wide, high, 0.02), (x, y, z + 0.02), fit=("front",), skip=("back", "sides", "caps"))
 
 
-__all__ = ["build_kits", "town", "side", "length_of", "spread", "window", "door", "slope", "gable", "tiers", "sign", "math"]
+__all__ = ["build_kits", "town", "side", "length_of", "spread", "window", "door", "slope", "gable", "tiers", "hipped", "ruin", "sign", "math"]

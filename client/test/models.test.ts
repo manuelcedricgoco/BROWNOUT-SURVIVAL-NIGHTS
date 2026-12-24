@@ -8,6 +8,7 @@ import {
   BACKPACK_KINDS,
   CLOTHING_KINDS,
   ITEM_KINDS,
+  PLAN_IDS,
   VEST_KINDS,
   WEAPON_IDS,
   ZOMBIE_MODES,
@@ -257,7 +258,8 @@ describe('infected models', () => {
 
 /** Walls that stop players, wherever they are drawn. */
 const WALLED: readonly string[] = [
-  ...['house', 'bahayKubo', 'sariSari', 'clinic', 'church', 'municipalHall', 'garage'],
+  ...PLAN_IDS.map((id) => `${id}Plan`),
+  ...['sariSari', 'church', 'municipalHall', 'boulder', 'bulwarkPanel', 'silo', 'tank'],
   ...['fillingStation', 'buildingWall', 'safehouseWall', 'bunkerWall', 'wall', 'crate'],
 ];
 
@@ -309,25 +311,33 @@ describe('the town', () => {
     const picture = new Texture(null, own);
     vi.spyOn(ready, 'picture').mockResolvedValue(picture);
     const town = buildTown(own, ready);
+    const look = (x: number): void => {
+      for (let frame = 0; frame < 5; frame += 1) town.show({ x, z: 0 }, 50, 0);
+    };
+    look(0);
     const plaza = own.getMeshByName('district-0,0');
     const simple = plaza?.getTotalVertices() ?? 0;
     expect(simple).toBeGreaterThan(0);
     const ground = own.getMeshByName('ground-0,0');
+    expect((ground?.material as StandardMaterial).diffuseTexture).not.toBeNull();
     await vi.waitFor(
       () => {
-        expect((ground?.material as StandardMaterial).diffuseTexture).toBe(picture);
-        expect(ground?.isVerticesDataPresent('uv')).toBe(true);
+        look(0);
+        expect((ground?.material as StandardMaterial).ambientTexture).toBe(picture);
+        expect(own.getMeshByName('district-0,0')?.isVerticesDataPresent('uv')).toBe(true);
       },
       { timeout: 10_000, interval: 50 },
     );
-    expect(plaza?.getTotalVertices()).not.toBe(simple);
-    expect(plaza?.isVerticesDataPresent('uv')).toBe(true);
-    // It disappears in the distance like before.
-    town.show({ x: 0, z: 0 }, 50, 0);
-    expect(plaza?.isEnabled()).toBe(true);
-    town.show({ x: -100, z: -100 }, 50, 0);
-    expect(plaza?.isEnabled()).toBe(false);
-  });
+    const model = own.getMeshByName('district-0,0');
+    expect(model?.getTotalVertices()).not.toBe(simple);
+    expect(plaza?.isDisposed()).toBe(true);
+    // It disappears in the distance, and is gone further away.
+    expect(model?.isEnabled()).toBe(true);
+    look(-100);
+    expect(model?.isEnabled()).toBe(false);
+    look(-300);
+    expect(model?.isDisposed()).toBe(true);
+  }, 20_000);
 });
 
 describe('without models', () => {
@@ -335,12 +345,14 @@ describe('without models', () => {
     const warn = vi.spyOn(console, 'warn').mockReturnValue(undefined);
     const own = new Scene(engine);
     const missing = new ModelLibrary(own, () => Promise.reject(new Error('404')));
-    buildTown(own, missing);
+    const town = buildTown(own, missing);
+    town.show({ x: 0, z: 0 }, 50, 0);
     const simple = own.getMeshByName('district-0,0')?.getTotalVertices();
     const renderer = new ZombieRenderer(own, missing);
     expect(await missing.load('walker')).toBeNull();
     expect(await missing.kit('homes')).toBeNull();
     await Promise.resolve();
+    town.show({ x: 0, z: 0 }, 50, 0);
     renderer.update({
       state: {
         zombies: new Map([['a', { kind: 'walker', x: 0, z: 0, yaw: 0, mode: 'idle' }]]),

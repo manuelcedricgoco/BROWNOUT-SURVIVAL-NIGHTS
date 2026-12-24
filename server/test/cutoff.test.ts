@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { distanceSquared, NIGHTS, type Point } from '@brownout/shared';
+import { distanceSquared, NIGHTS, SPRINT_SPEED, type Point } from '@brownout/shared';
 import type { PlayerSession } from '../src/players/PlayerSession.js';
 import { TravelTracker } from '../src/players/TravelTracker.js';
 import type { Simulation } from '../src/rooms/Simulation.js';
@@ -160,7 +160,8 @@ describe('a zombie that attacks', () => {
     const zombie = far(-62, -45);
     zombie.state.yaw = Math.PI;
     let seen = false;
-    for (let tick = 0; tick < 60; tick += 1) {
+    // One attack only: at night it is back at once.
+    for (let tick = 0; tick < 60 && !(seen && zombie.state.mode !== 'attack'); tick += 1) {
       for (const other of [...match.world.zombies.values()]) {
         if (other !== zombie) match.zombies.recall(other);
       }
@@ -175,7 +176,7 @@ describe('a zombie that attacks', () => {
     expect(pass(3.4, 3.4)).toBeLessThan(100);
   });
 
-  it('misses someone who steps back in time', () => {
-    expect(pass(3.4, -3.4)).toBe(100);
+  it('misses someone who turns and runs in time', () => {
+    expect(pass(3.4, -SPRINT_SPEED)).toBe(100);
   });
 });

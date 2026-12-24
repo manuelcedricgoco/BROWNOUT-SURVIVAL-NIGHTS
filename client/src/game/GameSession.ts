@@ -1,6 +1,8 @@
 import {
   atTable,
+  climbableAhead,
   ClientMessage,
+  FALL,
   findInteraction,
   fitsBackpack,
   heldWeapon,
@@ -10,12 +12,19 @@ import {
   PLAYER_EYE_HEIGHT,
   refuelProblem,
   ServerMessage,
+  SHOUT_DISTANCE,
+  slotToThrow,
+  surroundings,
+  THROW,
+  thrownSound,
   WEAPONS,
   type PlayerState,
   type ServerMessagePayloads,
+  type SurvivalState,
+  type Vec3,
 } from '@brownout/shared';
 import { MatchAudio } from '../audio/MatchAudio';
-import { SoundBoard, weaponSound } from '../audio/SoundBoard';
+import { LANDING_SOUNDS, SoundBoard, weaponSound, type SoundName } from '../audio/SoundBoard';
 import { Controls, isTouchDevice, type ControlAction } from '../controls/Controls';
 import { DesktopControls } from '../controls/DesktopControls';
 import { TouchControls } from '../controls/TouchControls';
@@ -23,17 +32,25 @@ import { listenForVoiceKeys } from '../controls/VoiceKeys';
 import { ammoOf, healingSlot, nextWeaponSlot, slotWith } from '../inventory/weapons';
 import { ConnectionMonitor } from '../multiplayer/ConnectionMonitor';
 import { followState, type SurvivalRoomConnection } from '../multiplayer/NetworkClient';
+import { FallWatch } from '../player/FallWatch';
 import { LocalPlayer } from '../player/LocalPlayer';
 import { Spectator } from '../player/Spectator';
 import { Viewpoint } from '../player/Viewpoint';
 import { TownScene, type CameraView } from '../scenes/TownScene';
+import { Building, type Task } from '../survival/Building';
+import { WaterWatch } from '../survival/WaterWatch';
+import { ClimbHint } from '../survival/ClimbHint';
 import { canRefuel, canTakeWheel, REFUEL_PROBLEMS } from '../survival/prompts';
+import { clueText } from '../survival/locks';
 import { describeMade } from '../survival/recipes';
+import { BuildPanel } from '../ui/BuildPanel';
 import { CraftingPanel } from '../ui/CraftingPanel';
 import { el } from '../ui/dom';
 import { enterFullscreen, leaveFullscreen } from '../ui/fullscreen';
 import { Hud } from '../ui/Hud';
 import { BACKPACK_TOO_SMALL, InventoryPanel } from '../ui/InventoryPanel';
+import { MapPanel } from '../ui/IslandMap';
+import { KeypadPanel } from '../ui/KeypadPanel';
 import { LobbyPanel } from '../ui/LobbyPanel';
 import { PauseMenu } from '../ui/PauseMenu';
 import { QuickBar } from '../ui/QuickBar';
@@ -50,11 +67,15 @@ export interface MatchEnding {
 }
 
 const DOWNED_EYE_HEIGHT = 0.5;
+/** A fall this deep shakes the view as much as can be, in metres. */
+const HARD_LANDING = 5;
 const CONNECTION_CHECK_MS = 500;
 /** Pause before trying again when no ID token can be had. */
 const TOKEN_RETRY_MS = 1500;
 /** Browsers may report the Esc that released the mouse as a key press as well. */
 const ESCAPE_REPEAT_MS = 300;
+
+const NOTHING_TO_BUILD = 'nothing';
 
 /** Marks the extra step in the browser's history that catches the back button. */
 const MATCH_ENTRY = { match: true };
@@ -87,6 +108,9 @@ export class GameSession {
   private readonly lobby: LobbyPanel;
   private readonly inventory: InventoryPanel;
   private readonly crafting: CraftingPanel;
+  private readonly buildList: BuildPanel;
+  private readonly map: MapPanel;
+  private readonly keypad: KeypadPanel;
   private readonly menu: PauseMenu;
   private readonly voice: VoiceChat;
   private readonly voiceBar: VoiceBar;
@@ -100,7 +124,19 @@ export class GameSession {
   private menuOpenedAt = 0;
   private showPerformance = false;
   private attackCooldown = 0;
+  /** Whether the server knows that the player holds the horn. */
+  private honking = false;
+  /** The container that the player is opening. */
+  private searching: string | null = null;
+  /** Keys and codes the player has heard of. Null until the first look. */
+  private clues: Set<string> | null = null;
   private eyeHeight = PLAYER_EYE_HEIGHT;
+  private readonly building = new Building();
+  /** What the server knows about it. It forgets when the connection is lost. */
+  private toldBuilding = NOTHING_TO_BUILD;
+  private readonly climbHint = new ClimbHint();
+  private readonly water = new WaterWatch();
+  private readonly falls = new FallWatch();
 
   constructor(
     private readonly container: HTMLElement,
@@ -122,6 +158,7 @@ export class GameSession {
         room.send(ClientMessage.SetReady, { ready });
         if (ready) this.prepareScreen();
       },
+      chooseTown: (town) => room.send(ClientMessage.ChooseTown, { town }),
       startMatch: () => {
         room.send(ClientMessage.StartMatch);
         this.prepareScreen();
@@ -135,18 +172,51 @@ export class GameSession {
       use: (slot) => this.handleAction({ type: 'useSlot', slot }),
       move: (from, to) => room.send(ClientMessage.MoveSlot, { from, to }),
       drop: (slot) => room.send(ClientMessage.DropSlot, { slot }),
+      throw: (slot) => {
+        room.send(ClientMessage.ReadyThrow, { slot });
+        this.closePanel();
+      },
       store: (slot) => room.send(ClientMessage.StoreSlot, { slot }),
       take: (item) => room.send(ClientMessage.TakeItem, { item }),
+      takeAll: () => room.send(ClientMessage.TakeAll),
       takeOff: (place) => room.send(ClientMessage.TakeOff, { place }),
+      build: () => {
+        this.inventory.close();
+        this.handleAction({ type: 'build' });
+      },
       close: () => this.closePanel(),
     });
     this.crafting = new CraftingPanel(this.scene.icons, {
       make: (recipe) => room.send(ClientMessage.Craft, { recipe }),
       close: () => this.closePanel(),
     });
+    this.buildList = new BuildPanel({
+      choose: (task) => {
+        this.startBuilding(task);
+        this.closePanel();
+      },
+      close: () => this.closePanel(),
+    });
+    this.map = new MapPanel(() => this.closePanel());
+    this.keypad = new KeypadPanel({
+      press: () => this.sounds.play('key'),
+      enter: (code) => room.send(ClientMessage.EnterPin, { code }),
+      close: () => this.closePanel(),
+    });
+    const voice = new VoiceChat({
+      sessionId: room.sessionId,
+      players: () => room.state.players ?? new Map(),
+      isOnline: () => this.connected,
+      announce: (switches) => room.send(ClientMessage.Voice, switches),
+      signal: (to, signal) => room.send(ClientMessage.VoiceSignal, { to, signal }),
+      tellLevel: (level) => room.send(ClientMessage.VoiceLevel, { level }),
+    });
+    this.voice = voice;
     const settings = loadSettings();
     this.menu = new PauseMenu({
       settings,
+      attracts: voice.attracts,
+      setAttracts: (attracts) => voice.setAttracts(attracts),
       changeSettings: (changed) => {
         this.applySettings(changed);
         saveSettings(changed);
@@ -159,14 +229,6 @@ export class GameSession {
       ping: (answered) => room.ping(answered),
       close: () => room.connection.close(),
     });
-    const voice = new VoiceChat({
-      sessionId: room.sessionId,
-      players: () => room.state.players ?? new Map(),
-      isOnline: () => this.connected,
-      announce: (switches) => room.send(ClientMessage.Voice, switches),
-      signal: (to, signal) => room.send(ClientMessage.VoiceSignal, { to, signal }),
-    });
-    this.voice = voice;
     this.voiceBar = new VoiceBar({
       toggleMicrophone: () => voice.toggleMicrophone(),
       toggleSpeaker: () => voice.toggleSpeaker(),
@@ -179,6 +241,9 @@ export class GameSession {
       this.lobby.root,
       this.inventory.root,
       this.crafting.root,
+      this.buildList.root,
+      this.map.root,
+      this.keypad.root,
       this.menu.root,
       this.voiceBar.root,
     );
@@ -242,8 +307,12 @@ export class GameSession {
       this.finish(this.leaving ? {} : { notice });
     });
 
-    this.on(ServerMessage.AttackPerformed, ({ sessionId, weapon, hit }) => {
+    this.on(ServerMessage.AttackPerformed, ({ sessionId, weapon, hit, wood }) => {
       if (sessionId === room.sessionId) {
+        if (wood) {
+          this.scene.showChop();
+          this.sounds.play('chop');
+        }
         if (hit) {
           this.hud.markHit(false);
           this.scene.showHit();
@@ -253,10 +322,29 @@ export class GameSession {
       }
       this.scene.teammates.playAttack(sessionId);
       const shooter = room.state.players.get(sessionId);
-      if (shooter) this.sounds.play(weaponSound(weapon), shooter);
+      if (shooter) this.sounds.play(wood ? 'chop' : weaponSound(weapon), shooter);
     });
-    this.on(ServerMessage.BottleThrown, ({ x, y, z, yaw, pitch }) => {
-      this.scene.showThrow({ x, y, z }, yaw, pitch);
+    this.on(ServerMessage.ItemThrown, ({ sessionId, kind, x, y, z, yaw, pitch }) => {
+      this.scene.showThrow(kind, { x, y, z }, yaw, pitch);
+      // A molotov cocktail is a weapon, which comes with its own message.
+      if (sessionId === room.sessionId || kind === 'molotov') return;
+      this.scene.teammates.playAttack(sessionId);
+      this.sounds.play('bolo', { x, z });
+    });
+    this.on(ServerMessage.ItemLanded, ({ kind, x, y, z }) => {
+      this.scene.showLanding(kind, { x, y, z });
+      this.sounds.play(LANDING_SOUNDS[thrownSound(kind)], { x, z });
+    });
+    this.on(ServerMessage.Called, ({ sessionId, x, z }) => {
+      if (sessionId === room.sessionId) {
+        this.sounds.play('shout');
+        return;
+      }
+      const { players } = room.state;
+      const [caller, me] = [players.get(sessionId), players.get(room.sessionId)];
+      if (!caller || !me || Math.hypot(me.x - x, me.z - z) > SHOUT_DISTANCE) return;
+      this.sounds.play('shout', { x, z });
+      this.hud.showCall(caller.displayName, { x, z });
     });
     this.on(ServerMessage.ZombieDied, ({ zombieId, kind, killerSessionId }) => {
       this.scene.showDeath(zombieId, kind);
@@ -273,6 +361,14 @@ export class GameSession {
     this.on(ServerMessage.ItemMade, (made) => {
       this.hud.showToast(describeMade(made), made.stored > 0 ? 4000 : undefined);
       this.sounds.play('pickup');
+    });
+    this.on(ServerMessage.PinRefused, (refusal) => {
+      this.keypad.refuse(refusal);
+      this.sounds.play('refused');
+    });
+    this.on(ServerMessage.AlarmRaised, (at) => {
+      this.sounds.play('alarm', at);
+      this.hud.showToast('An alarm went off. The dead can hear it.', 4000);
     });
     this.on(ServerMessage.VoiceSignal, ({ from, signal }) => this.voice.receive(from, signal));
     this.on(ServerMessage.MatchEnded, (summary) => {
@@ -296,6 +392,7 @@ export class GameSession {
     if (isMatchEntry(history.state)) history.back();
     void leaveFullscreen();
     this.voice.dispose();
+    this.keypad.dispose();
     this.room.removeAllListeners();
     this.device.dispose();
     this.hud.dispose();
@@ -316,12 +413,43 @@ export class GameSession {
     this.vehicles.update(state, this.player.driving, deltaSeconds);
     this.attackCooldown = Math.max(0, this.attackCooldown - deltaSeconds);
     if (attack.active && alive && online && !driving) this.attack(server);
-    if (this.panelOpen && (!alive || (this.crafting.isOpen && !atTable(server)))) this.closePanel();
+    this.honk(attack.active && alive && driving, online);
+    if (this.panelOpen && (!alive || (this.crafting.isOpen && !atTable(state.town, server))))
+      this.closePanel();
+    this.followLocks(state, server);
+    const onGround = alive && online && server.vehicle === '';
+    if (this.building.task && (!alive || server.vehicle !== '')) this.startBuilding(null);
+    this.tellBuilding(online);
+    const building = onGround
+      ? this.building.view(
+          state,
+          server,
+          { ...pointOf(this.player.movement), yaw: this.controls.yaw },
+          performance.now(),
+        )
+      : null;
+    if (building && this.building.isFinished(state, building, server.workProgress > 0)) {
+      this.startBuilding(null);
+    }
+    if (this.water.update(server)) this.sounds.play('pour');
+
+    const { movement } = this.player;
+    const onFoot = alive && server.vehicle === '';
+    const fallen = onFoot ? this.falls.update(movement.y, deltaSeconds) : 0;
+    if (fallen > FALL.audible) this.scene.shake(fallen / HARD_LANDING);
+    const climbable =
+      onFoot && climbableAhead(movement, this.controls.yaw, surroundings(state)) !== null;
+    const touch = this.device instanceof TouchControls;
+    if (this.climbHint.update(climbable && !movement.climbing && this.controls.moveZ > 0.5)) {
+      this.hud.showToast(touch ? 'Hold the lit button to climb' : 'Hold Space to climb', 3000);
+    }
 
     this.scene.weapon.update({
       weapon: heldWeapon(server),
+      throwing: server.throwing,
       visible: alive && !driving,
       lowered: server.reloading || server.workProgress > 0,
+      climbing: onFoot && movement.climbing,
       moving: Math.hypot(this.controls.moveX, this.controls.moveZ) > 0.1,
       deltaSeconds,
     });
@@ -335,7 +463,11 @@ export class GameSession {
       flashlightOn: seenBy?.status === 'alive' && seenBy.flashlightOn,
       headlights: seenBy ? headlightsFor(state, seenBy, this.vehicles) : null,
     };
-    this.scene.render(state, view, light, this.vehicles, deltaSeconds);
+    const outline = building && {
+      parts: building.parts,
+      isGood: building.isPossible && this.building.task !== 'takeDown',
+    };
+    this.scene.render(state, view, light, this.vehicles, outline, deltaSeconds);
     this.audio.update(state, view, alive ? server.health : 0, deltaSeconds);
 
     const heard = this.voice.view;
@@ -346,10 +478,14 @@ export class GameSession {
     this.quickBar.update(server);
     this.inventory.update(state, server);
     this.crafting.update(state, server);
+    this.buildList.update(state, server);
+    this.map.update(state, sessionId, this.controls.yaw);
+    this.keypad.update(state);
     this.hud.update({
       state,
       player: server,
       camera: view,
+      building,
       stamina: this.player.movement.stamina,
       speed:
         this.player.driver?.motion.speed ??
@@ -374,13 +510,39 @@ export class GameSession {
     if (this.device instanceof TouchControls) {
       const interaction = findInteraction(state, server, sessionId);
       this.device.setUsable(
-        interaction !== null && (role === 'none' || interaction.type !== 'unavailable'),
+        building
+          ? building.isPossible
+          : interaction !== null && (role === 'none' || interaction.type !== 'unavailable'),
       );
+      this.device.setBuilding(this.building.task !== null);
+      this.device.setClimbable(climbable);
+      this.device.setThrowing(server.throwing !== '');
       this.device.setRiding(role, {
         canTakeWheel: canTakeWheel(state, server),
         canRefuel: canRefuel(state, server),
       });
     }
+  }
+
+  /** Opens the bag once a container is open, puts the keypad away behind an open door, and tells of keys. */
+  private followLocks(state: SurvivalState, server: PlayerState): void {
+    const isBuilding = this.building.task !== null;
+    const interaction = isBuilding ? null : findInteraction(state, server, this.room.sessionId);
+    if (interaction?.type === 'search') {
+      this.searching = this.controls.interact ? interaction.id : null;
+    } else {
+      const found = interaction?.type === 'container' && interaction.id === this.searching;
+      this.searching = null;
+      if (found && !this.panelOpen && !this.menu.isOpen) this.openPanel(server, this.inventory);
+    }
+    const { target } = this.keypad;
+    if (target !== null && !(interaction?.type === 'keypad' && interaction.id === target)) {
+      this.closePanel();
+    }
+    for (const [lock, clue] of state.clues) {
+      if (this.clues && !this.clues.has(lock)) this.hud.showToast(clueText(lock, clue), 5000);
+    }
+    this.clues = new Set(state.clues.keys());
   }
 
   /** Tells the server who came back. Until it agrees, the player stands still and is ignored. */
@@ -450,6 +612,7 @@ export class GameSession {
     history.pushState(MATCH_ENTRY, '');
     if (this.panelOpen) this.closePanel();
     else if (this.menu.isOpen) this.resume();
+    else if (this.building.task) this.startBuilding(null);
     else this.handleAction({ type: 'menu' });
   }
 
@@ -470,7 +633,7 @@ export class GameSession {
     const teammate = watched === null ? null : this.scene.teammates.positionOf(watched);
     if (teammate) {
       const riding = this.room.state.players.get(watched ?? '')?.vehicle !== '';
-      return this.spectator.view(teammate, yaw, pitch, riding);
+      return this.spectator.view(this.room.state, teammate, yaw, pitch, riding);
     }
 
     const eyeTarget = server.status === 'alive' ? PLAYER_EYE_HEIGHT : DOWNED_EYE_HEIGHT;
@@ -484,6 +647,11 @@ export class GameSession {
     if (this.attackCooldown > 0 || server.reloading) return;
     if (phase === 'lobby' || phase === 'ended') return;
 
+    if (server.throwing !== '') {
+      this.attackCooldown = THROW.cooldownMs / 1000;
+      this.swing('bolo');
+      return;
+    }
     const ammo = ammoOf(server);
     if (ammo && ammo.magazine === 0) {
       if (ammo.reserve > 0) this.room.send(ClientMessage.Reload);
@@ -494,9 +662,33 @@ export class GameSession {
     }
     const weapon = heldWeapon(server);
     this.attackCooldown = WEAPONS[weapon].cooldownMs / 1000;
+    this.swing(weaponSound(weapon));
+  }
+
+  private swing(sound: SoundName): void {
     this.scene.weapon.attack();
-    this.sounds.play(weaponSound(weapon));
+    this.sounds.play(sound);
     this.room.send(ClientMessage.Attack, { yaw: this.controls.yaw, pitch: this.controls.pitch });
+  }
+
+  /** Only changes are sent. The server lets go by itself when the connection is lost. */
+  private honk(on: boolean, online: boolean): void {
+    if (!online) this.honking = false;
+    else if (on !== this.honking) {
+      this.honking = on;
+      this.room.send(ClientMessage.Horn, { on });
+    }
+  }
+
+  /** Takes in hand what is best to throw, or puts it away. */
+  private readyThrow(server: PlayerState): void {
+    if (server.status !== 'alive' || isDriver(server)) return;
+    const slot = server.throwing === '' ? slotToThrow(server.slots) : null;
+    if (server.throwing === '' && slot === null) {
+      this.hud.showToast('You have nothing to throw.');
+      return;
+    }
+    this.room.send(ClientMessage.ReadyThrow, { slot });
   }
 
   private handleAction(action: ControlAction): void {
@@ -504,6 +696,13 @@ export class GameSession {
     const { state, sessionId } = this.room;
     if (action.type === 'menu') {
       if (state.phase === 'lobby' || this.menu.isOpen) return;
+      // Escape ends building first. The mouse is free then, until the next click.
+      if (this.building.task && this.device instanceof DesktopControls) {
+        this.startBuilding(null);
+        this.menuOpenedAt = performance.now();
+        return;
+      }
+      if (performance.now() - this.menuOpenedAt < ESCAPE_REPEAT_MS) return;
       this.menuOpenedAt = performance.now();
       this.menu.setOpen(true);
       this.releaseControls();
@@ -512,7 +711,18 @@ export class GameSession {
     const server = state.players?.get(sessionId);
     if (!server?.connected || !this.connected) return;
     switch (action.type) {
+      case 'build':
+        if (this.building.task) this.startBuilding(null);
+        else if (server.vehicle === '') this.openPanel(server, this.buildList);
+        break;
+      case 'stopBuilding':
+        this.startBuilding(null);
+        break;
       case 'reload': {
+        if (this.building.task) {
+          this.building.turnOn();
+          break;
+        }
         const problem = isDriver(server) ? refuelProblem(state, server) : null;
         if (problem) this.hud.showToast(REFUEL_PROBLEMS[problem]);
         else this.room.send(ClientMessage.Reload);
@@ -533,14 +743,31 @@ export class GameSession {
       case 'nextWeapon':
         this.useSlot(server, nextWeaponSlot(server));
         break;
+      case 'throw':
+        this.readyThrow(server);
+        break;
+      case 'shout':
+        this.room.send(ClientMessage.Shout);
+        break;
       case 'inventory':
         if (this.panelOpen) this.closePanel();
         else this.openPanel(server, this.inventory);
         break;
+      case 'map':
+        this.openPanel(server, this.map);
+        break;
       case 'interact': {
+        if (this.building.task) break;
         const interaction = findInteraction(state, server, sessionId);
-        if (interaction?.type === 'stash' || interaction?.type === 'trunk') {
+        if (
+          interaction?.type === 'stash' ||
+          interaction?.type === 'trunk' ||
+          interaction?.type === 'container'
+        ) {
           this.openPanel(server, this.inventory);
+        } else if (interaction?.type === 'keypad') {
+          this.keypad.aim(interaction.id);
+          this.openPanel(server, this.keypad);
         } else if (interaction?.type === 'table') {
           this.openPanel(server, this.crafting);
         } else if (interaction?.type === 'unavailable' && interaction.reason === 'tooFast') {
@@ -548,6 +775,23 @@ export class GameSession {
         }
         break;
       }
+    }
+  }
+
+  /** Null ends it. The server hears of it with the next frame. */
+  private startBuilding(task: Task | null): void {
+    this.building.choose(task);
+    this.controls.interact = false;
+  }
+
+  /** Only changes are sent, and everything again after the connection was lost. */
+  private tellBuilding(online: boolean): void {
+    const { message } = this.building;
+    const now = message.what === null ? NOTHING_TO_BUILD : `${message.what} ${message.turn}`;
+    if (!online) this.toldBuilding = NOTHING_TO_BUILD;
+    else if (now !== this.toldBuilding) {
+      this.toldBuilding = now;
+      this.room.send(ClientMessage.Build, message);
     }
   }
 
@@ -560,14 +804,20 @@ export class GameSession {
   }
 
   private get panelOpen(): boolean {
-    return this.inventory.isOpen || this.crafting.isOpen;
+    const { inventory, crafting, buildList, map, keypad } = this;
+    return [inventory, crafting, buildList, map, keypad].some(({ isOpen }) => isOpen);
   }
 
-  private openPanel(server: PlayerState, panel: InventoryPanel | CraftingPanel): void {
+  private openPanel(
+    server: PlayerState,
+    panel: InventoryPanel | CraftingPanel | BuildPanel | MapPanel | KeypadPanel,
+  ): void {
     const { state } = this.room;
     const { phase } = state;
     if (phase === 'lobby' || phase === 'ended' || server.status !== 'alive') return;
-    panel.open(state, server);
+    if (panel instanceof MapPanel) panel.open(server);
+    else if (panel instanceof BuildPanel) panel.open(this.building.task !== null);
+    else panel.open(state, server);
     this.releaseControls();
     if (this.device instanceof DesktopControls) this.device.openPanel();
   }
@@ -575,6 +825,9 @@ export class GameSession {
   private closePanel(): void {
     this.inventory.close();
     this.crafting.close();
+    this.buildList.close();
+    this.map.close();
+    this.keypad.close();
     this.capture();
   }
 
@@ -620,6 +873,11 @@ export class GameSession {
   ): void {
     this.room.onMessage(type, handler);
   }
+}
+
+/** The fields by name, because those of a state object cannot be spread. */
+function pointOf({ x, y, z }: Vec3): Vec3 {
+  return { x, y, z };
 }
 
 function isMatchEntry(entry: unknown): boolean {

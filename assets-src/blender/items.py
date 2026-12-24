@@ -351,6 +351,59 @@ def steel_plate(p):
         p.box("hazard", "#ffffff", (0.44, 0.05, 0.034), (0, -0.17, 0)).box("rust", "#ffffff", (0.1, 0.04, 0.031), (0.14, 0.2, 0))
 
 
+def ladder(p):
+    """Much shorter than it is, like everything large that lies on the ground."""
+    for side in (-1, 1):
+        p.box("bamboo", "#c9ad6e", (1.1, 0.055, 0.055), (0, 0, side * 0.16), grain="all")
+    for i in range(5):
+        x = -0.42 + i * 0.21
+        p.box("wood", "#a07a4c", (0.045, 0.045, 0.32), (x, 0.015, 0))
+        for side in (-1, 1):
+            p.box("webbing", "#6b5230", (0.065, 0.07, 0.07), (x, 0, side * 0.16))
+
+
+def wooden_door(p):
+    """As large as fits in the hands, like the ladder."""
+    p.box("planks", "#a06a42", (0.4, 0.66, 0.04), density=60).box("metal", BRASS, (0.03, 0.05, 0.08), (0.15, -0.02, 0))
+    for y in (-0.27, 0.0, 0.27):
+        p.box("wood", "#7d5133", (0.4, 0.06, 0.056), (0, y, 0))
+    for x in (-0.18, 0.18):
+        p.box("wood", "#7d5133", (0.045, 0.66, 0.055), (x, 0, 0), grain="all")
+    for y in (-0.2, 0.2):
+        p.box("metal", "#5d6468", (0.06, 0.03, 0.066), (-0.19, y, 0))
+
+
+def metal_door(p):
+    p.box("metal-plate", "#8fa0a8", (0.4, 0.66, 0.045), density=60).box("hazard", "#ffffff", (0.36, 0.05, 0.052), (0, -0.2, 0)).box("rust", "#ffffff", (0.14, 0.1, 0.049), (-0.08, 0.1, 0))
+    for y in (-0.29, 0.0, 0.29):
+        p.box("metal", "#5d6b73", (0.4, 0.05, 0.062), (0, y, 0))
+    for y in (-0.2, 0.2):
+        p.box("metal", "#3f484d", (0.06, 0.035, 0.07), (-0.19, y, 0))
+    p.box("metal", "#d5dadc", (0.025, 0.11, 0.09), (0.15, 0.02, 0))
+
+
+def canteen(full):
+    """What soldiers drink from. The empty one hangs open, without its cover."""
+
+    def draw(p):
+        cover, dark = ("#6d7a48", "#4d5833") if full else ("#a3abb0", "#7d868b")
+        tile = "cloth" if full else "metal-worn"
+        for y, wide in ((-0.17, 0.2), (-0.12, 0.27), (-0.03, 0.3), (0.06, 0.27), (0.11, 0.2)):
+            p.box(tile, cover, (wide, 0.092, 0.13 if abs(y) < 0.1 else 0.115), (0, y, 0))
+        p.box("webbing" if full else "metal", dark, (0.306, 0.03, 0.136), (0, -0.03, 0))
+        p.barrel("metal", "#b9bec0", 0.075, 0.04, (0, 0.175, 0), sides=10)
+        cap = (0, 0.215, 0) if full else (0.11, 0.17, 0.05)
+        p.barrel("rough", "#2b2b2e", 0.095, 0.045, cap, sides=10)
+        if full:
+            for s in (-1, 1):
+                p.box("webbing", "#8a7f5a", (0.02, 0.3, 0.05), (s * 0.155, 0.0, 0))
+            p.box("label", "#e6dfb8", (0.1, 0.07, 0.004), (0, 0.045, 0.067), fit=("front",)).box("label", "#e6dfb8", (0.1, 0.07, 0.004), (0, 0.045, -0.067), fit=("back",))
+        else:
+            p.rod("metal", "#7d868b", (0.03, 0.18, 0.02), (0.09, 0.19, 0.045), 0.012)
+
+    return draw
+
+
 TOOLS = {
     "cure": cure,
     "bandage": bandage,
@@ -369,6 +422,9 @@ TOOLS = {
     "nails": nails,
     "gunpowder": gunpowder,
     "steelPlate": steel_plate,
+    "ladder": ladder,
+    "woodenDoor": wooden_door,
+    "metalDoor": metal_door,
 }
 
 SUPPLIES = {
@@ -383,6 +439,8 @@ SUPPLIES = {
     "mre": mre,
     "water": lambda p: bottle(p, "#5aa3cc"),
     "emptyBottle": empty,
+    "canteen": canteen(True),
+    "emptyCanteen": canteen(False),
     "energyDrink": energy,
     "hoodie": garment("cloth", "#8a9098", "#6d7278", hoodie),
     "denimJacket": garment("denim", "#4f76a8", "#c9b27a", denim),

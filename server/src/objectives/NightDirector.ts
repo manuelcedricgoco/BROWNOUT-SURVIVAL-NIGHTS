@@ -9,22 +9,26 @@ import {
   type MatchOutcome,
 } from '@brownout/shared';
 import type { FireSystem } from '../combat/FireSystem.js';
-import type { InventorySystem } from '../inventory/InventorySystem.js';
+import type { ThrowSystem } from '../combat/ThrowSystem.js';
 import type { PlayerSystem } from '../players/PlayerSystem.js';
 import type { World } from '../rooms/World.js';
 import type { SurvivalSystem } from '../survival/SurvivalSystem.js';
 import type { SpawnDirector } from '../zombies/SpawnDirector.js';
 import type { ZombieSystem } from '../zombies/ZombieSystem.js';
+import type { GatheringSystem } from './GatheringSystem.js';
 import type { GeneratorSystem } from './GeneratorSystem.js';
+import type { LandSystem } from './LandSystem.js';
 
 export interface NightDirectorSystems {
   readonly players: PlayerSystem;
   readonly survival: SurvivalSystem;
   readonly zombies: ZombieSystem;
   readonly fire: FireSystem;
+  readonly throwing: ThrowSystem;
   readonly spawner: SpawnDirector;
-  readonly inventory: InventorySystem;
+  readonly land: LandSystem;
   readonly generator: GeneratorSystem;
+  readonly gathering: GatheringSystem;
 }
 
 const DAWN_HEAL = 50;
@@ -68,11 +72,10 @@ export class NightDirector {
   private beginDay(nightNumber: number): void {
     const night = getNight(nightNumber);
     this.world.state.night = nightNumber;
-    this.systems.inventory.stock(night);
     this.systems.generator.prepare(night);
-    this.systems.spawner.placeStrays(night);
-    this.systems.spawner.placeResidents(night);
+    this.systems.gathering.beginDay();
     this.setPhase('day', DAY_SECONDS);
+    this.systems.land.beginDay(night);
   }
 
   private beginNight(): void {
@@ -113,6 +116,7 @@ export class NightDirector {
   private end(outcome: MatchOutcome): void {
     this.systems.spawner.stop();
     this.systems.fire.clear();
+    this.systems.throwing.clear();
     this.world.state.outcome = outcome;
     this.setPhase('ended', 0);
   }

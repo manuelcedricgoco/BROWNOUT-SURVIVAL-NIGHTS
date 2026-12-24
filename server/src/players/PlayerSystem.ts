@@ -1,27 +1,40 @@
 import {
   MAX_BATTERY,
   MAX_STAMINA,
+  heartOf,
+  isBlinding,
   isDriver,
   NOISE,
   obstaclesOnFoot,
   PLAYER_MAX_HEALTH,
-  PLAYER_SPAWNS,
   RESPAWN_NEEDS,
   stepMovement,
+  TAP_SECONDS,
+  TICK_SECONDS,
+  type MovementInput,
+  type MovementState,
   type PlayerInput,
+  type PlayerState,
 } from '@brownout/shared';
 import type { World } from '../rooms/World.js';
+import type { SurvivalSystem } from '../survival/SurvivalSystem.js';
 import type { VehicleSystem } from '../vehicles/VehicleSystem.js';
 import type { PlayerSession } from './PlayerSession.js';
 
 const MAX_QUEUED_INPUTS = 12;
 /** Lets a player catch up after a network hiccup without ever outrunning real time. */
 const MAX_INPUT_BUDGET = 6;
+const STILL = { moveX: 0, moveZ: 0, sprint: false, jump: false } as const;
+
+function canMove({ status, connected }: PlayerState): boolean {
+  return status === 'alive' && connected;
+}
 
 export class PlayerSystem {
   constructor(
     private readonly world: World,
     private readonly vehicles: VehicleSystem,
+    private readonly survival: SurvivalSystem,
   ) {}
 
   queueInput(session: PlayerSession, input: PlayerInput): void {
@@ -33,6 +46,7 @@ export class PlayerSystem {
 
   update(): void {
     for (const session of this.world.sessions.values()) {
+      if (this.world.now >= session.quietAt) session.state.noise = 0;
       session.inputBudget = Math.min(session.inputBudget + 1, MAX_INPUT_BUDGET);
       while (session.inputBudget >= 1) {
         const input = session.inputs.shift();
@@ -40,18 +54,23 @@ export class PlayerSystem {
         session.inputBudget -= 1;
         this.applyInput(session, input);
       }
+      if (!canMove(session.state)) this.comeDown(session);
     }
   }
 
   spawn(session: PlayerSession): void {
     const index = [...this.world.sessions.keys()].indexOf(session.sessionId);
-    const point = PLAYER_SPAWNS[Math.max(0, index) % PLAYER_SPAWNS.length];
-    if (!point) throw new Error('PLAYER_SPAWNS is empty');
+    const { playerSpawns } = heartOf(this.world.state.town);
+    const point = playerSpawns[Math.max(0, index) % playerSpawns.length];
+    if (!point) throw new Error('No place to appear in the safehouse');
     const { state } = session;
     state.x = point.x;
     state.y = 0;
     state.z = point.z;
     state.velocityY = 0;
+    state.climbing = false;
+    state.gripping = false;
+    session.peak = 0;
     state.vehicle = '';
     state.seat = 0;
     state.status = 'alive';
@@ -99,13 +118,16 @@ export class PlayerSystem {
     });
   }
 
-  /** Clears held input so a disconnected player does not keep walking or interacting. */
+  /** Clears held input so a disconnected player does not keep walking, interacting or making noise. */
   release(session: PlayerSession): void {
     session.inputs.length = 0;
     // A reloaded page continues from the last acknowledged input, not the last received one.
     session.receivedSeq = session.state.lastInputSeq;
     session.interacting = false;
     session.pressed = false;
+    session.tapped = false;
+    session.honking = false;
+    session.voice = 'quiet';
   }
 
   private applyInput(session: PlayerSession, input: PlayerInput): void {
@@ -114,6 +136,9 @@ export class PlayerSystem {
     state.lastInputSeq = input.seq;
     const interacting = input.interact && state.status === 'alive';
     session.pressed = interacting && (session.pressed || !session.interacting);
+    if (interacting) {
+      session.heldSeconds = (session.interacting ? session.heldSeconds : 0) + TICK_SECONDS;
+    } else if (session.interacting && session.heldSeconds < TAP_SECONDS) session.tapped = true;
     session.interacting = interacting;
     if (state.status === 'dead') return;
 
@@ -127,16 +152,47 @@ export class PlayerSystem {
       return;
     }
 
-    const next = stepMovement(state, input, obstaclesOnFoot(this.world.state, state));
+    const next = this.step(session, input);
     if (next.x !== state.x || next.z !== state.z) {
       const sprinting = next.stamina < state.stamina && input.sprint;
-      this.world.makeNoise(next, sprinting ? NOISE.sprint : NOISE.walk);
+      if (sprinting) this.world.makeNoise(next, NOISE.sprint, session);
+      else if (!isBlinding(this.world.state.phase, next)) {
+        this.world.makeNoise(next, NOISE.walk, session);
+      }
     }
+    this.move(session, next);
+    state.stamina = next.stamina;
+    state.exhausted = next.exhausted;
+  }
+
+  private step({ state }: PlayerSession, input: MovementInput): MovementState {
+    const obstacles = obstaclesOnFoot(this.world.state, state);
+    return stepMovement(state, input, obstacles, this.world.surroundings);
+  }
+
+  /** Whoever went down or lost their connection lets go, and falls if there is nothing under them. */
+  private comeDown(session: PlayerSession): void {
+    const { state } = session;
+    if (state.vehicle !== '') return;
+    state.climbing = false;
+    state.gripping = false;
+    const next = this.step(session, { ...STILL, yaw: state.yaw });
+    if (next.y !== state.y || next.velocityY !== state.velocityY) this.move(session, next);
+  }
+
+  private move(session: PlayerSession, next: MovementState): void {
+    const { state } = session;
     state.x = next.x;
     state.y = next.y;
     state.z = next.z;
     state.velocityY = next.velocityY;
-    state.stamina = next.stamina;
-    state.exhausted = next.exhausted;
+    state.climbing = next.climbing;
+    state.gripping = next.gripping;
+    session.peak = Math.max(session.peak, next.y);
+    if (next.velocityY !== 0) return;
+    // Standing somewhere, or holding on.
+    const height = session.peak - next.y;
+    session.peak = next.y;
+    if (!next.climbing && this.world.isPlaying) this.survival.land(session, height);
   }
 }

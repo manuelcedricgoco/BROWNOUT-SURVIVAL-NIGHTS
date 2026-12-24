@@ -1,4 +1,10 @@
-import { shareVoice, type VoiceSignal, type VoiceSwitches } from '@brownout/shared';
+import {
+  shareVoice,
+  type VoiceLevel,
+  type VoiceSignal,
+  type VoiceSwitches,
+} from '@brownout/shared';
+import { listenTo, Loudness, type Ear } from './Loudness';
 import {
   browserMicrophone,
   Microphone,
@@ -10,6 +16,8 @@ import { loadVoice, saveVoice, type VoicePreferences } from './preferences';
 import { VoicePeer } from './VoicePeer';
 
 const TICK_MS = 250;
+/** How often it measures how loud the player is. */
+const LISTEN_MS = 80;
 /** The server answers a change within a few ticks. Until then it is not sent again. */
 const ANNOUNCE_MS = 1000;
 /** Signals share the limit of 60 messages a second with moving and fighting. */
@@ -34,8 +42,10 @@ export interface VoiceView {
   readonly playbackRefused: boolean;
   /** Teammates who should be connected and are not. */
   readonly unreachable: readonly string[];
-  /** The player has to agree before anything connects. */
-  readonly asking: boolean;
+  /** What the player has to agree to before anything goes on. */
+  readonly asking: 'speaker' | 'microphone' | null;
+  /** The dead can hear them right now. */
+  readonly attracting: boolean;
   /** Session IDs of teammates who speak right now. */
   readonly speaking: ReadonlySet<string>;
 }
@@ -48,6 +58,9 @@ export interface VoiceOptions {
   readonly isOnline: () => boolean;
   readonly announce: (switches: VoiceSwitches) => void;
   readonly signal: (to: string, signal: VoiceSignal) => void;
+  /** Tells the server how loud the player is, for the dead. */
+  readonly tellLevel: (level: VoiceLevel) => void;
+  readonly listen?: (track: MediaStreamTrack) => Ear | null;
   readonly microphone?: MicrophoneAccess;
   readonly playback?: (changed: () => void) => Playback;
   readonly connect?: () => RTCPeerConnection;
@@ -58,7 +71,7 @@ export interface VoiceOptions {
  * switch the microphone or the speaker; nothing that happens in the game comes here.
  */
 export class VoiceChat {
-  private preferences: VoicePreferences = loadVoice();
+  private preferences: VoicePreferences;
   private readonly microphone: Microphone;
   private readonly playback: Playback;
   private readonly peers = new Map<string, { peer: VoicePeer; unwantedSince: number | null }>();
@@ -70,10 +83,18 @@ export class VoiceChat {
   private announcedAt = -Infinity;
   private announced: VoiceSwitches | null = null;
   private signalledAt = -Infinity;
-  private timer: ReturnType<typeof setInterval> | null = null;
+  private readonly timers: ReturnType<typeof setInterval>[] = [];
+  /** Follows the recording that is open, to measure how loud it is. */
+  private ear: { readonly track: MediaStreamTrack; readonly ear: Ear | null } | null = null;
+  private loudness = new Loudness();
+  /** What the server knows. It forgets when the connection is lost. */
+  private level: VoiceLevel = 'quiet';
   private disposed = false;
 
   constructor(private readonly options: VoiceOptions) {
+    const { asksAgain, ...preferences } = loadVoice();
+    this.preferences = preferences;
+    if (asksAgain) this.question = 'microphone';
     const changed = (): void => this.refresh();
     this.microphone = new Microphone(options.microphone ?? browserMicrophone, changed);
     this.playback = options.playback?.(changed) ?? new Playback(changed);
@@ -84,13 +105,18 @@ export class VoiceChat {
   start(): void {
     if (this.preferences.microphone) void this.microphone.restore();
     // A timer and not the render loop, which stops while the page is hidden.
-    this.timer = setInterval(() => this.update(), TICK_MS);
+    this.timers.push(
+      setInterval(() => this.update(), TICK_MS),
+      setInterval(() => this.listen(), LISTEN_MS),
+    );
     this.update();
   }
 
   dispose(): void {
     this.disposed = true;
-    if (this.timer !== null) clearInterval(this.timer);
+    for (const timer of this.timers) clearInterval(timer);
+    this.ear?.ear?.close();
+    this.ear = null;
     for (const { peer } of this.peers.values()) peer.close();
     this.peers.clear();
     this.playback.dispose();
@@ -124,12 +150,22 @@ export class VoiceChat {
     this.refresh();
   }
 
-  /** After the player was told that teammates can see their address. */
+  /** Whether the dead hear the microphone. It leaves the microphone itself as it is. */
+  setAttracts(attracts: boolean): void {
+    this.choose({ attracts });
+    this.listen();
+  }
+
+  get attracts(): boolean {
+    return this.preferences.attracts;
+  }
+
+  /** After the player was told what others can see and hear. */
   answerQuestion(agreed: boolean): void {
     const { question } = this;
     this.question = null;
     if (!agreed || !question) return;
-    this.choose({ informed: true });
+    this.accept(question);
     if (question === 'microphone') this.toggleMicrophone();
     if (question === 'speaker') this.toggleSpeaker();
   }
@@ -145,6 +181,7 @@ export class VoiceChat {
   /** The player clicked, tapped or pressed a key, after which browsers allow sound. */
   touched(): void {
     this.playback.retry();
+    this.ear?.ear?.wake();
   }
 
   receive(from: string, signal: VoiceSignal): void {
@@ -176,7 +213,9 @@ export class VoiceChat {
       microphoneProblem: microphone || this.held ? problem : null,
       playbackRefused: refused,
       unreachable,
-      asking: this.question !== null,
+      asking:
+        this.question === null ? null : this.question === 'speaker' ? 'speaker' : 'microphone',
+      attracting: this.level !== 'quiet',
       speaking,
     };
   }
@@ -198,15 +237,20 @@ export class VoiceChat {
   }
 
   private agree(question: NonNullable<typeof this.question>): boolean {
-    if (this.preferences.informed) return true;
+    const { informed, warned } = this.preferences;
+    if (informed && (warned || question === 'speaker')) return true;
     // The same button again means yes, because a captured mouse cannot click the answer.
     if (this.question === question) {
       this.question = null;
-      this.choose({ informed: true });
+      this.accept(question);
       return true;
     }
     this.question = question;
     return false;
+  }
+
+  private accept(question: NonNullable<typeof this.question>): void {
+    this.choose(question === 'speaker' ? { informed: true } : { informed: true, warned: true });
   }
 
   private choose(changed: Partial<VoicePreferences>): void {
@@ -241,6 +285,31 @@ export class VoiceChat {
       }
     }
     this.deliver(now);
+  }
+
+  /** Measures how loud the player is, and tells the server when that changes. */
+  private listen(): void {
+    if (this.disposed) return;
+    const track = this.switches.microphone ? this.microphone.track : null;
+    const wanted = this.preferences.attracts ? track : null;
+    if (this.ear && this.ear.track !== this.microphone.track) {
+      this.ear.ear?.close();
+      this.ear = null;
+    }
+    let level: VoiceLevel = 'quiet';
+    if (wanted) {
+      if (!this.ear) {
+        this.ear = { track: wanted, ear: (this.options.listen ?? listenTo)(wanted) };
+        this.loudness = new Loudness();
+      }
+      const { ear } = this.ear;
+      if (ear) level = this.loudness.add(ear.level(), LISTEN_MS / 1000);
+    }
+    if (!this.isOnline) this.level = 'quiet';
+    else if (level !== this.level) {
+      this.level = level;
+      this.options.tellLevel(level);
+    }
   }
 
   /** Applies the switches at once, without waiting for the next tick. */

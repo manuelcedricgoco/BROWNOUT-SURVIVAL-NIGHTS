@@ -8,11 +8,9 @@
 
 ## Premise
 
-San Dalisay is a fictional farming town inspired by Occidental Mindoro: a plaza and church, a
-market, sari-sari stores, bahay kubo, and rice fields on every side, with a hospital, an army camp, a lake and
-a forgotten bunker at its edges. Brownouts are ordinary here.
-Then, one night, the power fails and the dead walk in from the fields. The team has to last seven
-nights.
+A fictional Philippine island of farming towns, fishing ports, pine highlands and one burnt-out city. Brownouts are ordinary
+here. Then, one night, the power fails and the dead walk in from the fields. The team chooses a town and has to last seven
+nights in its barangay hall.
 
 ## Pillars
 
@@ -20,8 +18,8 @@ nights.
    slows the dead inside it. Flashlights run on batteries, and give their owner away.
 2. **Bayanihan.** Players survive by helping each other. They share one stash, anyone downed can be
    revived, and the match is lost only when nobody is standing.
-3. **Going out is a choice.** What the next night takes lies in town, near the safehouse. Better gear waits
-   further out.
+3. **Going out is a choice.** What the next night takes lies in the start town, near the safehouse. Better gear waits
+   further out, and the best in the red zone.
 
 ## A day and a night
 
@@ -33,9 +31,9 @@ nights.
 | Dawn  | 20 s         | The remaining zombies are gone, dead and downed players return, and everyone recovers up to 50 health. |
 
 Surviving night seven wins. The match ends in defeat when no player is on their feet. All seven nights take
-about 56 minutes. At 45 seconds before dusk the church bell tells everyone to head back.
+about 56 minutes. At 75 seconds before dusk the church bell tells everyone to head back.
 
-A few zombies wander the town by day: two, plus one per night, plus one for every two players. They are
+A few zombies wander each town by day: two, plus one per night, plus one for every two players. They are
 walkers, and from day 2 one in four is a dog. More wait inside the special places; see below.
 
 At night zombies appear at least 35 m from every living player and at most 90 m from one. Those left further
@@ -45,10 +43,37 @@ Whoever stays in one place is attacked from all sides. Whoever walks around at n
 35 to 60 m ahead on their way and comes in packs. Zombies they left more than 38 m behind join the next pack, as hurt as
 they were. The night's total stays the same, the Mutation is never taken back, and drivers are not cut off.
 
-## The town and its places
+## The island
 
-The town is 240 x 240 m, with the plaza in the middle and roads to every place. On foot, and sprinting where
-stamina allows, the furthest place is about 30 seconds from the safehouse, so two fit into any day.
+880 x 1240 m of sea and land, about 370,000 m² of it to walk on. The coast follows squares of 8 m. Mountains are blocks of rock that
+nobody can climb, and the sea stops everyone, at any height. **The Bulwark**, a wall 5 m high with three gaps, separates the north from the red zone.
+
+The host picks the town in the lobby, and the whole team starts there. It cannot change once the match has begun.
+
+| Town           | Where          | Character                                             | Start  |
+| -------------- | -------------- | ----------------------------------------------------- | ------ |
+| San Dalisay    | Central plains | Farming town with six special places; chosen at first | Easy   |
+| Puerto Habagat | Northwest      | Port full of warehouses                               | Easy   |
+| Baryo Ulap     | Highlands      | Pines and narrow ways between the rocks               | Medium |
+| Santa Hiraya   | Northeast      | Barns, silos and open fields, seen from afar          | Medium |
+| Tanglaw        | South coast    | Fishing town, 155 m from the red zone                 | Hard   |
+| Abuhan         | Southeast      | Gray with ash, under the volcano, far from all        | Hard   |
+| Kalawang City  | South          | The red zone: the tallest buildings, no start town    |        |
+
+- **Every start town has the same heart:** the safehouse with three openings, stash and table, and the plaza with the generator. Only that of
+  the chosen town works.
+- **What a night needs lies in the start town.** Another town holds a day's worth of 12 ordinary finds and materials, and one can of fuel.
+- **Land wakes up** once a day, when the first living player comes within 130 m: only then do its finds and residents appear, never within anyone's
+  sight. Zombies further than 150 m from everyone stand still.
+- **On foot** the next town is 155 to 430 m away, at about 4.5 m/s. The red zone is a trip on foot from San Dalisay, Tanglaw and Abuhan, and
+  needs a vehicle from the others.
+- **The map** (G, or the Map button) shows towns, places, teammates and unlocked vehicles, but never zombies or finds. The match goes on behind it.
+- **The compass** shows north, the safehouse, and whatever is within 300 m. The name of a town or place appears on entering it, and signs stand at
+  crossroads.
+
+### Special places
+
+San Dalisay is 240 x 240 m, with the plaza in the middle and roads to its six places.
 
 | Place                         | Where     | Finds each day                                      | Residents |
 | ----------------------------- | --------- | --------------------------------------------------- | --------- |
@@ -59,6 +84,25 @@ stamina allows, the furthest place is about 30 seconds from the safehouse, so tw
 | Camp Dalisay, an army base    | Northeast | 2 guns or vests, 2 piles of ammunition              | 3         |
 | The Bunker                    | Southwest | 4 of anything, 2 MRE rations, 1 cure, 1 gun or vest | 4         |
 
+The rest of the island:
+
+| Place              | Near           | Finds each day                                   | Residents |
+| ------------------ | -------------- | ------------------------------------------------ | --------- |
+| Smugglers' pier    | Puerto Habagat | 2 of clothing, drink or blades; 1 ammunition     | 1         |
+| Lighthouse         | Santa Hiraya   | 1 rare gear, 1 food                              | 1         |
+| Rice mill          | Santa Hiraya   | 3 food, 2 cloth                                  | 1         |
+| Radio station      | Baryo Ulap     | 3 batteries or tape, 1 medicine                  | 2         |
+| Dam                | Baryo Ulap     | 3 scrap or nails; water                          | 2         |
+| Airfield           | San Dalisay    | 1 fuel, 2 scrap, 1 backpack                      | 2         |
+| Angkla Bay         | San Dalisay    | 2 guns or vests, 2 ammunition                    | 4         |
+| Bulwark gate       | San Dalisay    | 2 ammunition, 2 MRE rations                      | 3         |
+| Refinery           | Tanglaw        | 3 fuel, 1 scrap                                  | 4         |
+| Fish port          | Tanglaw        | 3 food or drink                                  | 2         |
+| Jungle camp        | Abuhan         | 2 blades or medicine, 2 wood                     | 2         |
+| Mount Lagablab     | Abuhan         | 2 gunpowder, 1 rare gear                         | 3         |
+| Ferry landing      | Abuhan         | 2 of anything but guns, 1 gun or vest            | 3         |
+| Kalawang, 4 blocks | The red zone   | Each: 2 guns or vests, 2 medicine, 1 of anything | 4 each    |
+
 - Every place holds one find more for each three players. Guns and gear still wait for their first night.
 - **Residents** are zombies waiting inside by day: one more from night 3, two more from night 6, and one more
   for each three players. They are of the kinds of the coming night, without those that charge. They
@@ -66,23 +110,96 @@ stamina allows, the furthest place is about 30 seconds from the safehouse, so tw
 - **The bunker** lies 3 m underground, down a single ramp. It is always dark, so a flashlight gives its owner
   away there by day too, and red lamps mark the way out. Walls and earth stop everything between the levels. It
   is no shelter: at night the dead come down the ramp.
-- **Water:** drinking leaves an empty bottle. Holding the interact button for 1.5 seconds at a kitchen faucet
-  (hospital, school), the fountain on the plaza, the hand pump at the western farms or the shore of the lake fills all of them.
-- **A compass** at the top of the screen shows north, the safehouse and the places with their distances. The
-  name of a place appears on entering it.
+- **Water:** drinking leaves an empty bottle. Holding the interact button for 1.5 seconds at a faucet, a hand pump, the fountain on the plaza or
+  the shore of the lake fills all of them, heard from 8 m. 126 houses, clinics and offices have a faucet, every start town at least two pumps with one within 40 m of the safehouse, and each farm one.
+- **The military canteen** from the bases and weapon cases holds 3 drinks that quench all thirst; a bottle quenches half. It takes one slot and is filled the same way. In the stash or a trunk
+  one that is not full counts as empty.
+
+## Doors, locks and containers
+
+Every building has doors that open and windows with glass. A tap on the interact button opens or closes a door; holding it nails up a plank.
+
+| Material | Health | Where                                                            |
+| -------- | ------ | ---------------------------------------------------------------- |
+| Glass    | 30     | Windows. Climbing through takes the dead a second                |
+| Bamboo   | 120    | Bahay kubo                                                       |
+| Wood     | 240    | Houses, shops, clinics, barns, chapels. The safehouse's hold 120 |
+| Steel    | 720    | Workshops, warehouses, offices and everything with a code        |
+
+- **At the start of a match** a quarter of the doors stand open and a tenth are broken.
+- **Boards** go on every door, window and gap of the island: three planks of 60 health each, then a steel plate of 120. Players pass through boards, the dead do not. A closed
+  door stops people, sight and bullets as well.
+- **The dead** break what is in their way only when they hunt somebody, and prefer an open way or glass to steel. Bullets and blows break doors too.
+- **Keys:** a quarter of the ordinary buildings are locked, and so are the weapon cases in shops and the bunker. The key lies in a container that can be opened, or in the pocket of a zombie nearby. One player
+  finding it is enough for the whole team.
+- **Crowbar:** opens any of those in 4 seconds, heard from 25 m. It hits for 40 at 2.2 m.
+- **Codes:** eight strongrooms, such as the hospital pharmacy and the armory, only open with a four-digit code, new in every match, from a note in the same place or somewhere near. Three wrong ones set
+  off an alarm that is heard from 60 m, and the keypad is dead for 20 seconds.
+- **The map** marks what the team can open and lists it below, with the code, the distance and the direction. Keypads remind everyone of a code that was found.
+- **Containers:** cabinets, drawers, freezers, medicine cabinets, weapon cases and crates. Opening takes a second and is heard from 5 m. Four in five hold 4 to 10 things that fit the place, at most 8 different ones.
+  Each is filled once per match; what the night needs goes into some near the safehouse again every morning, which are then closed again. Things can be put back in.
+- **Scrap, wood, fuel and crowbars** are too large and lie in the open. Most scrap and wood comes from [heaps, wrecks and trees](#trees-and-scrap).
+- **A new door:** a wooden one (240 health) or a metal one (480) from the table hangs in any doorway whose door is gone, in 1.5 seconds. It has no lock.
+
+## Climbing, ladders and roofs
+
+- **Holding the jump button** against something up to 2.7 m high climbs it at 1.6 m/s, for 10 stamina a metre: fences, crates, counters, beds, wrecks, tents. Not the walls of buildings, cabinets, rocks, trees,
+  the Bulwark or cliffs. A tap is still a jump. Hands are busy meanwhile. The first three times a hint says so, and on phones the jump button lights up. **The dead cannot climb** and have to go around.
+- **Yards:** 102 homes have a fence 1.5 m high around the back, of bamboo or of boards and sheets, with a gate of 2.4 m. Everyone sees and shoots through, and whoever stands right behind it is bitten.
+- **A ladder** is made at the table, stands in a workshop of the start town, or turns up in workshops, barns and warehouses. Nobody carries two. Holding the interact button for 1.5 seconds at a wall puts it
+  up; a tap takes it back, from below or from the roof. Walking against it goes up at 2.2 m/s, away from it down, and jump lets go. It reaches the 201 roofs up to 4.5 m high: homes, shops, clinics, workshops, the hospital, the stores,
+  the barracks, the armory and every safehouse. At most 16 stand on the island. The dead break it: 120 health.
+- **On a roof** nobody is bitten, and everyone sees further and is seen over walls. But the dead who hunt somebody up there strike at it from below. A thatched roof holds 250, any other 500: about 30 seconds
+  under a horde of night 4, 15 with seven already at the wall. It creaks and drops dust, from half its health on a sign says "The roof is giving way", and then it comes down with everyone on it, for the rest of the match.
+- **Falling** more than 2.7 m costs 15 health a metre: 13 from the edge of a bahay kubo, 27 from a large house, and it can bring someone down. Then they limp for 3 seconds. A landing is heard from 5 m, a hard one from 12 m.
+- What is dropped on a roof lands beside the house, and picking up, reviving and searching need the same height.
+
+## Trees and scrap
+
+- **Any tree falls** under a blade: 9 strokes with a knife, 6 with a bolo, 5 with a machete, 4 with a sword, 3 with the axe. Fists, bats and the crowbar do nothing. It tips over away from whoever struck
+  last, hurts nobody, and leaves 5 wood and a stump, for the rest of the match. Each stroke is heard from 15 m, the fall from 30 m.
+- **Heaps of metal** give 7 to 10 scrap once a day: three in every start town, one or two at other places. **Wrecks** in the streets give as much once a match.
+  Both take 3 seconds of holding the interact button, heard from 15 m.
+- 20 scrap and 10 wood fit in one slot.
+
+## Building
+
+- **The list** (B, or Build in the bag on a phone) shows every part and house, what it takes and what is missing. The bag is used up first, then the stash within 30 m of the safehouse.
+- **An outline** stands 3 m ahead of whoever has chosen something: green, or red with the reason. Reload turns it, and holding the interact button builds, heard from 12 m. Parts stand on squares of 3 m,
+  so walls always meet. After a whole house building ends by itself; parts go on until the list, Stop or Escape ends it.
+
+| Part                 | Wood            | Sheet metal              | Seconds |
+| -------------------- | --------------- | ------------------------ | ------- |
+| Wall                 | 3 wood, 1 nail  | 4 scrap, 1 wood, 1 nail  | 2       |
+| Wall with a window   | 3 wood, 1 nail  | 4 scrap, 1 wood, 1 nail  | 2       |
+| Wall with a door     | 4 wood, 2 nails | 5 scrap, 1 wood, 2 nails | 2       |
+| Roof over one square | 2 wood, 1 nail  | 3 scrap, 1 nail          | 2       |
+| Barricade, 1.1 m     | 2 wood, 1 nail  |                          | 1.5     |
+
+| House      | Size    | Parts | Takes                       | Seconds |
+| ---------- | ------- | ----- | --------------------------- | ------- |
+| Hut        | 3 x 3 m | 5     | 15 wood, 6 nails            | 5       |
+| Cabin      | 6 x 6 m | 12    | 33 wood, 13 nails           | 12      |
+| Iron house | 6 x 9 m | 16    | 59 scrap, 10 wood, 17 nails | 16      |
+
+- **Health:** 240 in wood, 480 in metal, 140 for a barricade; a window is as weak as any other. One plank or one scrap mends 60. Doors and windows of a built house open, break and take boards as everywhere.
+- **A roof** needs something under two of its sides: a wall, or a neighbouring roof with two walls of its own. It falls when fewer are left, and gives way under whoever lands on it.
+- **Take down** removes the part one looks at in 4 seconds and gives half of it back. Everyone can do that to every part, so nobody stays walled in.
+- **Where:** on level ground, not in or against a building, within 3 m of a door, the generator or the stash, on water or where somebody stands. At most 80 parts stand at once.
+- **The dead** treat a built wall as a closed door: they go around it when that is shorter and break it otherwise. A house delays them and does not replace fighting.
 
 ## Vehicles
 
-Four vehicles stand in town. Each starts only with its own key.
+Four vehicles stand on the island. Each starts only with its own key.
 
-| Vehicle    | Seats | On roads | Elsewhere | Health | Trunk, stacks | Heard from | Riders    | Stands                 | Its key lies in         |
-| ---------- | ----- | -------- | --------- | ------ | ------------- | ---------- | --------- | ---------------------- | ----------------------- |
-| Tricycle   | 3     | 9 m/s    | 70%       | 250    | 8             | 40 m       | Exposed   | On the plaza           | Town, around the plaza  |
-| Motorcycle | 2     | 14 m/s   | 80%       | 120    | 2             | 45 m       | Exposed   | Beside the market      | The market or the shops |
-| Police car | 4     | 13 m/s   | 60%       | 500    | 12            | 40 m       | Protected | At the municipal hall  | The school or the base  |
-| Sports car | 2     | 17 m/s   | 45%       | 300    | 4             | 55 m       | Protected | At the filling station | The hospital or bunker  |
+| Vehicle    | Seats | On roads | Elsewhere | Health | Trunk, stacks | Heard from | Riders    | Stands                         | Its key lies in |
+| ---------- | ----- | -------- | --------- | ------ | ------------- | ---------- | --------- | ------------------------------ | --------------- |
+| Tricycle   | 3     | 9 m/s    | 70%       | 250    | 8             | 40 m       | Exposed   | On the plaza of the start town | Start town      |
+| Motorcycle | 2     | 14 m/s   | 80%       | 120    | 2             | 45 m       | Exposed   | In the start town              | Start town      |
+| Police car | 4     | 13 m/s   | 60%       | 500    | 12            | 40 m       | Protected | At the Bulwark gate            | San Dalisay     |
+| Sports car | 2     | 17 m/s   | 45%       | 300    | 4             | 55 m       | Protected | In Kalawang City               | Kalawang City   |
 
-- **Keys** lie in town from the first day. Holding the interact button for 1.5 seconds beside the vehicle uses the key up and
+- **Keys** lie there from the first day. Holding the interact button for 1.5 seconds beside the vehicle uses the key up and
   unlocks it for everyone until the match ends. A key nobody can find any more is laid out again in the morning.
 - **Seats:** the first one in drives. Getting out works below 3 m/s, on a side with room. Passengers can
   attack, the driver cannot, and either can eat, drink and use medicine. A passenger slides over to a free wheel with the jump button.
@@ -95,7 +212,7 @@ Four vehicles stand in town. Each starts only with its own key.
 - **Zombies** hit exposed riders, but protected ones only through their vehicle. They also break a vehicle that
   stands in their way. At zero health everyone falls out of a wreck, and it no longer stops anyone on foot. One piece of scrap restores 100 health, also to a wreck.
 - **Headlights** are wider and reach further than a flashlight and need no batteries, only a running engine.
-- They do not fit through doors or down the ramp.
+- They do not fit into buildings or down the ramp.
 
 ## The seven nights
 
@@ -104,23 +221,23 @@ at once.
 
 | Night | Name                 | Seconds | Zombies | Alive at once | Zombie health | Scrap | Fuel cans | New threat              |
 | ----- | -------------------- | ------- | ------- | ------------- | ------------- | ----- | --------- | ----------------------- |
-| 1     | First Brownout       | 150     | 18      | 6             | 100%          | 2     | 2         | Walkers                 |
-| 2     | Dogs Stop Barking    | 165     | 26      | 8             | 100%          | 2     | 2         | Runners, dogs           |
-| 3     | Habagat              | 180     | 36      | 10            | 110%          | 3     | 3         | Crawlers, spore walkers |
-| 4     | The Rice Fields Move | 195     | 48      | 13            | 115%          | 3     | 3         | Brutes, root walkers    |
-| 5     | Church Bells         | 210     | 62      | 16            | 125%          | 4     | 4         | Carabaos                |
-| 6     | No Signal            | 225     | 78      | 19            | 135%          | 4     | 4         | The Mutation            |
-| 7     | The Last Blackout    | 240     | 100     | 24            | 150%          | 5     | 5         | The Mutation            |
+| 1     | First Brownout       | 150     | 18      | 5             | 100%          | 6     | 2         | Walkers                 |
+| 2     | Dogs Stop Barking    | 165     | 26      | 6             | 100%          | 6     | 2         | Runners, dogs           |
+| 3     | Habagat              | 180     | 36      | 7             | 110%          | 9     | 3         | Crawlers, spore walkers |
+| 4     | The Rice Fields Move | 195     | 48      | 8             | 115%          | 9     | 3         | Brutes, root walkers    |
+| 5     | Church Bells         | 210     | 62      | 10            | 125%          | 12    | 4         | Carabaos                |
+| 6     | No Signal            | 225     | 78      | 11            | 135%          | 12    | 4         | The Mutation            |
+| 7     | The Last Blackout    | 240     | 100     | 14            | 150%          | 15    | 5         | The Mutation            |
 
-Zombies also get 2.5% faster each night. One Mutation comes on nights 6 and 7, when 40% of the night has passed,
+Zombies also get 2.5% faster each night while they are not hunting. One Mutation comes on nights 6 and 7, when 40% of the night has passed,
 on top of the total. Its health also grows by 40% for each additional player.
 
 ## Objectives
 
-- **Repair the generator** with scrap. It breaks down every day.
+- **Repair the generator** with scrap, up to 3 pieces at a time. It breaks down every day.
 - **Fill it with fuel.** Each can lasts 45 seconds, and it only burns fuel at night.
 - **Board up the safehouse.** It has three openings: front door, back door and a broken wall. One
-  piece of wood adds 60 health, up to 180, and a steel plate 120 more. Zombies have to break through; players can always pass.
+  piece of wood adds 60 health, up to 180, and a steel plate 120 more. Its two doors hold another 120 each while they are closed.
 - **Survive until sunrise.**
 
 Repairing, refuelling and boarding up take 1.5 seconds of holding the interact button, and make noise.
@@ -129,17 +246,20 @@ Repairing, refuelling and boarding up take 1.5 seconds of holding the interact b
 
 All of them are infected: gray, dried-out skin and red eyes that show in the dark.
 
-| Kind         | Health | Speed (m/s) | Damage | Damage to boards | Role                                                                |
-| ------------ | ------ | ----------- | ------ | ---------------- | ------------------------------------------------------------------- |
-| Walker       | 80     | 1.9         | 12     | 9                | Slow pressure in numbers                                            |
-| Runner       | 55     | 4.4         | 9      | 6                | Faster than walking players (3.4), slower than sprinting ones (5.8) |
-| Brute        | 340    | 1.5         | 34     | 36               | Breaks barricades; needs the whole team                             |
-| Crawler      | 45     | 1.5         | 14     | 4                | Low and hard to see, with sharp hearing                             |
-| Infected dog | 35     | 4.9         | 8      | 3                | The fastest; only a sprinting player gets away                      |
-| Spore walker | 70     | 1.6         | 10     | 8                | Bursts into spores when killed, so shoot it from afar               |
-| Root walker  | 160    | 1.3         | 10     | 14               | Reaches 2.4 m, and its hits slow                                    |
-| Carabao      | 300    | 1.8         | 22     | 30               | Charges; step aside                                                 |
-| Mutation     | 800    | 1.7         | 30     | 45               | Charges and slows; for the whole team                               |
+| Kind         | Health | By day (m/s) | Damage | Damage to boards | Role                                                                |
+| ------------ | ------ | ------------ | ------ | ---------------- | ------------------------------------------------------------------- |
+| Walker       | 80     | 1.9          | 12     | 9                | Slow pressure in numbers                                            |
+| Runner       | 55     | 4.4          | 9      | 6                | Faster than walking players (3.4), slower than sprinting ones (5.8) |
+| Brute        | 340    | 1.5          | 34     | 36               | Breaks barricades; needs the whole team                             |
+| Crawler      | 45     | 1.5          | 14     | 4                | Low and hard to see, with sharp hearing                             |
+| Infected dog | 35     | 4.9          | 8      | 3                | The fastest; only a sprinting player gets away                      |
+| Spore walker | 70     | 1.6          | 10     | 8                | Bursts into spores when killed, so shoot it from afar               |
+| Root walker  | 160    | 1.3          | 10     | 14               | Reaches 2.4 m, and its hits slow                                    |
+| Carabao      | 300    | 1.8          | 22     | 30               | Charges; step aside                                                 |
+| Mutation     | 800    | 1.7          | 30     | 45               | Charges and slows; for the whole team                               |
+
+At night all of them are fast while they hunt somebody: walkers, runners, dogs and spore walkers run 5.8 m/s, as fast as a sprinting player, who tires after five seconds. Carabaos
+reach 4 m/s, brutes, root walkers and the Mutation 3.5, and crawlers 2.5. Without anybody to hunt they walk as slowly as by day. The light of the running generator slows them to 60%.
 
 - **Spores** infect living players within 3.5 m 40% of the time. Walls stop them, and clothing helps as it does
   against bites. They do no damage.
@@ -166,9 +286,42 @@ All kinds share one set of states:
 | Recover     | Standing still after a charge                       |
 | Dead        | Falling; removed after a moment                     |
 
-They see within a 120 degree cone, less far by day and further when a flashlight is on. Walls block
-their sight. Walking can be heard from 4 m, sprinting from 11 m and gunshots from
-38 to 60 m. Headshots deal double damage.
+Headshots deal double damage.
+
+### What they notice
+
+- **By day they are blind.** They only notice noise, and whoever comes within an arm's length. Standing still and walking make none. In the bunker it is always dark, so there they see.
+- **They hunt what they hear** and run to where it came from. After 8 seconds of silence they look around for 9 more, groan, and lose interest. When the noise came from a house, they break its door.
+- **At night they see** within a 120 degree cone, further when a flashlight is on, and hear walking too. They do not lose interest until sunrise.
+- **Whoever is noticed at night hears a scream,** and every other zombie within 15 m comes along. Those do not scream again.
+- **Walls and closed doors** leave 60% of the distance from which something is heard. Dogs hear 1.6 times as far, brutes 0.8 times.
+
+| Noise                                 | Heard from       |
+| ------------------------------------- | ---------------- |
+| Walking, at night only                | 4 m              |
+| A door; searching a container         | 4 m; 5 m         |
+| Talking; shouting into the microphone | 8 m; 20 m        |
+| Sprinting                             | 11 m             |
+| Hammering, repairing, crafting        | 12 m             |
+| Something thrown: soft, hard, glass   | 5 m, 14 m, 20 m  |
+| Breaking glass; a crowbar or a fire   | 15 m; 25 m       |
+| The Shout button                      | 35 m             |
+| Engines; gunshots                     | up to 55 m; 60 m |
+| Landing from above 1.5 m; a hard fall | 5 m; 12 m        |
+| An alarm; a horn                      | 60 m; 75 m       |
+
+A sign below the bars shows from how far away one can be heard right now. It turns red when a zombie is after that player.
+
+### Drawing them away
+
+- **Throw anything:** T takes something in hand, first an empty bottle, else a can, and the attack button throws it up to 14 m. The bag has a Throw button for everything else but keys. It does no damage and
+  lies where it landed, except glass, which breaks. It breaks windows too, and a zombie it hits turns to where it came from.
+- **Shout,** every 3 seconds and also when down: teammates within 60 m hear it and see on the compass where it came from.
+- **Horns** sound as long as the driver holds the attack button. Each vehicle has its own tone. It needs no fuel, but not a wreck.
+
+### What they sound like
+
+Within 9 m every zombie breathes, rattles or clicks, also when it stands still. When it notices somebody it screams, heard from 45 m and different for each group of kinds. Behind a wall all of this is muffled.
 
 ## Bag
 
@@ -194,7 +347,9 @@ slots, and 24 pistol rounds and a set of batteries in the backpack.
 | Fists                | 15     | 1.7 m | 0.5 s           |          |        | 5 m        |                 |
 | Knife                | 30     | 1.9 m | 0.35 s          |          |        | 4 m        |                 |
 | Bolo                 | 45     | 2.4 m | 0.6 s           |          |        | 7 m        |                 |
+| Crowbar              | 40     | 2.2 m | 0.65 s          |          |        | 7 m        |                 |
 | Machete              | 55     | 2.4 m | 0.6 s           |          |        | 7 m        |                 |
+| Axe                  | 60     | 2.3 m | 0.9 s           |          |        | 8 m        |                 |
 | Spiked bat           | 62     | 2.5 m | 0.7 s           |          |        | 7 m        |                 |
 | Sword                | 70     | 2.8 m | 0.75 s          |          |        | 7 m        |                 |
 | Service pistol       | 34     | 60 m  | 0.25 s          | 12       | 1.5 s  | 38 m       | .45 ACP rounds  |
@@ -223,7 +378,7 @@ Batteries restore 60 of the flashlight's charge.
 
 ## Crafting
 
-The table at the east wall of the safehouse makes eight things. Its list shows what each one takes and how much of that
+The table at the east wall of the safehouse makes twelve things. Its list shows what each one takes and how much of that
 is there, in the player's bag and the stash together. The bag is used up first. What was made goes into the bag, or
 into the stash when the bag is full.
 
@@ -237,6 +392,10 @@ into the stash when the bag is full.
 | 12 pistol rounds    | 1 gunpowder, 1 scrap                 |
 | 5 shotgun shells    | 1 gunpowder, 1 nail                  |
 | Steel plate         | 2 scrap, 1 nail, 1 tape              |
+| Ladder              | 3 wood, 2 nails                      |
+| 5 nails             | 1 scrap                              |
+| Wooden door         | 4 wood, 2 nails                      |
+| Metal door          | 5 scrap, 1 wood, 2 nails             |
 
 - Making something takes 2 seconds and is as loud as other work. Leaving the table or going down stops it and costs nothing.
 - The list warns when a recipe would use scrap or fuel that the generator still needs that day, but allows it.
@@ -268,7 +427,7 @@ and returning at dawn does.
 ## Finding things
 
 Each day places the fuel, scrap, food, water and wood the team needs, and at least one cure injection, all in
-town. On top come 3 random finds in town, 6 at the farms and houses around it, and what the special places hold,
+the start town. Small things lie in [containers](#doors-locks-and-containers), the rest on the ground. On top come 3 random finds in town, 6 at the farms and houses around San Dalisay, and what other towns and the special places hold,
 with better gear on later nights. A gun lies there with ammunition, and guns the team owns get ammunition every
 day. The table is for what lies in town.
 
@@ -314,7 +473,8 @@ that crafting does not take what the night needs.
 
 ## Talking
 
-Everyone in a room can talk with everyone, wherever they are. Zombies do not hear it. Microphone and speaker are separate switches
+Everyone in a room can talk with everyone, wherever they are. **Zombies hear the microphone too:** talking from 8 m and shouting from 20 m, but only while it is on. A fan or a street does not count, and
+an ear on the button shows when they could hear it. "The dead hear my microphone" in the menu switches this off for whoever lives in a loud home. Microphone and speaker are separate switches
 that only the player changes: menus, fights, being down or dead, and new nights leave them alone. A sign next to the name
 shows who can be heard and lights up when they speak.
 
@@ -333,7 +493,19 @@ achievements and recent matches are kept with the account.
 
 ## Roadmap
 
-1. Playtesting and balance with real groups. The numbers above were only checked with simple computer
+1. Playtesting and balance with real groups. On the island, pairs of simple computer players survive night 1 in 12 of 12 tries and night 4
+   in 11 or 12 of 12 in every one of the six towns, and in 12 of 12 in the single town from before. Nobody has measured the towns with real players.
+   With doors, locks and containers the pairs still win every night 1, and 10 to 12 of 12 on night 4 (63 of 72 together, 67 before). Closing the doors of the safehouse makes these players
+   lose more, 51 of 72, because they cannot shoot through them and never open one to fight: closed doors buy time, they do not win a night.
+   Since the dead are blind by day and run at night, the pairs win every night 1 and 65 of 72 on night 4, at least 10 of 12 in each town. At first it was 34 of 72: what made
+   the difference was how many come at once, so that is now about 60% of what it was, with as many in total. A computer player who sprints home over 100 m at night, alone and
+   without fighting, arrives in 26 of 28 tries on night 1 and 17 of 28 on night 4; at a walk in 12 and 3. A house without boards does not hold until sunrise for one player:
+   19 of 28 on night 1 and none of 28 on night 4.
+   With yards, ladders and roofs they win every night 1 and 67 of 72 on night 4. Nobody who only sits on a roof survives a night, not even by jumping to and fro between the two closest ones: on night 4 the
+   first roof comes down 24 to 43 seconds after the first blow.
+   Since the generator takes three times the scrap, pairs that fetch it from the heaps still win every night 1, and 49 of 54 on night 4. Those that do not know heaps win 63 of 72. Nobody who only sits in a
+   built house survives night 1 or 4, whether hut, cabin or iron house, with boards or as four. A double ring of 30 barricades around the safehouse holds the dead up for 11 to 41 seconds.
+   The numbers above were only checked with simple computer
    players, which clear the first nights and are usually overrun between nights three and five.
    Walking around at night used to be nearly free of danger. Since the dead cut walkers off, players with an average aim
    survive nights 4 and 7 alone in 2 and 1 of 6 tries (all before), as a pair in 3 and 3, and as four in 5 and 5, with
@@ -344,7 +516,8 @@ achievements and recent matches are kept with the account.
 2. A try on real Android phones, now that everything is a model. [ASSETS.md](ASSETS.md) describes them, and
    [ASSET_TRANSFORMATION_REPORT.md](ASSET_TRANSFORMATION_REPORT.md) what was measured on a laptop.
 3. Recorded sound. All current sounds are generated in the browser.
-4. Doors that open and close, upper floors, and boards on other buildings.
+4. The island grows in stages, each approved before it is built. Done: the island; doors, locks, containers and boards; zombies that live by
+   their hearing, shouting, throwing and horns; climbing, yards, ladders, roofs and falls; trees, scrap, building houses, faucets, pumps and canteens. That was the last of the five stages.
 5. More objectives, such as escorts and a radio call.
 6. Settings for field of view and key bindings.
 7. Filipino language option.
