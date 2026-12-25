@@ -32,3 +32,13 @@ Thumbs.db
 # Blender scripts and backups
 __pycache__/
 *.blend1
+
+# Android: build output, and keys that must never be committed
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.jks
+*.keystore
+*.apk
+*.aab

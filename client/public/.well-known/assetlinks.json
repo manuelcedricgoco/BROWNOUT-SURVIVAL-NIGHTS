@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.brownoutnights.app",
+      "sha256_cert_fingerprints": [
+        "D9:A9:5B:F3:91:C7:5D:27:02:FA:5D:D0:66:B3:3D:0C:AC:1F:4E:D8:04:69:88:71:54:B0:9F:D3:BE:D2:23:52"
+      ]
+    }
+  }
+]

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- background_color in client/public/manifest.webmanifest -->
+    <color name="background">#0b0d0c</color>
+    <color name="lamp">#ffb347</color>
+</resources>

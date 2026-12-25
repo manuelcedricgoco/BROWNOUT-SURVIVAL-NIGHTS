@@ -237,6 +237,21 @@ With the phone on the same network, and `192.168.1.10` replaced by your computer
 4. Allow Node.js through Windows Firewall for private networks if asked.
 5. Open `http://192.168.1.10:5173` on the phone.
 
+## The Android app
+
+`android/` holds a small app that opens the live site full screen and sideways, in the phone's own browser but without its bars (a
+[Trusted Web Activity](https://developer.chrome.com/docs/android/trusted-web-activity)). It has no code of its own and updates with the site. The
+[design](superpowers/specs/2026-12-26-android-app-design.md) says why.
+
+- Building needs Java 17 or later and the Android SDK with `platforms;android-36` and `build-tools;36.0.0`. Its folder goes into `android/local.properties`,
+  which is not committed: `sdk.dir=C:/Users/you/Android/Sdk`. Then, in `android/`, `./gradlew assembleDebug` puts the app into
+  `app/build/outputs/apk/debug`.
+- The site has to name the key that signed the app, in `client/public/.well-known/assetlinks.json`. `./gradlew signingReport` shows its
+  SHA-256 fingerprint. Until that file is live, the app shows an address bar.
+- If the site moves to another address, change `strings.xml` and build again.
+- Raise `versionCode` for every upload to Google Play. Never commit a key, and keep a copy of the one for uploads somewhere safe.
+- `npm run icons` draws the icons for `manifest.webmanifest`. A changed bolt also has to be changed in `android/app/src/main/res/drawable`.
+
 ## Troubleshooting
 
 ### The client

@@ -78,5 +78,6 @@ Cooperative first-person zombie survival for PC and Android browsers. npm worksp
 - Voice chat (`client/src/voice`) goes from browser to browser. Only the player's own buttons may switch it: never touch it from game
   or menu code. The server only passes signals on where `shareVoice` allows it, and nothing connects before the player agreed.
 - The screen stays free of words: buttons show an icon from `client/src/ui/icons.ts` with their words in `aria-label`, items are shown with `ItemPicture`, and only the map names places and directions.
+- `android/` is only a shell around the live site, without code of its own. `client/test/app.test.ts` keeps it, the manifest and `assetlinks.json` in agreement.
 - Use `el()` from `client/src/ui/dom.ts`; it sets text safely. Never use `innerHTML`.
 - Stay on TypeScript 6.0 until `typescript-eslint` supports 7.
