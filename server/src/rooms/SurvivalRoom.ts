@@ -25,6 +25,7 @@ import {
   moveSlotSchema,
   REAUTHENTICATE_SECONDS,
   RECONNECT_SECONDS,
+  ALONE_RECONNECT_SECONDS,
   RESULTS_SECONDS,
   readyThrowSchema,
   reportSchema,
@@ -105,6 +106,8 @@ export class SurvivalRoom extends Room<{ state: SurvivalState; client: SurvivalC
   private readonly unverified = new Map<string, SurvivalClient>();
   private safety = new Safety(this.simulation.matchId, '');
   private startNight = 1;
+  /** Joined with a code only, whoever is in it. */
+  private isPrivateRoom = false;
   private saving: Promise<void> | null = null;
   private savingBlocks: Promise<void> = Promise.resolve();
   private stopping = false;
@@ -254,6 +257,7 @@ export class SurvivalRoom extends Room<{ state: SurvivalState; client: SurvivalC
       return rooms.length > 0;
     });
     this.safety = new Safety(this.simulation.matchId, this.roomId);
+    this.isPrivateRoom = isPrivate;
     if (isPrivate) await this.setPrivate(true);
     this.setFixedTimestep(() => this.tick(), TICK_RATE);
   }
@@ -264,20 +268,20 @@ export class SurvivalRoom extends Room<{ state: SurvivalState; client: SurvivalC
     const existing = [...this.simulation.world.sessions.values()].find(
       (session) => session.uid === player.uid,
     );
-    if (existing) {
-      if (existing.state.connected) {
-        throw new ServerError(JoinErrorCode.AlreadyInRoom, 'You are already in this room.');
-      }
-      // They came back through a new connection, so stop holding the old one.
-      this.simulation.removePlayer(existing.sessionId);
-      this.reconnections.get(existing.sessionId)?.reject(new Error('Replaced by a new connection'));
-      this.unverified.get(existing.sessionId)?.leave(JoinErrorCode.Unauthenticated);
-    }
     const { sessionId } = client;
     const { uid, displayName, blocked } = player;
-    this.simulation.addPlayer({ sessionId, uid, displayName });
+    if (existing) {
+      // The newest connection counts. The old one is often dead without the server knowing yet, as
+      // when a phone closed the game, and refusing would lock its owner out of their own match.
+      this.simulation.replacePlayer(existing.sessionId, { sessionId, uid, displayName });
+      this.reconnections.get(existing.sessionId)?.reject(new Error('Replaced by a new connection'));
+      this.clients.getById(existing.sessionId)?.leave(JoinErrorCode.AlreadyInRoom);
+    } else {
+      this.simulation.addPlayer({ sessionId, uid, displayName });
+    }
     this.safety.join({ sessionId, uid, displayName, blocked });
     this.tellLimits();
+    this.showToStrangers(true);
   }
 
   override onDrop(client: SurvivalClient): void {
@@ -286,7 +290,12 @@ export class SurvivalRoom extends Room<{ state: SurvivalState; client: SurvivalC
     // Someone who failed to prove their identity has no place left to hold.
     if (!this.simulation.world.sessions.has(client.sessionId)) return;
     this.simulation.setConnected(client.sessionId, false);
-    const reconnection = this.allowReconnection(client, RECONNECT_SECONDS);
+    const { isAttended } = this.simulation;
+    if (!isAttended) this.showToStrangers(false);
+    const reconnection = this.allowReconnection(
+      client,
+      isAttended ? RECONNECT_SECONDS : ALONE_RECONNECT_SECONDS,
+    );
     this.reconnections.set(client.sessionId, reconnection);
     // Colyseus calls onLeave when this expires; the rejection itself needs no handling.
     reconnection.catch(() => undefined);
@@ -391,8 +400,14 @@ export class SurvivalRoom extends Room<{ state: SurvivalState; client: SurvivalC
     }
     this.unverified.delete(client.sessionId);
     this.simulation.setConnected(client.sessionId, true);
+    this.showToStrangers(true);
     // Their page may be a new one, which knows nothing yet.
     this.tellLimits();
+  }
+
+  /** Quick play leads nobody into a match whose players are all away. The code works all the same. */
+  private showToStrangers(shown: boolean): void {
+    if (!this.isPrivateRoom) void this.setPrivate(!shown);
   }
 
   /** The same session can drop and return again while a check is still running. */

@@ -74,6 +74,9 @@ Cooperative first-person zombie survival for PC and Android browsers. npm worksp
 - `client/test` has its own `tsconfig.json` with Node types. Its tests use the server only through `server/test/garage.js`.
 - Emulator tests share `server/test/emulator/helpers.ts`. `match.test.ts` plays one match in order, so its tests
   depend on each other.
+- The newest connection of an account wins its place in a room. End a dead connection only with `dropConnection`, never `room.connection.close()`: that one waits for an answer that never comes.
+  Which endings bring a player back by themselves is decided in `describeLeave` (`client/src/multiplayer/NetworkClient.ts`).
+- All icons are made from `assets-src/icon/icon.webp` by `npm run icons`; change the picture or the script, not the files.
 - Touch button sizes and positions are in `--tb` units in `client/src/ui/styles.css`.
 - Voice chat (`client/src/voice`) goes from browser to browser. Only the player's own buttons may switch it: never touch it from game
   or menu code. The server only passes signals on where `shareVoice` allows it, and nothing connects before the player agreed.

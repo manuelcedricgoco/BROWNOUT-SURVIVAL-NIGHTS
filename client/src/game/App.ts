@@ -2,7 +2,8 @@ import type { User } from 'firebase/auth';
 import { createFirebaseClient } from '../firebase/app';
 import { AuthService, isSessionExpired } from '../firebase/AuthService';
 import { PlayerDataService } from '../firebase/PlayerDataService';
-import { findHeldSeat, holdSeat, releaseSeat } from '../multiplayer/heldSeat';
+import { comeBack } from '../multiplayer/comeBack';
+import { findHeldSeat, holdSeat, releaseSeat, type HeldSeat } from '../multiplayer/heldSeat';
 import { NetworkClient, type SurvivalRoomConnection } from '../multiplayer/NetworkClient';
 import { createAuthScreen } from '../ui/AuthScreen';
 import { ConnectionNotice } from '../ui/ConnectionNotice';
@@ -18,6 +19,13 @@ import { acceptTerms, hasAcceptedTerms } from './terms';
 /** What the web page about deleting an account links to. */
 const DELETE_ACCOUNT = '#delete-account';
 
+/** How long to look for the room after the page was opened. A server that has to start first holds none. */
+const REOPENED_MS = 20_000;
+/** The same after the connection was lost in a match, which goes on for the others. */
+const LOST_MS = 5 * 60_000;
+/** Whoever is thrown out again this soon after coming back is not sent there a second time. */
+const TOO_SOON_MS = 20_000;
+
 /** Moves between screens: sign in, choose a name, menu, match, results. */
 export class App {
   private readonly auth: AuthService;
@@ -30,6 +38,7 @@ export class App {
   /** What the login says after an account was deleted. */
   private farewell = '';
   private endMatch: (() => void) | null = null;
+  private returnedAt = -Infinity;
   /** Ends the menu's live data. Set only while the menu is open or loading. */
   private stopWatching: (() => void) | null = null;
 
@@ -93,7 +102,9 @@ export class App {
       history.replaceState(null, '', location.pathname + location.search);
       this.showDeletion(user);
     } else if (hasAcceptedTerms()) {
-      void this.returnToMatch(user);
+      const seat = findHeldSeat(user.uid);
+      if (seat) void this.returnToMatch(user, seat, REOPENED_MS);
+      else void this.showMenu();
     } else {
       // Also for accounts that are older than the terms.
       this.show(
@@ -123,22 +134,39 @@ export class App {
     );
   }
 
-  /** After a page reload, goes back into the match if the server still holds the place. */
-  private async returnToMatch(user: User): Promise<void> {
-    const token = findHeldSeat(user.uid);
-    if (token === null) return this.showMenu();
-    releaseSeat();
-    this.showLoading('Finding your way back');
-    let room: SurvivalRoomConnection;
-    try {
-      room = await this.network.resume(token);
-    } catch {
-      // The match is over or the place was given up. That is not an error worth showing.
-      if (this.user === user) await this.showMenu();
-      return;
+  /** Goes back into the room for as long as it exists, or to the menu once it does not. */
+  private async returnToMatch(
+    user: User,
+    seat: HeldSeat,
+    patience: number,
+    ended?: string,
+  ): Promise<void> {
+    const giveUpAt = performance.now() + patience;
+    let declined = false;
+    this.showLoading('Finding your way back', {
+      label: 'Go to the menu',
+      run: () => {
+        declined = true;
+        releaseSeat(seat.token);
+        void this.showMenu();
+      },
+    });
+    const inTime = (): boolean => performance.now() < giveUpAt;
+    const room = await comeBack(
+      this.network,
+      seat,
+      () => declined || this.user !== user || !inTime(),
+    );
+    if (declined || this.user !== user) {
+      void room?.leave();
+    } else if (room) {
+      this.returnedAt = performance.now();
+      await this.play(room);
+    } else {
+      // Without an answer the room may still be there the next time.
+      if (inTime()) releaseSeat(seat.token);
+      await this.showMenu(ended);
     }
-    if (this.user === user) await this.play(room);
-    else void room.leave();
   }
 
   private async showMenu(notice?: string): Promise<void> {
@@ -243,24 +271,32 @@ export class App {
       const container = el('div', { class: 'game' });
       this.show(container);
       const hold = (): void => {
-        if (this.user) holdSeat({ uid: this.user.uid, token: room.reconnectionToken });
+        const { reconnectionToken: token, roomId } = room;
+        if (this.user) holdSeat({ uid: this.user.uid, token, roomId });
       };
       const session = new GameSession(container, room, {
         getIdToken: () => this.getIdToken(),
         seatChanged: hold,
         warn: (warning) => this.notice.setMatchWarning(warning),
         logout: () => void this.logout(),
-        ended: (ending) => {
-          releaseSeat();
+        ended: ({ summary, notice, lost }) => {
           session.dispose();
           this.endMatch = null;
-          if (ending.summary) this.showResults(ending.summary);
-          else void this.showMenu(ending.notice);
+          const { user } = this;
+          const { reconnectionToken: token, roomId } = room;
+          if (lost && user && performance.now() - this.returnedAt > TOO_SOON_MS) {
+            const seat = { uid: user.uid, token, roomId };
+            void this.returnToMatch(user, seat, LOST_MS, 'The match you were in is over.');
+            return;
+          }
+          releaseSeat(token);
+          if (summary) this.showResults(summary);
+          else void this.showMenu(lost ? 'You were disconnected.' : notice);
         },
       });
       hold();
       this.endMatch = () => {
-        releaseSeat();
+        releaseSeat(room.reconnectionToken);
         void room.leave();
         session.dispose();
       };
@@ -276,10 +312,11 @@ export class App {
     this.show(createResultsScreen(summary, () => void this.showMenu()));
   }
 
-  private showLoading(message: string): void {
+  private showLoading(message: string, way?: { label: string; run: () => void }): void {
     this.show(
       el('main', { class: 'screen' }, [
         el('p', { class: 'loading', text: message, attributes: { role: 'status' } }),
+        way ? button(way.label, way.run) : null,
       ]),
     );
   }

@@ -92,6 +92,17 @@ export class PlayerSystem {
     session.slowSeconds = 0;
   }
 
+  /** Continues at the same spot, for a player whose connection was replaced by a newer one. */
+  moveTo(session: PlayerSession, { x, y, z, yaw, pitch }: PlayerState): void {
+    const { state } = session;
+    state.x = x;
+    state.y = y;
+    state.z = z;
+    state.yaw = yaw;
+    state.pitch = pitch;
+    session.peak = y;
+  }
+
   /** Puts a player who left back as they were, so rejoining cannot heal, cure, revive or restock. */
   resume(session: PlayerSession, previous: PlayerSession): void {
     const { state } = session;

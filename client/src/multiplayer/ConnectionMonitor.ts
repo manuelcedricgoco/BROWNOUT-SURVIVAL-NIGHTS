@@ -1,10 +1,10 @@
-import { RECONNECT_SECONDS } from '@brownout/shared';
-
 const PING_INTERVAL_MS = 2000;
 /** Silence that is worth warning about. */
 const UNSTABLE_MS = 4500;
 /** Silence after which the connection is treated as dead, long before the browser notices. */
 const DEAD_MS = 9000;
+/** The same right after the phone was locked or showed another app, when it often is dead already. */
+const WOKEN_DEAD_MS = 4000;
 /** Enough silence when the browser also says the device is offline. */
 const OFFLINE_MS = 2500;
 /**
@@ -13,10 +13,7 @@ const OFFLINE_MS = 2500;
  */
 const ATTEMPT_MS = 7000;
 
-export type ConnectionState =
-  | { readonly status: 'good' | 'unstable' }
-  /** `secondsLeft` until the server gives the place away. */
-  | { readonly status: 'lost'; readonly secondsLeft: number };
+export type ConnectionState = 'good' | 'unstable' | 'lost';
 
 /** The parts of a room this needs, so it can be tested without one. */
 export interface MonitoredConnection {
@@ -35,8 +32,9 @@ export class ConnectionMonitor {
   ping: number | null = null;
   private lastHeardAt: number;
   private lastPingAt = -Infinity;
-  private lostAt: number | null = null;
-  private attemptAt = 0;
+  private patience = DEAD_MS;
+  /** When the present attempt to reconnect began, while the connection is lost. */
+  private attemptAt: number | null = null;
   private closing = false;
 
   constructor(
@@ -49,17 +47,17 @@ export class ConnectionMonitor {
   /** Anything that arrives proves the connection works. */
   heard(): void {
     this.lastHeardAt = this.now();
+    this.patience = DEAD_MS;
   }
 
   /** Call when the connection closes, and again whenever an attempt to reconnect fails. */
   dropped(): void {
     this.attemptAt = this.now();
-    this.lostAt ??= this.attemptAt;
     this.ping = null;
   }
 
   restored(): void {
-    this.lostAt = null;
+    this.attemptAt = null;
     this.closing = false;
     this.lastPingAt = -Infinity;
     this.heard();
@@ -68,17 +66,19 @@ export class ConnectionMonitor {
   /** Call regularly, also while the page draws nothing. */
   check(online: boolean): ConnectionState {
     const now = this.now();
-    if (this.lostAt !== null) {
+    if (this.attemptAt !== null) {
       if (now - this.attemptAt > ATTEMPT_MS) {
         this.attemptAt = now;
         this.connection.close();
       }
-      const waited = (now - this.lostAt) / 1000;
-      return { status: 'lost', secondsLeft: Math.max(0, Math.ceil(RECONNECT_SECONDS - waited)) };
+      return 'lost';
     }
     if (now - this.lastPingAt >= PING_INTERVAL_MS) {
-      // Timers sleep while a phone is locked. The silence of that time says nothing.
-      if (now - this.lastPingAt > PING_INTERVAL_MS * 2) this.heard();
+      // Timers sleep while a phone is locked. The silence of that time says nothing, but the answer now does.
+      if (now - this.lastPingAt > PING_INTERVAL_MS * 2) {
+        this.heard();
+        if (this.lastPingAt > -Infinity) this.patience = WOKEN_DEAD_MS;
+      }
       this.lastPingAt = now;
       this.connection.ping((milliseconds) => {
         this.ping = Math.round(milliseconds);
@@ -86,10 +86,10 @@ export class ConnectionMonitor {
       });
     }
     const silence = now - this.lastHeardAt;
-    if (silence > DEAD_MS && !this.closing) {
+    if (silence > this.patience && !this.closing) {
       this.closing = true;
       this.connection.close();
     }
-    return { status: silence > (online ? UNSTABLE_MS : OFFLINE_MS) ? 'unstable' : 'good' };
+    return silence > (online ? UNSTABLE_MS : OFFLINE_MS) ? 'unstable' : 'good';
   }
 }

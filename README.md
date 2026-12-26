@@ -94,7 +94,8 @@ Voice chat is off until you switch it on, and then stays on in every menu, throu
 straight from browser to browser, so others in the room could find out your IP address; nothing is recorded.
 The dead hear your microphone too. Your browser only tells the server whether you are quiet, talking or shouting, and the menu has a switch for it.
 
-Without a connection the game shows a warning and holds your place for 30 seconds.
+Without a connection the game shows a warning and goes back into the match by itself once it can. Closing the page or the app by accident does not lose the
+match either: open it again. If everyone is away, the match waits for 5 minutes.
 
 ## Commands
 

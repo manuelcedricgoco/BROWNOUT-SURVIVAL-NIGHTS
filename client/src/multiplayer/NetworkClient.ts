@@ -1,5 +1,6 @@
-import { Client, MatchMakeError, type Room } from '@colyseus/sdk';
+import { Client, CloseCode, MatchMakeError, type Room } from '@colyseus/sdk';
 import {
+  ALONE_RECONNECT_SECONDS,
   buildJoinOptions,
   ClientMessage,
   JoinErrorCode,
@@ -9,6 +10,9 @@ import {
 
 import { followLimits } from './blocking';
 import { deleteAccount, httpAddress } from './deleteAccount';
+
+/** The longest pause between two attempts to reconnect. */
+const RETRY_MS = 2000;
 
 export type SurvivalRoomConnection = Room<unknown, SurvivalState>;
 
@@ -107,23 +111,67 @@ export function followState(
   if (state?.players?.size) changed(state);
 }
 
-/** Keeps trying for as long as the server holds the place, however short the visit was so far. */
+/**
+ * Ends a connection that no longer works, so that the SDK starts to reconnect. Closed the usual way, the
+ * browser first waits for the other side to agree. A dead connection never does: that took more than
+ * a minute, and by then the server had given the place away.
+ */
+export function dropConnection({ connection }: Pick<SurvivalRoomConnection, 'connection'>): void {
+  if (connection.isOpen) connection.close(CloseCode.MAY_TRY_RECONNECT);
+  else connection.close();
+}
+
+/**
+ * Why the server ended a visit that the player did not end. `lost` when going back makes sense.
+ * After the other two it does not: a page that was left open would take the place away from the one
+ * the player is looking at.
+ */
+export function describeLeave(code: number, roomId: string): { notice?: string; lost?: boolean } {
+  switch (code) {
+    case JoinErrorCode.AlreadyInRoom:
+      return { notice: 'You went on playing in another window or on another device.' };
+    // Another page used the reconnection token, or the server could not read a message.
+    case CloseCode.WITH_ERROR:
+      return {
+        notice: `You were disconnected. If the match is still on, join with code ${roomId} to continue.`,
+      };
+    default:
+      return { lost: true };
+  }
+}
+
+/** Keeps trying for as long as the server may hold the place, however short the visit was so far. */
 function prepare(room: SurvivalRoomConnection): SurvivalRoomConnection {
   followLimits(room);
-  Object.assign(room.reconnection, { minUptime: 0, maxDelay: 2000, maxRetries: 20 });
+  Object.assign(room.reconnection, {
+    minUptime: 0,
+    maxDelay: RETRY_MS,
+    maxRetries: (ALONE_RECONNECT_SECONDS * 1000) / RETRY_MS,
+  });
   return room;
 }
 
 /** Colyseus uses 520 to 529 for its own refusals. */
+const isGone = (code: number): boolean => code >= 520 && code <= 529;
+
+const isOurs = (code: number): boolean => (Object.values(JoinErrorCode) as number[]).includes(code);
+
+/** Whether the server said no, so that asking again would change nothing. */
+export function isRefusal(error: unknown): boolean {
+  if (!(error instanceof MatchMakeError)) return false;
+  const code = Number(error.code);
+  return isGone(code) || (isOurs(code) && code !== JoinErrorCode.Unavailable);
+}
+
 export function describeJoinError(error: unknown): string {
   if (error instanceof MatchMakeError) {
     // The server writes these messages for players.
-    if ((Object.values(JoinErrorCode) as number[]).includes(error.code)) return error.message;
+    if (isOurs(error.code)) return error.message;
     // An answer from the host's proxy: the game server is starting, restarting or gone.
     if (error.code >= 500 && error.code <= 504) {
       return 'The game server is not ready yet. Wait a minute, then try again.';
     }
-    if (error.code >= 520 && error.code <= 529) {
+    if (isGone(error.code)) {
       return 'That room is full, has ended, or does not exist.';
     }
     // The SDK also wraps failed requests in this class, without a usable code.

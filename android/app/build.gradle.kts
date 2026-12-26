@@ -14,8 +14,8 @@ android {
         minSdk = 28
         targetSdk = 36
         // Google Play wants a higher number for every upload.
-        versionCode = 4
-        versionName = "0.1.3"
+        versionCode = 5
+        versionName = "0.1.4"
     }
 
     buildTypes {
@@ -27,6 +27,12 @@ android {
             isShrinkResources = true
             manifestPlaceholders["launcher"] =
                 "com.google.androidbrowserhelper.trusted.LauncherActivity"
+        }
+        // For friends, from the site and without Google Play: as small as the one for the store, but signed
+        // with this computer's own key. Its next versions have to come from the same computer.
+        create("shared") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
 }

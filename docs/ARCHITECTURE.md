@@ -199,16 +199,24 @@ They cannot see codes or what is in closed containers. Neither can falsify saved
 
 ## Disconnects
 
-A dropped player keeps their place for 30 seconds and zombies ignore them meanwhile. The SDK
-reconnects automatically, and the client proves who it is with a fresh ID token before the server
-accepts it as that player again. Reloading the page also returns to the match: the tab keeps its reconnection
-token in session storage. Logging out leaves the match first, also when it happens in another tab. If the host drops, another connected player becomes host.
+A dropped player keeps their place for 60 seconds and zombies ignore them meanwhile. The last one connected
+keeps it for 5 minutes, because phones easily close a game whose player only went to another app. Until somebody is back the match
+stands still, and quick play leads no strangers into it.
+
+The SDK reconnects automatically, and the client proves who it is with a fresh ID token before the server
+accepts it as that player again. If the host drops, another connected player becomes host. Whatever ends a visit that the player did not
+end, the client goes back by itself (`multiplayer/comeBack.ts`): with the reconnection token, which keeps everything as it was, or else with the
+room's code, which restores the player's previous state. Both are in the browser's local storage (`heldSeat.ts`), so opening the page or the app
+again also returns to the match. Leaving and logging out forget them.
+
+The newest connection of an account counts. When it joins a room it is in already, the old connection is closed and the player goes on where they
+were: that one is often dead without the server knowing yet. A page whose place was taken must not come back by itself, or two open pages would
+take it from each other for ever (`describeLeave`).
 
 Losing Wi-Fi does not close a WebSocket; it just goes quiet. `ConnectionMonitor` warns after about 5
-seconds of silence, closes the connection after 9 so that reconnecting starts, and gives up on attempts
-that hang. `ConnectionNotice` shows the warning and how long the place is still held.
-
-A player who returns after that joins with the room code and gets their previous state back.
+seconds of silence, ends the connection after 9 so that reconnecting starts, and gives up on attempts
+that hang. After a phone was locked or showed another app it ends it after 4. Always end a dead connection with `dropConnection`: a plain `close()` first waits
+for an answer that never comes, for a minute or more.
 
 When everyone leaves, or the server shuts down, a match that reached
 nightfall is saved as `abandoned`. A stopping server freezes its matches first: players are disconnected one

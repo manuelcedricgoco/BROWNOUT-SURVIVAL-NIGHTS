@@ -547,6 +547,45 @@ describe('leaving and rejoining', () => {
     expect(simulation.world.state.hostSessionId).toBe('b');
   });
 
+  it('lets the same player go on where they were through a new connection', () => {
+    simulation.setReady('a', true);
+    const lobby = simulation.replacePlayer('a', {
+      sessionId: 'a2',
+      uid: 'uid-ana',
+      displayName: 'Ana',
+    });
+    expect(simulation.world.state.hostSessionId).toBe('a2');
+    expect(lobby.state.ready).toBe(true);
+    expect([...simulation.world.state.players.keys()].sort()).toEqual(['a2', 'b']);
+
+    startMatch();
+    Object.assign(lobby.state, { x: 3, z: -30, yaw: 1 });
+    simulation.inventory.drop(lobby, 2);
+    const match = simulation.replacePlayer('a2', {
+      sessionId: 'a3',
+      uid: 'uid-ana',
+      displayName: 'Ana',
+    });
+    expect(match.state).toMatchObject({ x: 3, z: -30, yaw: 1, status: 'alive' });
+    expect(countOf(match.state, 'firstAidKit')).toBe(0);
+    expect(simulation.world.state.hostSessionId).toBe('a3');
+    expect(simulation.world.departed.size).toBe(0);
+  });
+
+  it('makes the match wait while nobody is connected', () => {
+    startMatch();
+    const { state } = simulation.world;
+    simulation.setConnected('b', false);
+    run(simulation, 1);
+    const left = state.phaseRemaining;
+    simulation.setConnected('a', false);
+    run(simulation, 30);
+    expect(state.phaseRemaining).toBe(left);
+    simulation.setConnected('a', true);
+    run(simulation, 1);
+    expect(state.phaseRemaining).toBeLessThan(left);
+  });
+
   it('cannot be used to revive or restock', () => {
     simulation.director.start(1);
     simulation.inventory.drop(ana, 2);

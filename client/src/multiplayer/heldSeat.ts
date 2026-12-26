@@ -1,36 +1,47 @@
 /**
- * Remembers which room this tab is in, so reloading the page returns to the match while the server
- * still holds the player's place. Session storage is private to the tab and ends with it.
+ * Remembers which room the player is in, so that opening the page or the app again returns to the match.
+ * Phones close apps in the background whenever they need the memory, so this has to outlive the tab.
  */
 const KEY = 'brownout.seat';
 
-interface HeldSeat {
+export interface HeldSeat {
   readonly uid: string;
+  /** Names the place while the server holds it. Changes with every connection. */
   readonly token: string;
+  /** The room's code, which still works after the place was given up. */
+  readonly roomId: string;
 }
 
-export function holdSeat(seat: HeldSeat): void {
+export function holdSeat({ uid, token, roomId }: HeldSeat): void {
   try {
-    sessionStorage.setItem(KEY, JSON.stringify(seat));
+    localStorage.setItem(KEY, JSON.stringify({ uid, token, roomId }));
   } catch {
-    // Without storage a reload simply returns to the menu.
+    // Without storage, opening the page again simply leads to the menu.
   }
 }
 
-export function releaseSeat(): void {
+/** With a token, only if it is still that place: another page may have taken over in the meantime. */
+export function releaseSeat(token?: string): void {
   try {
-    sessionStorage.removeItem(KEY);
+    if (token !== undefined && read()?.token !== token) return;
+    localStorage.removeItem(KEY);
   } catch {
     // Nothing was stored.
   }
 }
 
-/** The reconnection token this account left behind in this tab, if any. */
-export function findHeldSeat(uid: string): string | null {
+/** The place this account last had on this device, if it did not leave. */
+export function findHeldSeat(uid: string): HeldSeat | null {
   try {
-    const seat = JSON.parse(sessionStorage.getItem(KEY) ?? 'null') as Partial<HeldSeat> | null;
-    return seat?.uid === uid && typeof seat.token === 'string' ? seat.token : null;
+    const seat = read();
+    if (seat?.uid !== uid) return null;
+    const { token, roomId } = seat;
+    return typeof token === 'string' && typeof roomId === 'string' ? { uid, token, roomId } : null;
   } catch {
     return null;
   }
+}
+
+function read(): Partial<HeldSeat> | null {
+  return JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<HeldSeat> | null;
 }

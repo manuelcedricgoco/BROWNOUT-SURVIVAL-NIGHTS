@@ -32,7 +32,12 @@ import { listenForVoiceKeys } from '../controls/VoiceKeys';
 import { ammoOf, healingSlot, nextWeaponSlot, slotWith } from '../inventory/weapons';
 import { mayTalk, shownName } from '../multiplayer/blocking';
 import { ConnectionMonitor } from '../multiplayer/ConnectionMonitor';
-import { followState, type SurvivalRoomConnection } from '../multiplayer/NetworkClient';
+import {
+  describeLeave,
+  dropConnection,
+  followState,
+  type SurvivalRoomConnection,
+} from '../multiplayer/NetworkClient';
 import { FallWatch } from '../player/FallWatch';
 import { LocalPlayer } from '../player/LocalPlayer';
 import { Spectator } from '../player/Spectator';
@@ -66,6 +71,8 @@ import { loadSettings, saveSettings, type Settings } from './settings';
 export interface MatchEnding {
   readonly summary?: MatchSummary;
   readonly notice?: string;
+  /** The connection ended without the player's doing, so they would like to go back. */
+  readonly lost?: boolean;
 }
 
 const DOWNED_EYE_HEIGHT = 0.5;
@@ -244,7 +251,7 @@ export class GameSession {
     });
     this.connection = new ConnectionMonitor({
       ping: (answered) => room.ping(answered),
-      close: () => room.connection.close(),
+      close: () => dropConnection(room),
     });
     container.append(
       this.quickBar.root,
@@ -312,9 +319,8 @@ export class GameSession {
         void this.authenticate();
       });
     });
-    room.onLeave(() => {
-      const notice = `You were disconnected. If the match is still on, join with code ${room.roomId} to continue.`;
-      this.finish(this.leaving ? {} : { notice });
+    room.onLeave((code) => {
+      this.finish(this.leaving ? {} : describeLeave(code, room.roomId));
     });
 
     this.on(ServerMessage.AttackPerformed, ({ sessionId, weapon, hit, wood }) => {
@@ -572,20 +578,19 @@ export class GameSession {
       console.error('No ID token for reconnecting:', error);
       // Start over with a new connection, which also asks for a new token.
       window.setTimeout(() => {
-        if (current()) room.connection.close();
+        if (current()) dropConnection(room);
       }, TOKEN_RETRY_MS);
     }
   }
 
   private checkConnection(): void {
     const state = this.connection.check(navigator.onLine);
-    const seconds = state.status === 'lost' ? state.secondsLeft : 0;
     this.callbacks.warn(
-      state.status === 'good'
+      state === 'good'
         ? null
-        : state.status === 'unstable'
+        : state === 'unstable'
           ? 'Your connection is unstable.'
-          : `Connection lost. Reconnecting; your place is held for ${seconds} s.`,
+          : 'Connection lost. Reconnecting.',
     );
   }
 

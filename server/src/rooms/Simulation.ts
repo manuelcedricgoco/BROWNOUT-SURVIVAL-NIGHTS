@@ -153,6 +153,24 @@ export class Simulation {
     return session;
   }
 
+  /** The same player through a new connection: they go on where they are, and stay the host if they were. */
+  replacePlayer(
+    previousId: string,
+    player: { sessionId: string; uid: string; displayName: string },
+  ): PlayerSession {
+    const { state, sessions } = this.world;
+    const previous = sessions.get(previousId);
+    const wasHost = state.hostSessionId === previousId;
+    // Also puts them out of a vehicle, so where they stand is known afterwards.
+    this.removePlayer(previousId);
+    const session = this.addPlayer(player);
+    if (wasHost) state.hostSessionId = session.sessionId;
+    if (!previous) return session;
+    session.state.ready = previous.state.ready;
+    if (this.world.isPlaying) this.players.moveTo(session, previous.state);
+    return session;
+  }
+
   removePlayer(sessionId: string): void {
     const { world } = this;
     const session = world.sessions.get(sessionId);
@@ -220,6 +238,8 @@ export class Simulation {
   /** Advances the game by one fixed tick. */
   step(): void {
     const { world } = this;
+    // Nobody could act, so the match waits for the first one to return.
+    if (!this.isAttended) return;
     world.now += TICK_MS;
     this.players.update();
     if (!world.isPlaying) {
@@ -242,6 +262,11 @@ export class Simulation {
     this.land.update(TICK_SECONDS);
     this.spawner.update(TICK_SECONDS * this.timeScale);
     this.director.update(TICK_SECONDS * this.timeScale);
+  }
+
+  /** Whether anyone is connected. */
+  get isAttended(): boolean {
+    return [...this.world.sessions.values()].some(({ state }) => state.connected);
   }
 
   drainEvents(): World['events'] {

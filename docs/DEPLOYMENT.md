@@ -252,7 +252,12 @@ With the phone on the same network, and `192.168.1.10` replaced by your computer
   SHA-256 fingerprint. Until that file is live, the app shows an address bar.
 - If the site moves to another address, change `strings.xml` and build again.
 - Raise `versionCode` for every upload to Google Play. Never commit a key, and keep a copy of the one for uploads somewhere safe.
-- `npm run icons` draws the icons for `manifest.webmanifest`. A changed bolt also has to be changed in `android/app/src/main/res/drawable`.
+- `npm run icons` makes every icon of the site and of the app, and the app's first screen, out of `assets-src/icon/icon.webp`. It needs Blender. A tab shows only the
+  face, because the whole picture cannot be recognised that small.
+- **Sharing it without Google Play.** `./gradlew assembleShared` builds the small version, signed with this computer's debug key. Copy
+  `app/build/outputs/apk/shared/app-shared.apk` to `client/public/brownout.apk` and deploy: friends install it from `/brownout.apk`. The app only opens the
+  site, so it needs a new version only when something in `android/` changed. The one from Google Play will have another key, so whoever has this one
+  must uninstall it first.
 
 ## Reports, contact and terms
 

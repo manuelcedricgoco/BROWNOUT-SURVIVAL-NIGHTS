@@ -44,6 +44,17 @@ describe('the site as an app', () => {
     expect(has('512x512', 'any')).toBe(true);
     expect(has('512x512', 'maskable')).toBe(true);
   });
+
+  it.each(['index.html', 'public/privacy.html', 'public/terms.html', 'public/delete-account.html'])(
+    'shows its icon in the tab of %s',
+    (page) => {
+      const [, icon, size] =
+        /<link rel="icon" href="([^"]+)" type="image\/png" sizes="([^"]+)"/.exec(
+          read(`client/${page}`),
+        ) ?? [];
+      expect(sizeOf(`client/public${icon}`)).toBe(size);
+    },
+  );
 });
 
 describe('the Android app', () => {

@@ -123,11 +123,6 @@ it('shares a room between two players and moves them on the server', async () =>
   friend.onMessage('*', () => undefined);
   await vi.waitFor(() => expect(friend.state.players.size).toBe(2));
 
-  // Joining twice with one account is refused.
-  await expect(
-    connect(ben.idToken).joinById(host.roomId, buildJoinOptions()),
-  ).rejects.toBeDefined();
-
   const startX = host.state.players.get(host.sessionId)?.x ?? 0;
   for (let seq = 1; seq <= 5; seq += 1) {
     host.send(ClientMessage.Input, {
@@ -210,6 +205,53 @@ it('fills a room with eight players, turns the ninth away and starts when all ar
     }
   });
   await Promise.all([host, ...guests].map((room) => room.leave()));
+});
+
+it('lets the newest connection of an account take over, also when the old one is still open', async () => {
+  const [ana, ben] = await Promise.all([signUp('Ana'), signUp('Ben')]);
+  const old = await createRoom(ana.idToken);
+  const friend = await connect(ben.idToken).joinById<SurvivalState>(old.roomId, buildJoinOptions());
+  friend.onMessage('*', () => undefined);
+  const left = vi.fn();
+  old.onLeave(left);
+
+  const back = await connect(ana.idToken).joinById<SurvivalState>(old.roomId, buildJoinOptions());
+  back.onMessage('*', () => undefined);
+  // The old one is told why, so that it does not come back by itself.
+  await vi.waitFor(() => expect(left).toHaveBeenCalledTimes(1));
+  expect(left.mock.calls[0]?.[0]).toBe(JoinErrorCode.AlreadyInRoom);
+  await vi.waitFor(() => {
+    expect([...friend.state.players.keys()].sort()).toEqual(
+      [back.sessionId, friend.sessionId].sort(),
+    );
+  });
+  expect(friend.state.hostSessionId).toBe(back.sessionId);
+  await Promise.all([back.leave(), friend.leave()]);
+});
+
+it('hides a room from strangers while everyone in it is away', async () => {
+  const [ana, ben] = await Promise.all([signUp('Ana'), signUp('Ben')]);
+  const quick = (idToken: string) =>
+    connect(idToken).joinOrCreate<SurvivalState>(SURVIVAL_ROOM, buildJoinOptions());
+  const room = await quick(ana.idToken);
+  room.onMessage('*', () => undefined);
+  await vi.waitFor(() => expect(room.state.players.size).toBe(1));
+  room.reconnection.enabled = false;
+  room.connection.close();
+  await new Promise((resolve) => setTimeout(resolve, 300));
+
+  const other = await quick(ben.idToken);
+  other.onMessage('*', () => undefined);
+  expect(other.roomId).not.toBe(room.roomId);
+  await other.leave();
+
+  // Whoever knows the code still gets in, and then it is open to everyone again.
+  const back = await connect(ana.idToken).joinById<SurvivalState>(room.roomId, buildJoinOptions());
+  back.onMessage('*', () => undefined);
+  const friend = await quick(ben.idToken);
+  friend.onMessage('*', () => undefined);
+  expect(friend.roomId).toBe(room.roomId);
+  await Promise.all([back.leave(), friend.leave()]);
 });
 
 it('gives a player who reloads the page their place back once they prove who they are', async () => {

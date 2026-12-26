@@ -31,11 +31,14 @@ version.
 | `joinOrCreate('survival', options)` | Quick play with others starting on the same night |
 | `create('survival', options)`       | New room                                          |
 | `joinById(code, options)`           | Join with a code, in capitals                     |
-| `reconnect(token)`                  | Return within 30 seconds of dropping              |
+| `reconnect(token)`                  | Return to a place that is still held              |
 
 The room ID is the room code: six characters without the easily confused 0, 1, I and O. `reconnect`
 takes `room.reconnectionToken`, which changes with every connection. The SDK sets the new one just
 after `onReconnect`, not before.
+
+A place is held for 60 seconds after a drop, or 5 minutes if nobody else is connected. After that
+`joinById` with the room's code still works and restores the player's state.
 
 A reconnection token only names a place. Whoever comes back must send `authenticate` with an ID token
 of the same account within 10 seconds. Until then the player stays marked as disconnected and every
@@ -45,7 +48,7 @@ other message is ignored. No token, or another account's, ends the visit with co
 | ---------- | ----------------------------------------------- |
 | 4401       | Missing, invalid, expired or revoked token      |
 | 4403       | No profile yet, or the starting night is locked |
-| 4409       | This account is already in the room             |
+| 4409       | A newer connection of this account took over    |
 | 4422       | Invalid options                                 |
 | 4426       | The client is out of date                       |
 | 4503       | Firebase could not be reached                   |

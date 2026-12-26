@@ -21,8 +21,13 @@ export const DAWN_SECONDS = 20;
 export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const ROOM_CODE_LENGTH = 6;
 
-/** How long a dropped player keeps their slot. */
-export const RECONNECT_SECONDS = 30;
+/** How long a dropped player keeps their place while others play on. After that the room's code still works. */
+export const RECONNECT_SECONDS = 60;
+/**
+ * The same for the last one connected. Nobody is kept waiting, and phones easily close a game whose
+ * player only went to another app to send the room's code.
+ */
+export const ALONE_RECONNECT_SECONDS = 300;
 /** How long a returning player has to prove with a Firebase ID token that the place is theirs. */
 export const REAUTHENTICATE_SECONDS = 10;
 

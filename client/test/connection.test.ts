@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest';
-import { RECONNECT_SECONDS } from '@brownout/shared';
 import { isSessionExpired } from '../src/firebase/AuthService';
 import { ConnectionMonitor } from '../src/multiplayer/ConnectionMonitor';
 
@@ -34,7 +33,7 @@ function setUp() {
 describe('connection monitor', () => {
   it('measures the round trip while all is well', () => {
     const { monitor, ping, answer, pass } = setUp();
-    expect(pass(1).status).toBe('good');
+    expect(pass(1)).toBe('good');
     answer(41.6);
     expect(monitor.ping).toBe(42);
     pass(4);
@@ -43,26 +42,26 @@ describe('connection monitor', () => {
 
   it('warns about silence and then ends the dead connection once', () => {
     const { close, pass } = setUp();
-    expect(pass(4).status).toBe('good');
-    expect(pass(1).status).toBe('unstable');
+    expect(pass(4)).toBe('good');
+    expect(pass(1)).toBe('unstable');
     expect(close).not.toHaveBeenCalled();
     pass(10);
     expect(close).toHaveBeenCalledTimes(1);
   });
 
   it('warns sooner when the device itself is offline', () => {
-    expect(setUp().pass(3, false).status).toBe('unstable');
+    expect(setUp().pass(3, false)).toBe('unstable');
   });
 
-  it('counts down how long the place is held, from the first drop', () => {
+  it('says that the connection is lost until it is back', () => {
     const { monitor, pass } = setUp();
     monitor.dropped();
-    expect(monitor.check(true)).toEqual({ status: 'lost', secondsLeft: RECONNECT_SECONDS });
+    expect(monitor.check(true)).toBe('lost');
     pass(10);
     monitor.dropped();
-    expect(monitor.check(true)).toEqual({ status: 'lost', secondsLeft: RECONNECT_SECONDS - 10 });
+    expect(monitor.check(true)).toBe('lost');
     monitor.restored();
-    expect(monitor.check(true).status).toBe('good');
+    expect(monitor.check(true)).toBe('good');
   });
 
   it('gives up on an attempt to reconnect that hangs', () => {
@@ -81,8 +80,26 @@ describe('connection monitor', () => {
     const { monitor, close, pass, sleep } = setUp();
     pass(1);
     sleep(60);
-    expect(monitor.check(true).status).toBe('good');
+    expect(monitor.check(true)).toBe('good');
     expect(close).not.toHaveBeenCalled();
+  });
+
+  it('soon ends a connection that died while a phone was locked', () => {
+    const { monitor, close, pass, sleep, answer } = setUp();
+    pass(1);
+    sleep(60);
+    expect(pass(3)).toBe('good');
+    pass(2);
+    expect(close).toHaveBeenCalledTimes(1);
+
+    // Once it answered it gets the usual patience again.
+    monitor.restored();
+    pass(1);
+    sleep(60);
+    pass(1);
+    answer(50);
+    pass(6);
+    expect(close).toHaveBeenCalledTimes(1);
   });
 });
 
