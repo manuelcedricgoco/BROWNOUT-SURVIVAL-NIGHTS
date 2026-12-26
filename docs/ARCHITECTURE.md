@@ -210,12 +210,14 @@ room's code, which restores the player's previous state. Both are in the browser
 again also returns to the match. Leaving and logging out forget them.
 
 The newest connection of an account counts. When it joins a room it is in already, the old connection is closed and the player goes on where they
-were: that one is often dead without the server knowing yet. A page whose place was taken must not come back by itself, or two open pages would
+were: that one is often dead without the server knowing yet. The same holds for a reconnection: Android phones cut off a game a few seconds after it
+went to the background, and only the phone knows (`hasReservedSeat` in `SurvivalRoom`). A page whose place was taken must not come back by itself, or two open pages would
 take it from each other for ever (`describeLeave`).
 
 Losing Wi-Fi does not close a WebSocket; it just goes quiet. `ConnectionMonitor` warns after about 5
 seconds of silence, ends the connection after 9 so that reconnecting starts, and gives up on attempts
-that hang. After a phone was locked or showed another app it ends it after 4. Always end a dead connection with `dropConnection`: a plain `close()` first waits
+that hang. After a phone was locked or showed another app it ends it after 4. When the player looks at the
+game again, a hanging attempt starts over at once. Always end a dead connection with `dropConnection`: a plain `close()` first waits
 for an answer that never comes, for a minute or more.
 
 When everyone leaves, or the server shuts down, a match that reached

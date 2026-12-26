@@ -76,6 +76,22 @@ describe('connection monitor', () => {
     expect(close).toHaveBeenCalledTimes(1);
   });
 
+  it('tries again at once when the player looks at the game again', () => {
+    const { monitor, close, pass } = setUp();
+    monitor.hurry();
+    expect(close).not.toHaveBeenCalled();
+    monitor.dropped();
+    // Too young to be hanging.
+    monitor.hurry();
+    expect(close).not.toHaveBeenCalled();
+    pass(2);
+    monitor.hurry();
+    expect(close).toHaveBeenCalledTimes(1);
+    // The new attempt gets its full time.
+    pass(5);
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
   it('does not blame the connection for the time a phone was locked', () => {
     const { monitor, close, pass, sleep } = setUp();
     pass(1);

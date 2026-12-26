@@ -12,6 +12,8 @@ const OFFLINE_MS = 2500;
  * made while the network was down can hang long after it is back.
  */
 const ATTEMPT_MS = 7000;
+/** An attempt younger than this may still be about to work. */
+const YOUNG_ATTEMPT_MS = 1000;
 
 export type ConnectionState = 'good' | 'unstable' | 'lost';
 
@@ -61,6 +63,18 @@ export class ConnectionMonitor {
     this.closing = false;
     this.lastPingAt = -Infinity;
     this.heard();
+  }
+
+  /**
+   * Call when the player looks at the game again or the device is back online. An attempt from before
+   * then is most likely hanging. Says whether it was ended, so that the next one starts now.
+   */
+  hurry(): boolean {
+    const now = this.now();
+    if (this.attemptAt === null || now - this.attemptAt < YOUNG_ATTEMPT_MS) return false;
+    this.attemptAt = now;
+    this.connection.close();
+    return true;
   }
 
   /** Call regularly, also while the page draws nothing. */

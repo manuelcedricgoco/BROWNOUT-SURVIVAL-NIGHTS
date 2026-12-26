@@ -262,6 +262,18 @@ export class SurvivalRoom extends Room<{ state: SurvivalState; client: SurvivalC
     this.setFixedTimestep(() => this.tick(), TICK_RATE);
   }
 
+  /**
+   * Colyseus asks this about every new connection. One that brings the token of a place whose old
+   * connection still seems open replaces that one at once. Phones cut off a game in the background
+   * without a word, and the player would otherwise wait until somebody notices.
+   */
+  override hasReservedSeat(sessionId: string, reconnectionToken?: string): boolean {
+    const isExpected = super.hasReservedSeat(sessionId, reconnectionToken);
+    // Closes the old connection, if there is one, and holds its place.
+    if (isExpected && reconnectionToken) this.checkReconnectionToken(reconnectionToken);
+    return isExpected;
+  }
+
   override onJoin(client: SurvivalClient): void {
     const player = client.auth;
     if (!player) throw new ServerError(JoinErrorCode.Unauthenticated, 'Sign in to play.');
@@ -284,7 +296,8 @@ export class SurvivalRoom extends Room<{ state: SurvivalState; client: SurvivalC
     this.showToStrangers(true);
   }
 
-  override onDrop(client: SurvivalClient): void {
+  override onDrop(client: SurvivalClient, code?: number): void {
+    console.log(`[room ${this.roomId}] A connection dropped (${code})`);
     this.unverified.delete(client.sessionId);
     if (this.state.phase === 'ended') return;
     // Someone who failed to prove their identity has no place left to hold.

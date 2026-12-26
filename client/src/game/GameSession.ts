@@ -289,6 +289,13 @@ export class GameSession {
     // The back button on Android opens the menu instead of leaving the match by accident.
     if (!isMatchEntry(history.state)) history.pushState(MATCH_ENTRY, '');
     window.addEventListener('popstate', () => this.onBack(), { signal });
+    const hurry = (): void => {
+      if (document.visibilityState !== 'visible' || !this.connection.hurry()) return;
+      // The SDK waits longer after every failure, but those say nothing about now.
+      room.reconnection.retryCount = 0;
+    };
+    document.addEventListener('visibilitychange', hurry, { signal });
+    window.addEventListener('online', hurry, { signal });
   }
 
   start(): void {

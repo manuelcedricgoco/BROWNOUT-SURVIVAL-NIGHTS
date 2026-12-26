@@ -229,6 +229,25 @@ it('lets the newest connection of an account take over, also when the old one is
   await Promise.all([back.leave(), friend.leave()]);
 });
 
+it('lets a player back at once while the old connection still seems open', async () => {
+  const player = await signUp('Dozer');
+  const room = await createRoom(player.idToken);
+  room.reconnection.enabled = false;
+  const left = vi.fn();
+  room.onLeave(left);
+
+  // What the SDK does after a drop. A phone cuts off a game in the background without telling the server.
+  const address = new URL(room.connection.url ?? '');
+  address.searchParams.set('reconnectionToken', room.reconnectionToken.split(':')[1] ?? '');
+  const socket = new WebSocket(address);
+  const welcomed = vi.fn();
+  socket.addEventListener('message', welcomed);
+  await vi.waitFor(() => expect(welcomed).toHaveBeenCalled(), { timeout: 2000 });
+  await vi.waitFor(() => expect(left).toHaveBeenCalled());
+  expect(socket.readyState).toBe(WebSocket.OPEN);
+  socket.close();
+});
+
 it('hides a room from strangers while everyone in it is away', async () => {
   const [ana, ben] = await Promise.all([signUp('Ana'), signUp('Ben')]);
   const quick = (idToken: string) =>
