@@ -14,8 +14,8 @@ android {
         minSdk = 28
         targetSdk = 36
         // Google Play wants a higher number for every upload.
-        versionCode = 2
-        versionName = "0.1.1"
+        versionCode = 4
+        versionName = "0.1.3"
     }
 
     buildTypes {

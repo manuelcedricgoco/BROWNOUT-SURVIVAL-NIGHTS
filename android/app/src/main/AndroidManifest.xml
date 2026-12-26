@@ -78,6 +78,14 @@
 
         <activity android:name="com.google.androidbrowserhelper.trusted.FocusActivity" />
 
+        <!-- Opens the browser's settings for the site, such as the microphone, from a long press on the icon. The
+             library switches it on at every start, and the app crashes when it is not here. -->
+        <activity android:name="com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity">
+            <meta-data
+                android:name="android.support.customtabs.trusted.MANAGE_SPACE_URL"
+                android:value="@string/site" />
+        </activity>
+
         <!-- Hands the first picture to the browser, which shows it until the site is there. -->
         <provider
             android:name="androidx.core.content.FileProvider"

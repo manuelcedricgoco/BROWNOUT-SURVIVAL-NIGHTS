@@ -63,6 +63,20 @@ describe('the Android app', () => {
     expect(statement.target.site).toBe(site);
   });
 
+  it('has the parts that the library switches on when it opens, or else it closes at once', () => {
+    const app = read('android/app/src/main/AndroidManifest.xml');
+    for (const part of ['ManageDataLauncherActivity', 'FocusActivity'])
+      expect(app).toContain(`android:name="com.google.androidbrowserhelper.trusted.${part}"`);
+  });
+
+  it('has one icon only, in the test version too', () => {
+    const icons = ['main', 'debug'].map(
+      (part) =>
+        read(`android/app/src/${part}/AndroidManifest.xml`).split('category.LAUNCHER').length - 1,
+    );
+    expect(icons).toEqual([1, 0]);
+  });
+
   it('starts in the colour of the site', () => {
     expect(colors).toContain(`<color name="background">${manifest.background_color}</color>`);
   });

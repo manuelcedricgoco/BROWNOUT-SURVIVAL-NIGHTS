@@ -246,8 +246,8 @@ With the phone on the same network, and `192.168.1.10` replaced by your computer
 - Building needs Java 17 or later and the Android SDK with `platforms;android-36` and `build-tools;36.0.0`. Its folder goes into `android/local.properties`,
   which is not committed: `sdk.dir=C:/Users/you/Android/Sdk`. Then, in `android/`, `./gradlew assembleDebug` puts the app into
   `app/build/outputs/apk/debug`.
-- `assembleDebug` builds the test version. It has a second icon, "BROWNOUT log", which shows how the last starts went, step by step, and which browser opened the
-  site. When the app does not open on somebody's phone, ask for a picture of it. The version for the store has neither.
+- `assembleDebug` builds the test version. It writes down how the last starts went, step by step, and which browser opened the site. With the phone on USB and USB debugging
+  on, `adb shell am start -n com.brownoutnights.app/.StartLogActivity` shows it, and `adb logcat -b crash` has the reason of a crash. The version for the store writes nothing down.
 - The site has to name the key that signed the app, in `client/public/.well-known/assetlinks.json`. `./gradlew signingReport` shows its
   SHA-256 fingerprint. Until that file is live, the app shows an address bar.
 - If the site moves to another address, change `strings.xml` and build again.
