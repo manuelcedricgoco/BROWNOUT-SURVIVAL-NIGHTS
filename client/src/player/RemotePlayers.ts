@@ -11,6 +11,7 @@ import {
 import { angleBetween, smoothing, turnTowards } from '../environment/interpolation';
 import type { SoftShadows } from '../environment/SoftShadows';
 import type { ModelLibrary } from '../models/ModelLibrary';
+import { shownName } from '../multiplayer/blocking';
 import type { VehiclePoses } from '../vehicles/VehiclePoses';
 import { NameTag } from './NameTag';
 import { Offset } from './Offset';
@@ -119,10 +120,8 @@ export class RemotePlayers {
       });
 
       const downed = player.status === 'downed';
-      tag.set(
-        downed ? `${player.displayName} is down` : player.displayName,
-        downed ? '#ff7a5c' : '#e9e2cf',
-      );
+      const name = shownName(sessionId, player);
+      tag.set(downed ? `${name} is down` : name, downed ? '#ff7a5c' : '#e9e2cf');
     });
     for (const [sessionId, { root, tag, body }] of this.views) {
       tag.update();

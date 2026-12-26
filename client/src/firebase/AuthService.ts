@@ -1,6 +1,8 @@
 import {
   createUserWithEmailAndPassword,
+  EmailAuthProvider,
   onAuthStateChanged,
+  reauthenticateWithCredential,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signOut,
@@ -26,6 +28,13 @@ export class AuthService {
 
   async resetPassword(email: string): Promise<void> {
     await sendPasswordResetEmail(this.auth, email);
+  }
+
+  /** Shows that it is really them, which the server wants to see before it deletes anything. */
+  async confirmPassword(password: string): Promise<void> {
+    const user = this.auth.currentUser;
+    if (!user?.email) throw new Error('You are not signed in.');
+    await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, password));
   }
 
   async logout(): Promise<void> {

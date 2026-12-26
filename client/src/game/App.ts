@@ -6,11 +6,17 @@ import { findHeldSeat, holdSeat, releaseSeat } from '../multiplayer/heldSeat';
 import { NetworkClient, type SurvivalRoomConnection } from '../multiplayer/NetworkClient';
 import { createAuthScreen } from '../ui/AuthScreen';
 import { ConnectionNotice } from '../ui/ConnectionNotice';
+import { createDeleteAccountScreen } from '../ui/DeleteAccountScreen';
 import { button, el } from '../ui/dom';
 import { createMenuScreen, type MenuScreen } from '../ui/MenuScreen';
 import { createProfileScreen } from '../ui/ProfileScreen';
 import { createResultsScreen, type MatchSummary } from '../ui/ResultsScreen';
+import { createTermsScreen } from '../ui/TermsScreen';
 import type { ClientConfig } from './config';
+import { acceptTerms, hasAcceptedTerms } from './terms';
+
+/** What the web page about deleting an account links to. */
+const DELETE_ACCOUNT = '#delete-account';
 
 /** Moves between screens: sign in, choose a name, menu, match, results. */
 export class App {
@@ -21,6 +27,8 @@ export class App {
   private user: User | null = null;
   /** Set while a logout that the player asked for on this page is under way. */
   private loggingOut = false;
+  /** What the login says after an account was deleted. */
+  private farewell = '';
   private endMatch: (() => void) | null = null;
   /** Ends the menu's live data. Set only while the menu is open or loading. */
   private stopWatching: (() => void) | null = null;
@@ -47,11 +55,16 @@ export class App {
       this.endMatch?.();
       this.endMatch = null;
       if (user) {
-        void this.returnToMatch(user);
+        this.welcome(user);
       } else {
         releaseSeat();
-        const notice = unexpected ? 'You have been logged out. Log in to play again.' : '';
-        this.show(createAuthScreen(this.auth, notice));
+        const wanted =
+          location.hash === DELETE_ACCOUNT && !this.farewell
+            ? 'Log in to delete your account.'
+            : '';
+        const notice = unexpected ? 'You have been logged out. Log in to play again.' : wanted;
+        this.show(createAuthScreen(this.auth, this.farewell || notice));
+        this.farewell = '';
       }
     });
   }
@@ -73,6 +86,41 @@ export class App {
     this.stopWatching = null;
     this.loggingOut = true;
     await this.auth.logout();
+  }
+
+  private welcome(user: User): void {
+    if (location.hash === DELETE_ACCOUNT) {
+      history.replaceState(null, '', location.pathname + location.search);
+      this.showDeletion(user);
+    } else if (hasAcceptedTerms()) {
+      void this.returnToMatch(user);
+    } else {
+      // Also for accounts that are older than the terms.
+      this.show(
+        createTermsScreen({
+          accept: () => {
+            acceptTerms();
+            this.welcome(user);
+          },
+          logout: () => void this.logout(),
+        }),
+      );
+    }
+  }
+
+  private showDeletion(user: User): void {
+    this.show(
+      createDeleteAccountScreen({
+        email: user.email ?? '',
+        deleteAccount: async (password) => {
+          await this.auth.confirmPassword(password);
+          await this.network.deleteAccount();
+          this.farewell = 'Your account was deleted, and everything we stored about you with it.';
+          await this.logout();
+        },
+        cancel: () => this.welcome(user),
+      }),
+    );
   }
 
   /** After a page reload, goes back into the match if the server still holds the place. */
@@ -126,6 +174,7 @@ export class App {
           join: async (request) => this.play(await this.network.join(request)),
           editName: () => this.showProfile(user, displayName),
           logout: () => void this.logout(),
+          deleteAccount: () => this.showDeletion(user),
         });
         menu.setMatches(matches);
         // Replacing the loading screen must not stop the listeners that feed the menu.

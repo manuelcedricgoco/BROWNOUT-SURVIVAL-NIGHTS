@@ -1,0 +1,74 @@
+:root {
+  color-scheme: dark;
+  font:
+    1rem/1.6 system-ui,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+}
+
+body {
+  max-width: 42rem;
+  margin: 0 auto;
+  padding: 1.5rem max(1.2rem, env(safe-area-inset-right)) 3rem
+    max(1.2rem, env(safe-area-inset-left));
+  background: #0b0d0c;
+  color: #ece6d8;
+}
+
+h1,
+h2 {
+  font-family: Bahnschrift, 'DIN Condensed', 'Roboto Condensed', 'Arial Narrow', sans-serif;
+  line-height: 1.2;
+}
+
+h1 {
+  margin: 1.5rem 0 0.3rem;
+  font-size: 2rem;
+}
+
+h2 {
+  margin: 2rem 0 0.5rem;
+  font-size: 1.35rem;
+}
+
+a {
+  color: #ffb347;
+}
+
+li {
+  margin: 0.4rem 0;
+}
+
+.date {
+  margin: 0;
+  color: #a39f90;
+}
+
+.action {
+  display: inline-block;
+  margin: 0.5rem 0;
+  padding: 0.6rem 1.2rem;
+  border-radius: 4px;
+  background: #ffb347;
+  color: #1b1204;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.contact {
+  font-weight: 600;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: 0.5rem 0.6rem 0.5rem 0;
+  border-bottom: 1px solid #2d342e;
+  text-align: left;
+  vertical-align: top;
+}

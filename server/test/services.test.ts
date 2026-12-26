@@ -64,9 +64,14 @@ describe('loadConfig', () => {
 
 describe('authenticate', () => {
   const services = (overrides: Partial<AuthenticationServices> = {}): AuthenticationServices => ({
-    verifyPlayer: (token) => Promise.resolve(token === 'good' ? { uid: 'u1' } : null),
+    verifyPlayer: (token) =>
+      Promise.resolve(token === 'good' ? { uid: 'u1', signedInAt: 0 } : null),
     loadPlayer: () =>
-      Promise.resolve({ displayName: 'Ana', progress: { ...EMPTY_CAMPAIGN_PROGRESS } }),
+      Promise.resolve({
+        displayName: 'Ana',
+        progress: { ...EMPTY_CAMPAIGN_PROGRESS },
+        blocked: ['u2'],
+      }),
     ...overrides,
   });
 
@@ -74,6 +79,7 @@ describe('authenticate', () => {
     await expect(authenticate('good', buildJoinOptions(), services())).resolves.toEqual({
       uid: 'u1',
       displayName: 'Ana',
+      blocked: ['u2'],
     });
   });
 

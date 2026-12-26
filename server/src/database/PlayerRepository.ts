@@ -11,6 +11,8 @@ import {
 export interface LoadedPlayer {
   readonly displayName: string;
   readonly progress: CampaignProgress;
+  /** UIDs of whom they have blocked. They must never reach a client. */
+  readonly blocked: readonly string[];
 }
 
 export class PlayerRepository {
@@ -26,13 +28,15 @@ export class PlayerRepository {
     const statsRef = db.collection(COLLECTIONS.playerStats).doc(uid);
     const progressRef = db.collection(COLLECTIONS.campaignProgress).doc(uid);
     const achievementsRef = db.collection(COLLECTIONS.achievements).doc(uid);
+    const blocksRef = db.collection(COLLECTIONS.blocks).doc(uid);
 
     return db.runTransaction(async (transaction) => {
-      const [user, stats, progress, achievements] = await transaction.getAll(
+      const [user, stats, progress, achievements, blocks] = await transaction.getAll(
         userRef,
         statsRef,
         progressRef,
         achievementsRef,
+        blocksRef,
       );
       const displayName = displayNameSchema.safeParse(user?.get('displayName'));
       if (!displayName.success) return null;
@@ -50,6 +54,7 @@ export class PlayerRepository {
           ...EMPTY_CAMPAIGN_PROGRESS,
           ...(progress?.data() as Partial<CampaignProgress> | undefined),
         },
+        blocked: (blocks?.get('uids') as string[] | undefined) ?? [],
       };
     });
   }

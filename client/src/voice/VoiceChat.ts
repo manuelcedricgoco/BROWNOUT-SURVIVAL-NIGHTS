@@ -56,6 +56,8 @@ export interface VoiceOptions {
   readonly players: () => ReadonlyMap<string, VoicePlayer>;
   /** Whether the server listens at the moment. */
   readonly isOnline: () => boolean;
+  /** False when one of the two has blocked the other. */
+  readonly mayTalk: (sessionId: string) => boolean;
   readonly announce: (switches: VoiceSwitches) => void;
   readonly signal: (to: string, signal: VoiceSignal) => void;
   /** Tells the server how loud the player is, for the dead. */
@@ -175,7 +177,7 @@ export class VoiceChat {
   receive(from: string, signal: VoiceSignal): void {
     const mate = this.options.players().get(from);
     // Answering gives away an address, so only who should be connected gets an answer.
-    if (this.disposed || !mate || !shareVoice(this.switches, mate)) return;
+    if (this.disposed || !mate || !this.wants(from, mate)) return;
     this.peerOf(from).receive(signal, performance.now());
   }
 
@@ -220,6 +222,11 @@ export class VoiceChat {
     return isOnline() && players().get(sessionId)?.connected === true;
   }
 
+  /** Whether there should be a connection with a teammate. */
+  private wants(id: string, mate: VoicePlayer): boolean {
+    return this.options.mayTalk(id) && shareVoice(this.switches, mate);
+  }
+
   private agree(question: NonNullable<typeof this.question>): boolean {
     const { informed, warned } = this.preferences;
     if (informed && (warned || question === 'speaker')) return true;
@@ -249,11 +256,12 @@ export class VoiceChat {
     const players = this.options.players();
     for (const [id, mate] of players) {
       if (id === this.options.sessionId || !mate.connected) continue;
-      if (shareVoice(this.switches, mate)) this.peerOf(id);
+      if (this.wants(id, mate)) this.peerOf(id);
     }
     for (const [id, entry] of this.peers) {
       const mate = players.get(id);
-      if (!mate) {
+      // Whoever was blocked is gone at once. A switch may go back on.
+      if (!mate || !this.options.mayTalk(id)) {
         this.hangUp(id);
         continue;
       }

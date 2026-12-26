@@ -11,6 +11,7 @@ import {
 import {
   attackSchema,
   authenticateSchema,
+  blockSchema,
   buildSchema,
   chooseTownSchema,
   ClientMessage,
@@ -26,6 +27,7 @@ import {
   RECONNECT_SECONDS,
   RESULTS_SECONDS,
   readyThrowSchema,
+  reportSchema,
   hornSchema,
   voiceLevelSchema,
   ServerMessage,
@@ -40,6 +42,7 @@ import {
   voiceSchema,
   voiceSignalSchema,
   type AttackPayload,
+  type BlockPayload,
   type BuildPayload,
   type ItemKind,
   type MatchResult,
@@ -47,6 +50,7 @@ import {
   type PlayerInput,
   type RecipeId,
   type RemovablePlace,
+  type ReportPayload,
   type ServerMessagePayloads,
   type SurvivalState,
   type VoiceLevel,
@@ -64,10 +68,13 @@ import {
 import { withRetry } from '../networking/retry.js';
 import { createRoomCode } from '../networking/roomCode.js';
 import type { PlayerSession } from '../players/PlayerSession.js';
+import { Safety, type BlockChange, type Report } from '../players/Safety.js';
 import { Simulation } from './Simulation.js';
 
 export interface RoomServices extends AuthenticationServices {
   readonly saveMatch: (result: MatchResult) => Promise<void>;
+  readonly saveReport: (report: Report) => Promise<void>;
+  readonly saveBlock: (change: BlockChange) => Promise<void>;
   readonly timeScale: number;
 }
 
@@ -96,8 +103,10 @@ export class SurvivalRoom extends Room<{ state: SurvivalState; client: SurvivalC
   private readonly reconnections = new Map<string, Deferred<Client>>();
   /** Clients that took a held place back but have not yet proved it is theirs. */
   private readonly unverified = new Map<string, SurvivalClient>();
+  private safety = new Safety(this.simulation.matchId, '');
   private startNight = 1;
   private saving: Promise<void> | null = null;
+  private savingBlocks: Promise<void> = Promise.resolve();
   private stopping = false;
 
   // Payloads are checked before a handler runs; a client that sends anything else is disconnected.
@@ -209,6 +218,25 @@ export class SurvivalRoom extends Room<{ state: SurvivalState; client: SurvivalC
         this.withSession(client, (session) => this.passOn(session, to, signal));
       },
     ),
+    [ClientMessage.Report]: validate(
+      reportSchema,
+      (client: SurvivalClient, { sessionId, reason }: ReportPayload) => {
+        if (this.unverified.has(client.sessionId)) return;
+        const report = this.safety.report(client.sessionId, sessionId, reason);
+        if (report) void this.saveReport(client, sessionId, report);
+      },
+    ),
+    [ClientMessage.Block]: validate(
+      blockSchema,
+      (client: SurvivalClient, { sessionId, on }: BlockPayload) => {
+        if (this.unverified.has(client.sessionId)) return;
+        const change = this.safety.block(client.sessionId, sessionId, on);
+        if (!change) return;
+        this.tellLimits();
+        // One after the other, or switching back and forth could be saved the wrong way round.
+        this.savingBlocks = this.savingBlocks.then(() => this.saveBlock(change));
+      },
+    ),
     [ClientMessage.StartMatch]: (client: Client) => {
       this.withSession(client, ({ sessionId }) =>
         this.simulation.start(sessionId, this.startNight),
@@ -225,6 +253,7 @@ export class SurvivalRoom extends Room<{ state: SurvivalState; client: SurvivalC
       const rooms = await matchMaker.query({ roomId: code });
       return rooms.length > 0;
     });
+    this.safety = new Safety(this.simulation.matchId, this.roomId);
     if (isPrivate) await this.setPrivate(true);
     this.setFixedTimestep(() => this.tick(), TICK_RATE);
   }
@@ -244,7 +273,11 @@ export class SurvivalRoom extends Room<{ state: SurvivalState; client: SurvivalC
       this.reconnections.get(existing.sessionId)?.reject(new Error('Replaced by a new connection'));
       this.unverified.get(existing.sessionId)?.leave(JoinErrorCode.Unauthenticated);
     }
-    this.simulation.addPlayer({ sessionId: client.sessionId, ...player });
+    const { sessionId } = client;
+    const { uid, displayName, blocked } = player;
+    this.simulation.addPlayer({ sessionId, uid, displayName });
+    this.safety.join({ sessionId, uid, displayName, blocked });
+    this.tellLimits();
   }
 
   override onDrop(client: SurvivalClient): void {
@@ -288,7 +321,7 @@ export class SurvivalRoom extends Room<{ state: SurvivalState; client: SurvivalC
 
   override async onDispose(): Promise<void> {
     // Covers matches everyone walked out of, and server shutdowns.
-    await this.saveResult();
+    await Promise.all([this.saveResult(), this.savingBlocks]);
   }
 
   private tick(): void {
@@ -358,6 +391,8 @@ export class SurvivalRoom extends Room<{ state: SurvivalState; client: SurvivalC
     }
     this.unverified.delete(client.sessionId);
     this.simulation.setConnected(client.sessionId, true);
+    // Their page may be a new one, which knows nothing yet.
+    this.tellLimits();
   }
 
   /** The same session can drop and return again while a check is still running. */
@@ -373,14 +408,53 @@ export class SurvivalRoom extends Room<{ state: SurvivalState; client: SurvivalC
 
   /**
    * Signals contain network addresses, so they only go to the one they are meant for, and only while both
-   * have voice chat on.
+   * have voice chat on and neither has blocked the other.
    */
   private passOn(from: PlayerSession, to: string, signal: VoiceSignal): void {
     const target = this.simulation.world.sessions.get(to);
     if (!target?.state.connected || to === from.sessionId) return;
     if (!shareVoice(from.state, target.state)) return;
+    if (!this.safety.mayTalk(from.sessionId, to)) return;
     const payload = { from: from.sessionId, signal };
     this.clients.getById(to)?.send(ServerMessage.VoiceSignal, payload);
+  }
+
+  /** Everybody hears only about themselves. Whom others have blocked is nobody's business. */
+  private tellLimits(): void {
+    for (const client of this.clients) {
+      if (this.unverified.has(client.sessionId)) continue;
+      client.send(ServerMessage.VoiceLimits, this.safety.limitsOf(client.sessionId));
+    }
+  }
+
+  private async saveReport(
+    client: SurvivalClient,
+    sessionId: string,
+    report: Report,
+  ): Promise<void> {
+    let saved = true;
+    try {
+      await SurvivalRoom.services.saveReport(report);
+      this.safety.reported(report.reporterUid, report.reportedUid);
+    } catch (error) {
+      saved = false;
+      console.error(`[room ${this.roomId}] A report was not saved:`, error);
+    }
+    client.send(ServerMessage.Reported, { sessionId, saved });
+  }
+
+  /** In this room it holds at once, whether or not it can be saved for the next. */
+  private async saveBlock(change: BlockChange): Promise<void> {
+    try {
+      await withRetry(() => SurvivalRoom.services.saveBlock(change), {
+        attempts: 3,
+        baseDelayMs: 500,
+        isFatal: () => false,
+        onRetry: () => undefined,
+      });
+    } catch (error) {
+      console.error(`[room ${this.roomId}] A block was not saved:`, error);
+    }
   }
 
   private withSession(client: Client, action: (session: PlayerSession) => void): void {

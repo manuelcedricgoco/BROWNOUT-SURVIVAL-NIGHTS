@@ -1,6 +1,7 @@
 import { FieldValue, type Firestore, type Timestamp } from 'firebase-admin/firestore';
 import {
   COLLECTIONS,
+  DELETED_PLAYER_NAME,
   EMPTY_CAMPAIGN_PROGRESS,
   EMPTY_PLAYER_STATS,
   type CampaignProgress,
@@ -18,7 +19,8 @@ export class MatchRepository {
 
   /**
    * Saves a finished match and every participant's totals in one transaction. Saving the same
-   * match again does nothing, so callers can retry safely.
+   * match again does nothing, so callers can retry safely. Whoever deleted their account since then is only
+   * counted, not named.
    */
   async save(result: MatchResult): Promise<void> {
     const problems = validateMatchResult(result);
@@ -36,11 +38,13 @@ export class MatchRepository {
       const loaded = await Promise.all(
         result.players.map(async (player) => {
           const refs = {
+            user: db.collection(COLLECTIONS.users).doc(player.uid),
             stats: db.collection(COLLECTIONS.playerStats).doc(player.uid),
             progress: db.collection(COLLECTIONS.campaignProgress).doc(player.uid),
             achievements: db.collection(COLLECTIONS.achievements).doc(player.uid),
           };
-          const [stats, progress, achievements] = await transaction.getAll(
+          const [user, stats, progress, achievements] = await transaction.getAll(
+            refs.user,
             refs.stats,
             refs.progress,
             refs.achievements,
@@ -48,6 +52,7 @@ export class MatchRepository {
           return {
             player,
             refs,
+            deleted: user?.exists !== true,
             stats: {
               ...EMPTY_PLAYER_STATS,
               ...(stats?.data() as Partial<PlayerStats> | undefined),
@@ -65,7 +70,8 @@ export class MatchRepository {
         }),
       );
 
-      for (const { player, refs, stats, progress, held } of loaded) {
+      for (const { player, refs, deleted, stats, progress, held } of loaded) {
+        if (deleted) continue;
         const nextStats = addToStats(stats, player, result.outcome === 'victory');
         const nextProgress = addToProgress(progress, player, result);
         transaction.set(refs.stats, nextStats);
@@ -83,7 +89,10 @@ export class MatchRepository {
       const { matchId: _matchId, ...rest } = result;
       const document: MatchHistoryDocument<FieldValue> = {
         ...rest,
-        participantUids: result.players.map((player) => player.uid),
+        players: loaded.map(({ player, deleted }) =>
+          deleted ? { ...player, uid: '', displayName: DELETED_PLAYER_NAME } : player,
+        ),
+        participantUids: loaded.filter(({ deleted }) => !deleted).map(({ player }) => player.uid),
         endedAt: FieldValue.serverTimestamp(),
       };
       transaction.set(matchRef, document);

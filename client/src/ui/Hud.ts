@@ -18,6 +18,7 @@ import {
 } from '@brownout/shared';
 import type { ItemIcons } from '../environment/ItemIcons';
 import { ammoOf } from '../inventory/weapons';
+import { shownName } from '../multiplayer/blocking';
 import type { PerformanceReport } from '../scenes/TownScene';
 import type { BuildView } from '../survival/Building';
 import { currentObjectives, duskWarning } from '../survival/objectives';
@@ -444,7 +445,7 @@ export class Hud {
     const key = JSON.stringify(
       players.map(([id, player]) => [
         id,
-        player.displayName,
+        shownName(id, player),
         teammateStatus(player),
         player.microphone,
         speaking.has(id),
@@ -455,16 +456,17 @@ export class Hud {
     this.team.replaceChildren(
       ...players.map(([id, player]) => {
         const status = teammateStatus(player);
+        const name = shownName(id, player);
         const life = el('i');
         life.style.transform = `scaleX(${player.status === 'alive' ? player.health / PLAYER_MAX_HEALTH : 0})`;
         return el(
           'li',
           {
             class: player.connected ? player.status : 'offline',
-            attributes: { title: `${player.displayName}: ${status}` },
+            attributes: { title: `${name}: ${status}` },
           },
           [
-            el('span', { class: 'name', text: player.displayName }),
+            el('span', { class: 'name', text: name }),
             player.microphone && player.connected ? voiceMark(speaking.has(id)) : null,
             el('span', { class: 'life', attributes: { role: 'img', 'aria-label': status } }, [
               life,

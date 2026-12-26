@@ -20,6 +20,7 @@ import {
   type VehicleKind,
   type VehicleView,
 } from '@brownout/shared';
+import { shownName } from '../multiplayer/blocking';
 import { lockedThing } from '../survival/locks';
 import { onMap } from './mapPicture';
 
@@ -136,7 +137,7 @@ export function mapMarks(
     if (id === sessionId || player.status === 'dead' || !player.connected) continue;
     marks.push({
       kind: 'teammate',
-      name: player.displayName,
+      name: shownName(id, player),
       ...onMap(player),
       yaw: player.yaw,
       ...(calling.has(id) && { calling: true }),

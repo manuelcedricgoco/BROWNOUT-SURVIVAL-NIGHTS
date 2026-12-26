@@ -28,6 +28,7 @@ export * from './constants/player.js';
 export * from './constants/recipes.js';
 export * from './constants/roofs.js';
 export * from './constants/safehouse.js';
+export * from './constants/safety.js';
 export * from './constants/throwing.js';
 export * from './constants/vehicles.js';
 export * from './constants/weapons.js';

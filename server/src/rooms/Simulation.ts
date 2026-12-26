@@ -66,7 +66,7 @@ export class Simulation {
   private readonly ramming: RammingSystem;
   private readonly spawner: SpawnDirector;
   private readonly timeScale: number;
-  private readonly matchId = randomUUID();
+  readonly matchId = randomUUID();
 
   constructor(options: { timeScale?: number; random?: () => number } = {}) {
     this.timeScale = options.timeScale ?? 1;

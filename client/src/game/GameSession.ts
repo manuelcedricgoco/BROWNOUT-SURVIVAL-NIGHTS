@@ -30,6 +30,7 @@ import { DesktopControls } from '../controls/DesktopControls';
 import { TouchControls } from '../controls/TouchControls';
 import { listenForVoiceKeys } from '../controls/VoiceKeys';
 import { ammoOf, healingSlot, nextWeaponSlot, slotWith } from '../inventory/weapons';
+import { mayTalk, shownName } from '../multiplayer/blocking';
 import { ConnectionMonitor } from '../multiplayer/ConnectionMonitor';
 import { followState, type SurvivalRoomConnection } from '../multiplayer/NetworkClient';
 import { FallWatch } from '../player/FallWatch';
@@ -53,6 +54,7 @@ import { MapPanel } from '../ui/IslandMap';
 import { KeypadPanel } from '../ui/KeypadPanel';
 import { LobbyPanel } from '../ui/LobbyPanel';
 import { PauseMenu } from '../ui/PauseMenu';
+import { PlayerList } from '../ui/PlayerList';
 import { QuickBar } from '../ui/QuickBar';
 import type { MatchSummary } from '../ui/ResultsScreen';
 import { VoiceBar } from '../ui/VoiceBar';
@@ -112,6 +114,7 @@ export class GameSession {
   private readonly map: MapPanel;
   private readonly keypad: KeypadPanel;
   private readonly menu: PauseMenu;
+  private readonly people: PlayerList;
   private readonly voice: VoiceChat;
   private readonly voiceBar: VoiceBar;
   private readonly listeners = new AbortController();
@@ -208,6 +211,7 @@ export class GameSession {
       sessionId: room.sessionId,
       players: () => room.state.players ?? new Map(),
       isOnline: () => this.connected,
+      mayTalk,
       announce: (switches) => room.send(ClientMessage.Voice, switches),
       signal: (to, signal) => room.send(ClientMessage.VoiceSignal, { to, signal }),
       tellLevel: (level) => room.send(ClientMessage.VoiceLevel, { level }),
@@ -219,10 +223,15 @@ export class GameSession {
       answer: (agreed) => voice.answerQuestion(agreed),
       retry: () => voice.retry(),
     });
+    this.people = new PlayerList({
+      report: (sessionId, reason) => room.send(ClientMessage.Report, { sessionId, reason }),
+      block: (sessionId, on) => room.send(ClientMessage.Block, { sessionId, on }),
+    });
     const settings = loadSettings();
     this.menu = new PauseMenu({
       settings,
       voice: this.voiceBar.root,
+      players: this.people.root,
       attracts: voice.attracts,
       setAttracts: (attracts) => voice.setAttracts(attracts),
       changeSettings: (changed) => {
@@ -345,7 +354,7 @@ export class GameSession {
       const [caller, me] = [players.get(sessionId), players.get(room.sessionId)];
       if (!caller || !me || Math.hypot(me.x - x, me.z - z) > SHOUT_DISTANCE) return;
       this.sounds.play('shout', { x, z });
-      this.hud.showToast(`${caller.displayName} shouts`);
+      this.hud.showToast(`${shownName(sessionId, caller)} shouts`);
       this.map.showCall(sessionId);
     });
     this.on(ServerMessage.ZombieDied, ({ zombieId, kind, killerSessionId }) => {
@@ -373,10 +382,11 @@ export class GameSession {
       this.hud.showToast('An alarm! The dead hear it.', 4000);
     });
     this.on(ServerMessage.VoiceSignal, ({ from, signal }) => this.voice.receive(from, signal));
+    this.on(ServerMessage.Reported, (answer) => this.people.answer(answer));
     this.on(ServerMessage.MatchEnded, (summary) => {
       this.leaving = true;
       void room.leave();
-      this.finish({ summary });
+      this.finish({ summary: { ...summary, players: this.people.hide(summary.players) } });
     });
 
     // A timer and not the render loop, which stops while the page is hidden.
@@ -475,6 +485,7 @@ export class GameSession {
 
     const heard = this.voice.view;
     this.voiceBar.update(heard, this.menu.isOpen);
+    this.people.update(state.players.entries(), sessionId);
     const inLobby = state.phase === 'lobby';
     this.lobby.root.hidden = !inLobby || this.menu.isOpen;
     if (inLobby) this.lobby.update(state, heard.speaking);
@@ -494,7 +505,7 @@ export class GameSession {
         (server.vehicle === '' ? 0 : (state.vehicles.get(server.vehicle)?.speed ?? 0)),
       connected: online,
       ping: this.connection.ping,
-      spectating: watched === null ? null : (state.players.get(watched)?.displayName ?? null),
+      spectating: watched !== null && seenBy ? shownName(watched, seenBy) : null,
       needsClick:
         this.device instanceof DesktopControls &&
         !this.device.captured &&

@@ -49,6 +49,10 @@ export const ClientMessage = {
   Voice: 'voice',
   /** Helps two browsers find each other for voice chat. */
   VoiceSignal: 'voiceSignal',
+  /** Tells whoever runs the game about another player. */
+  Report: 'report',
+  /** Ends voice chat with another player for good, or allows it again. */
+  Block: 'block',
 } as const;
 export type ClientMessageType = (typeof ClientMessage)[keyof typeof ClientMessage];
 
@@ -68,7 +72,18 @@ export const ServerMessage = {
   AlarmRaised: 'alarmRaised',
   MatchEnded: 'matchEnded',
   VoiceSignal: 'voiceSignal',
+  /** Whether a report was saved, only to whoever sent it. */
+  Reported: 'reported',
+  VoiceLimits: 'voiceLimits',
 } as const;
+
+/** Session IDs, which each player only hears about themselves. */
+export interface VoiceLimits {
+  /** Whom they have blocked. */
+  readonly blocked: readonly string[];
+  /** With whom they have no voice chat, whichever of the two wants it so. */
+  readonly apart: readonly string[];
+}
 
 export interface ServerMessagePayloads {
   /** `wood` when the blade went into a tree. */
@@ -100,6 +115,8 @@ export interface ServerMessagePayloads {
   [ServerMessage.PinRefused]: { triesLeft: number; pause: number };
   [ServerMessage.AlarmRaised]: { x: number; z: number };
   [ServerMessage.VoiceSignal]: { from: string; signal: VoiceSignal };
+  [ServerMessage.Reported]: { sessionId: string; saved: boolean };
+  [ServerMessage.VoiceLimits]: VoiceLimits;
   [ServerMessage.MatchEnded]: Omit<MatchResult, 'players'> & {
     players: Omit<MatchResult['players'][number], 'uid'>[];
   };

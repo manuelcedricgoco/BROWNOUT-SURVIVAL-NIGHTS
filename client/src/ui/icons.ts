@@ -86,6 +86,8 @@ const PATHS = {
   play: 'M7.5 4.5 19 12 7.5 19.5z',
   fullScreen: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
   keys: 'M3 6.5h18v11H3zM6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M7.5 14h9',
+  flag: 'M5.5 21V3.5M5.5 4.5h12l-2.8 4.2 2.8 4.3h-12',
+  block: 'M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM6 6l12 12',
   copy: 'M8.5 8.5h11v12h-11zM15.5 8.5v-5h-11v12h4',
 } as const;
 

@@ -299,7 +299,7 @@ it('saves a finished match for every player exactly once', async () => {
 
 it('does not count a repeated save twice and rejects impossible results', async () => {
   const repository = new MatchRepository(firestore());
-  const uid = `player-${crypto.randomUUID()}`;
+  const { uid } = await signUp('Dan');
   const result: MatchResult = {
     matchId: crypto.randomUUID(),
     outcome: 'defeat',

@@ -3,10 +3,14 @@ import { matchMaker, Server } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import { SURVIVAL_ROOM } from '@brownout/shared';
 import type { ServerConfig } from './config.js';
+import { AccountRepository } from './database/AccountRepository.js';
 import { MatchRepository } from './database/MatchRepository.js';
 import { PlayerRepository } from './database/PlayerRepository.js';
+import { SafetyRepository } from './database/SafetyRepository.js';
 import { initializeFirebase } from './firebase/admin.js';
+import { deleteLogin } from './firebase/deleteLogin.js';
 import { createPlayerVerifier } from './firebase/verifyPlayer.js';
+import { addAccountRoute } from './networking/deleteAccount.js';
 import { isOriginAllowed } from './networking/origins.js';
 import { SurvivalRoom } from './rooms/SurvivalRoom.js';
 
@@ -14,21 +18,26 @@ export function createGameServer(config: ServerConfig, http = createServer()): S
   const { auth, firestore } = initializeFirebase(config);
   const players = new PlayerRepository(firestore);
   const matches = new MatchRepository(firestore);
+  const safety = new SafetyRepository(firestore);
+  const accounts = new AccountRepository(firestore);
+  const verifyPlayer = createPlayerVerifier(auth);
 
   SurvivalRoom.services = {
-    verifyPlayer: createPlayerVerifier(auth),
+    verifyPlayer,
     loadPlayer: (uid) => players.loadForMatch(uid),
     saveMatch: (result) => matches.save(result),
+    saveReport: (report) => safety.saveReport(report),
+    saveBlock: (change) => safety.saveBlock(change),
     timeScale: config.timeScale,
   };
 
   // Matchmaking runs over HTTP, so browsers enforce this through CORS.
-  matchMaker.controller.getCorsHeaders = (headers) => {
-    const origin = headers.get('origin');
+  const corsHeaders = (origin: string | null): Record<string, string> => {
     const allowed =
       origin !== null && isOriginAllowed(origin, config) ? origin : config.allowedOrigins[0];
     return { 'Access-Control-Allow-Origin': allowed ?? '*', Vary: 'Origin' };
   };
+  matchMaker.controller.getCorsHeaders = (headers) => corsHeaders(headers.get('origin'));
 
   const server = new Server({
     greet: false,
@@ -46,6 +55,15 @@ export function createGameServer(config: ServerConfig, http = createServer()): S
       app.get('/health', (_request, response) => {
         response.json({ status: 'ok' });
       });
+      addAccountRoute(
+        app,
+        {
+          verifyPlayer,
+          deleteData: (uid) => accounts.delete(uid),
+          deleteLogin: (uid) => deleteLogin(auth, uid),
+        },
+        corsHeaders,
+      );
     },
   });
 

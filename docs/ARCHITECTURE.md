@@ -191,6 +191,7 @@ development PC. A unit test guards this. With 90 zombies around eight players an
 | Faking results or statistics             | Clients never report results, and rules make those documents read-only      |
 | Rejoining to heal, revive or restock     | The player's previous state is restored                                     |
 | Collecting players' IP addresses         | A browser only answers calls while its own voice chat is on, after a notice |
+| Insulting others by voice or by name     | Players block and report each other; blocks hold in every later room        |
 | Another website using a player's browser | Origin checked for both HTTP and WebSocket requests                         |
 
 Known limits: a modified client can still see replicated state (wallhack) or aim automatically.
@@ -212,6 +213,16 @@ A player who returns after that joins with the room code and gets their previous
 When everyone leaves, or the server shuts down, a match that reached
 nightfall is saved as `abandoned`. A stopping server freezes its matches first: players are disconnected one
 by one, and the last to go may be down, which must not count as a defeat.
+
+## Accounts and safety
+
+- **Blocks and reports** are kept by `Safety` in `server/src/players`, which knows people by their account. Leaving and coming back therefore changes nothing. It is loaded with
+  the profile when somebody joins, and nothing is read during a match.
+- **Names of other players** are only shown through `shownName` in `client/src/multiplayer/blocking.ts`.
+- **Deleting an account** is done by the server, over HTTP and not in a room: `server/src/networking/deleteAccount.ts`. See [DATABASE.md](DATABASE.md#deleting-an-account).
+- **The terms** are accepted once on every device (`client/src/game/terms.ts`), when an account is made or after the next login.
+
+The [design](superpowers/specs/2026-12-26-accounts-and-safety-design.md) says why it is done this way.
 
 ## Voice chat
 

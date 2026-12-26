@@ -217,7 +217,7 @@ Checked in December 2026: [Firestore quotas](https://firebase.google.com/docs/fi
 
 | Limit                           | For this game                                                     |
 | ------------------------------- | ----------------------------------------------------------------- |
-| 50,000 reads a day              | About 300 matches with eight players. This is the first limit     |
+| 50,000 reads a day              | About 280 matches with eight players. This is the first limit     |
 | 20,000 writes a day             | About 800 matches with eight players                              |
 | 1 GiB stored                    | Hundreds of thousands of matches                                  |
 | 3,000 players signing in a day  | Far more than one free game server can hold                       |
@@ -240,17 +240,30 @@ With the phone on the same network, and `192.168.1.10` replaced by your computer
 ## The Android app
 
 `android/` holds a small app that opens the live site full screen and sideways, in the phone's own browser but without its bars (a
-[Trusted Web Activity](https://developer.chrome.com/docs/android/trusted-web-activity)). It has no code of its own and updates with the site. The
+[Trusted Web Activity](https://developer.chrome.com/docs/android/trusted-web-activity)). It updates with the site, and only its test version has code of its own. The
 [design](superpowers/specs/2026-12-26-android-app-design.md) says why.
 
 - Building needs Java 17 or later and the Android SDK with `platforms;android-36` and `build-tools;36.0.0`. Its folder goes into `android/local.properties`,
   which is not committed: `sdk.dir=C:/Users/you/Android/Sdk`. Then, in `android/`, `./gradlew assembleDebug` puts the app into
   `app/build/outputs/apk/debug`.
+- `assembleDebug` builds the test version. It has a second icon, "BROWNOUT log", which shows how the last starts went, step by step, and which browser opened the
+  site. When the app does not open on somebody's phone, ask for a picture of it. The version for the store has neither.
 - The site has to name the key that signed the app, in `client/public/.well-known/assetlinks.json`. `./gradlew signingReport` shows its
   SHA-256 fingerprint. Until that file is live, the app shows an address bar.
 - If the site moves to another address, change `strings.xml` and build again.
 - Raise `versionCode` for every upload to Google Play. Never commit a key, and keep a copy of the one for uploads somewhere safe.
 - `npm run icons` draws the icons for `manifest.webmanifest`. A changed bolt also has to be changed in `android/app/src/main/res/drawable`.
+
+## Reports, contact and terms
+
+- **Reading reports.** In the Firebase console, open **Firestore Database > Data > reports**. Nothing tells you when one arrives, so look there regularly. Google
+  Play expects that something is done about them.
+- **Banning.** Copy `reportedUid` and find it under **Authentication > Users**. **Disable account** keeps them out of every
+  room from then on. A match they are already in goes on until they leave it. A name can be changed in `users/{uid}`.
+- **Contact address.** `privacy.html`, `terms.html` and `delete-account.html` in `client/public` name an address for questions. Use one that belongs to the game,
+  because everybody can read it.
+- **Changing the terms or the privacy policy.** Change the date in the page and `TERMS_VERSION` in `client/src/game/terms.ts`. Then every player is asked again.
+- **For Google Play:** the privacy policy is at `/privacy.html`, the page for deleting an account at `/delete-account.html`.
 
 ## Troubleshooting
 
@@ -293,3 +306,5 @@ With the phone on the same network, and `192.168.1.10` replaced by your computer
 - [ ] `git log --all --name-only -- "*.json" "*.env*"` shows no key and no `.env`
 - [ ] The game server runs on a plan that does not sleep or restart at will
 - [ ] A match has been played to its end on a real Android phone
+- [ ] The three pages name a contact address: `git grep "will be added here" client/public` finds nothing
+- [ ] Somebody looks at the reports regularly

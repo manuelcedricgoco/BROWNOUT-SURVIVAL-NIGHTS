@@ -118,6 +118,8 @@ class FakeRoom {
   readonly players = new Map<string, Mate>();
   readonly chats = new Map<string, VoiceChat>();
   readonly online = new Set<string>();
+  /** Pairs of whom one has blocked the other, as "ana ben". */
+  readonly apart = new Set<string>();
   announcements = 0;
   signals = 0;
 
@@ -138,6 +140,7 @@ class FakeRoom {
       sessionId: id,
       players: () => this.players,
       isOnline: () => this.online.has(id),
+      mayTalk: (other) => !this.apart.has([id, other].sort().join(' ')),
       announce: (switches) => {
         this.announcements += 1;
         const player = this.players.get(id);
@@ -304,6 +307,37 @@ describe('switching', () => {
     expect(ana.sent).toEqual([null]);
     expect(ana.device.last.stopped).toBe(true);
     expect(ana.connections).toHaveLength(1);
+  });
+});
+
+describe('blocking', () => {
+  it('ends the call at once, leaves the others alone, and brings it back when it is taken back', async () => {
+    const [ana, ben, cora] = ['ana', 'ben', 'cora'].map((id) => room.join(id, undefined, both));
+    await pass(3000);
+    expect([ana, ben, cora].map((one) => one?.sent.length)).toEqual([2, 2, 2]);
+    room.apart.add('ana ben');
+    await pass(300);
+    expect([ana, ben, cora].map((one) => one?.sent.length)).toEqual([1, 1, 2]);
+    // Nothing keeps trying, and nobody is told that a network is to blame.
+    const { signals } = room;
+    await pass(60_000);
+    expect(room.signals).toBe(signals);
+    expect(ana?.chat.view.unreachable).toEqual([]);
+    expect(ben?.chat.view.unreachable).toEqual([]);
+
+    room.apart.clear();
+    await pass(5000);
+    expect([ana, ben, cora].map((one) => one?.sent.length)).toEqual([2, 2, 2]);
+  });
+
+  it('does not answer whoever calls anyway, because an answer has an address in it', async () => {
+    room.apart.add('ana ben');
+    const ana = room.join('ana', undefined, both);
+    await pass(300);
+    room.players.set('ben', { displayName: 'ben', connected: true, ...both });
+    ana.chat.receive('ben', { type: 'offer', call: 1, sdp: 'sdp-x' });
+    await pass(3000);
+    expect(ana.connections).toHaveLength(0);
   });
 });
 
@@ -486,6 +520,7 @@ describe('the dead', () => {
       sessionId: 'ana',
       players: () => players,
       isOnline: () => true,
+      mayTalk: () => true,
       announce: vi.fn(),
       signal: vi.fn(),
       tellLevel: vi.fn(),

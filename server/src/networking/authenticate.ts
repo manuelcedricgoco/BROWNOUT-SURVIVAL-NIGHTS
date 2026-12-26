@@ -10,13 +10,17 @@ import type { PlayerVerifier } from '../firebase/verifyPlayer.js';
 export interface AuthenticatedPlayer {
   readonly uid: string;
   readonly displayName: string;
+  /** UIDs, for the server only. */
+  readonly blocked: readonly string[];
 }
 
 export interface AuthenticationServices {
   readonly verifyPlayer: PlayerVerifier;
-  readonly loadPlayer: (
-    uid: string,
-  ) => Promise<{ displayName: string; progress: CampaignProgress } | null>;
+  readonly loadPlayer: (uid: string) => Promise<{
+    displayName: string;
+    progress: CampaignProgress;
+    blocked: readonly string[];
+  } | null>;
 }
 
 /**
@@ -43,7 +47,7 @@ export async function authenticate(
   if (parsed.data.startNight > player.progress.highestNightSurvived + 1) {
     throw new ServerError(JoinErrorCode.Forbidden, 'You have not unlocked that night yet.');
   }
-  return { uid: verified.uid, displayName: player.displayName };
+  return { uid: verified.uid, displayName: player.displayName, blocked: player.blocked };
 }
 
 /** Hides internal failures from players while keeping them in the server log. */

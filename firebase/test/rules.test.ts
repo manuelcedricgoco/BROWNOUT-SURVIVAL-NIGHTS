@@ -45,6 +45,8 @@ beforeEach(async () => {
     await setDoc(doc(db, 'campaignProgress/ana'), { highestNightSurvived: 1 });
     await setDoc(doc(db, 'achievements/ana'), { unlocked: {} });
     await setDoc(doc(db, 'matchHistory/m1'), { participantUids: ['ana'], outcome: 'defeat' });
+    await setDoc(doc(db, 'reports/r1'), { reporterUid: 'ana', reportedUid: 'ben' });
+    await setDoc(doc(db, 'blocks/ana'), { uids: ['ben'] });
   });
 });
 
@@ -135,6 +137,15 @@ describe('matchHistory', () => {
     await assertFails(setDoc(doc(as('ana'), 'matchHistory/m2'), { participantUids: ['ana'] }));
     await assertFails(updateDoc(doc(as('ana'), 'matchHistory/m1'), { outcome: 'victory' }));
   });
+});
+
+it('keeps reports and blocks to the server, because they name other accounts', async () => {
+  for (const uid of ['ana', 'ben']) {
+    await assertFails(getDoc(doc(as(uid), 'reports/r1')));
+    await assertFails(getDoc(doc(as(uid), 'blocks/ana')));
+    await assertFails(setDoc(doc(as(uid), `blocks/${uid}`), { uids: [] }));
+    await assertFails(setDoc(doc(as(uid), 'reports/r2'), { reporterUid: uid }));
+  }
 });
 
 it('denies collections the rules do not mention', async () => {

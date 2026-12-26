@@ -313,6 +313,37 @@ button.primary {
   font-weight: 600;
 }
 
+button.destructive {
+  background: var(--blood);
+  border-color: var(--blood);
+  color: #fff;
+  font-weight: 600;
+}
+
+/* For what is seldom needed and should not be hit by accident. */
+button.link {
+  align-self: center;
+  min-height: 2.25rem;
+  border-color: transparent;
+  color: var(--muted);
+  text-decoration: underline;
+}
+
+a {
+  color: var(--lamp);
+}
+
+.legal {
+  display: flex;
+  justify-content: center;
+  gap: 1.5rem;
+  font-size: 0.9rem;
+}
+
+.legal a {
+  padding: 0.4rem;
+}
+
 button:disabled {
   opacity: 0.5;
   cursor: default;
@@ -351,7 +382,13 @@ button:disabled {
   min-height: 2.75rem;
 }
 
+.consent {
+  align-items: flex-start;
+  max-width: 100%;
+}
+
 .check input {
+  flex: none;
   width: 1.3rem;
   min-height: 1.3rem;
   margin: 0;
@@ -1138,6 +1175,49 @@ td:first-child {
   from {
     opacity: 1;
   }
+}
+
+/* Everybody else in the room, to report or to block. */
+.people {
+  display: grid;
+  gap: 0.3rem;
+  list-style: none;
+}
+
+.people li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.pause h3 {
+  margin: 0 0 0.3rem;
+  font-size: 1rem;
+}
+
+.people .name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.people .left .name {
+  color: var(--muted);
+}
+
+.people [aria-pressed='true'] {
+  border-color: var(--blood);
+  color: #ff8d78;
+}
+
+.people .reasons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.4rem;
+  width: 100%;
+  padding-bottom: 0.6rem;
 }
 
 .lobby,

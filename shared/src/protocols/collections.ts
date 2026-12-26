@@ -5,4 +5,7 @@ export const COLLECTIONS = {
   campaignProgress: 'campaignProgress',
   achievements: 'achievements',
   matchHistory: 'matchHistory',
+  /** Only the server reads and writes these two. */
+  reports: 'reports',
+  blocks: 'blocks',
 } as const;

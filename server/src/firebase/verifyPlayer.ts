@@ -2,6 +2,8 @@ import type { Auth } from 'firebase-admin/auth';
 
 export interface VerifiedPlayer {
   readonly uid: string;
+  /** When they last typed their password, in seconds since 1970. */
+  readonly signedInAt: number;
 }
 
 export type PlayerVerifier = (idToken: string) => Promise<VerifiedPlayer | null>;
@@ -12,7 +14,7 @@ export function createPlayerVerifier(auth: Auth): PlayerVerifier {
     if (!idToken) return null;
     try {
       const token = await auth.verifyIdToken(idToken, true);
-      return { uid: token.uid };
+      return { uid: token.uid, signedInAt: token.auth_time };
     } catch (error) {
       if (isAuthError(error)) return null;
       throw error;

@@ -5,10 +5,15 @@ Clients use [`@colyseus/sdk`](https://docs.colyseus.io). Message names and paylo
 
 ## HTTP
 
-| Route               | Purpose                                                                           |
-| ------------------- | --------------------------------------------------------------------------------- |
-| `GET /health`       | Returns `{"status":"ok"}`. For hosting health checks and to wake a sleeping host. |
-| `POST /matchmake/*` | Used by the Colyseus SDK. Needs `Authorization: Bearer <Firebase ID token>`.      |
+| Route                  | Purpose                                                                                  |
+| ---------------------- | ---------------------------------------------------------------------------------------- |
+| `GET /health`          | Returns `{"status":"ok"}`. For hosting health checks and to wake a sleeping host.        |
+| `POST /matchmake/*`    | Used by the Colyseus SDK. Needs `Authorization: Bearer <Firebase ID token>`.             |
+| `POST /account/delete` | Deletes the account of the ID token in the same header, with everything stored about it. |
+
+Deleting an account answers 204 when it is done, 401 without a valid token, 403 when the login behind the token is older than five
+minutes, and 503 when Firebase could not be reached. The client therefore asks for the password first, which gives it a fresh login.
+Whatever fails half-way can be repeated, because the login itself is deleted last.
 
 ## Joining
 
@@ -50,32 +55,34 @@ that are full or gone. The client treats 500 to 504 without such a body as a hos
 
 ## Client to server
 
-| Message            | Payload                                                     | Notes                                                                 |
-| ------------------ | ----------------------------------------------------------- | --------------------------------------------------------------------- |
-| `input`            | `{ seq, moveX, moveZ, yaw, pitch, sprint, jump, interact }` | One per 50 ms tick, `seq` increasing                                  |
-| `attack`           | `{ yaw, pitch }`                                            | Uses the weapon in hand, or throws what is ready                      |
-| `readyThrow`       | `{ slot }`                                                  | Takes one piece in hand to throw; `null` puts it away                 |
-| `shout`            | none                                                        | Every 3 seconds, also when down                                       |
-| `horn`             | `{ on }`                                                    | From the driver, when the button goes down or up                      |
-| `voiceLevel`       | `{ level }`                                                 | `quiet`, `talking` or `shouting`, only when it changes                |
-| `reload`           | none                                                        | A driver pours fuel into the tank instead                             |
-| `useSlot`          | `{ slot }`                                                  | Holds, consumes or puts on what is in it                              |
-| `moveSlot`         | `{ from, to }`                                              | Stacks onto the same item, or trades places                           |
-| `dropSlot`         | `{ slot }`                                                  | Leaves one bundle on the ground                                       |
-| `storeSlot`        | `{ slot }`                                                  | The whole slot, at the stash, a trunk or an open container            |
-| `takeItem`         | `{ item }`                                                  | One bundle, from the same places                                      |
-| `takeAll`          | none                                                        | Whatever fits, from a trunk or an open container                      |
-| `enterPin`         | `{ code }`                                                  | Four digits, at the keypad one stands at                              |
-| `takeOff`          | `{ place }`                                                 | `vest` or `clothing`, into a free slot                                |
-| `craft`            | `{ recipe }`                                                | At the crafting table, one at a time                                  |
-| `build`            | `{ what, turn }`                                            | A part, a house or `takeDown`, and 0 to 3 quarter turns; `null` stops |
-| `toggleFlashlight` | none                                                        |                                                                       |
-| `setReady`         | `{ ready }`                                                 | In the lobby                                                          |
-| `chooseTown`       | `{ town }`                                                  | Host only, in the lobby: one of six towns                             |
-| `startMatch`       | none                                                        | Host only, once the others are ready                                  |
-| `authenticate`     | `{ idToken }`                                               | First message after a reconnection                                    |
-| `voice`            | `{ microphone, speaker }`                                   | What voice chat of this player is doing now                           |
-| `voiceSignal`      | `{ to, signal }`                                            | Sets up a call; `to` is a session ID                                  |
+| Message            | Payload                                                     | Notes                                                                                  |
+| ------------------ | ----------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `input`            | `{ seq, moveX, moveZ, yaw, pitch, sprint, jump, interact }` | One per 50 ms tick, `seq` increasing                                                   |
+| `attack`           | `{ yaw, pitch }`                                            | Uses the weapon in hand, or throws what is ready                                       |
+| `readyThrow`       | `{ slot }`                                                  | Takes one piece in hand to throw; `null` puts it away                                  |
+| `shout`            | none                                                        | Every 3 seconds, also when down                                                        |
+| `horn`             | `{ on }`                                                    | From the driver, when the button goes down or up                                       |
+| `voiceLevel`       | `{ level }`                                                 | `quiet`, `talking` or `shouting`, only when it changes                                 |
+| `reload`           | none                                                        | A driver pours fuel into the tank instead                                              |
+| `useSlot`          | `{ slot }`                                                  | Holds, consumes or puts on what is in it                                               |
+| `moveSlot`         | `{ from, to }`                                              | Stacks onto the same item, or trades places                                            |
+| `dropSlot`         | `{ slot }`                                                  | Leaves one bundle on the ground                                                        |
+| `storeSlot`        | `{ slot }`                                                  | The whole slot, at the stash, a trunk or an open container                             |
+| `takeItem`         | `{ item }`                                                  | One bundle, from the same places                                                       |
+| `takeAll`          | none                                                        | Whatever fits, from a trunk or an open container                                       |
+| `enterPin`         | `{ code }`                                                  | Four digits, at the keypad one stands at                                               |
+| `takeOff`          | `{ place }`                                                 | `vest` or `clothing`, into a free slot                                                 |
+| `craft`            | `{ recipe }`                                                | At the crafting table, one at a time                                                   |
+| `build`            | `{ what, turn }`                                            | A part, a house or `takeDown`, and 0 to 3 quarter turns; `null` stops                  |
+| `toggleFlashlight` | none                                                        |                                                                                        |
+| `setReady`         | `{ ready }`                                                 | In the lobby                                                                           |
+| `chooseTown`       | `{ town }`                                                  | Host only, in the lobby: one of six towns                                              |
+| `startMatch`       | none                                                        | Host only, once the others are ready                                                   |
+| `authenticate`     | `{ idToken }`                                               | First message after a reconnection                                                     |
+| `voice`            | `{ microphone, speaker }`                                   | What voice chat of this player is doing now                                            |
+| `voiceSignal`      | `{ to, signal }`                                            | Sets up a call; `to` is a session ID                                                   |
+| `report`           | `{ sessionId, reason }`                                     | One of `REPORT_REASONS`, once about each player in a room, also about someone who left |
+| `block`            | `{ sessionId, on }`                                         | Blocks a player for good, or takes it back                                             |
 
 `moveX` and `moveZ` are -1 to 1, relative to where the player faces. Angles are radians: yaw 0 faces
 north (+z) and turns towards east (+x); positive pitch looks down. Slots are 0 to 41: quick slots first, then
@@ -100,6 +107,8 @@ Actions that are valid but not possible now, such as reloading a full magazine, 
 | `alarmRaised`     | `{ x, z }`                                 | Everyone                        |
 | `matchEnded`      | Match result without UIDs                  | Everyone                        |
 | `voiceSignal`     | `{ from, signal }`                         | The one player it was meant for |
+| `reported`        | `{ sessionId, saved }`                     | Whoever sent the report         |
+| `voiceLimits`     | `{ blocked, apart }`                       | Each player, about themselves   |
 
 ## Voice chat
 
@@ -114,6 +123,15 @@ The server never carries sound. It only passes on what two browsers need to call
 It is passed on only while `shareVoice()` in `shared` says that one of the two can hear the other, and never to someone
 who is disconnected. Otherwise it is dropped without an error. An `sdp` is at most 3,500 characters and contains all addresses, because sending them one by
 one would use up the 60 messages a second.
+
+## Reporting and blocking
+
+`voiceLimits` holds session IDs of the room: `blocked` are those this player has blocked, `apart` those they have no voice chat with,
+whoever of the two blocked the other. It comes after joining and whenever it changes. The blocked player only hears that somebody is `apart`, which
+their browser needs to stop calling. No message says who blocked whom, and no UID is ever sent.
+
+`voiceSignal` is dropped between players who are apart, so not even their addresses are exchanged. The client shows every name through
+`shownName()`, which hides those of blocked players.
 
 ## Room state
 

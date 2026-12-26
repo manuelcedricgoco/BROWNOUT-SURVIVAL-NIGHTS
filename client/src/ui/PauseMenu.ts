@@ -41,6 +41,8 @@ export class PauseMenu {
     settings: Settings;
     /** The switches of voice chat. This menu only gives them a place. */
     voice: Node;
+    /** The others in the room, to report or block. */
+    players: Node;
     changeSettings: (settings: Settings) => void;
     /** Whether the dead hear the microphone. */
     attracts: boolean;
@@ -114,6 +116,7 @@ export class PauseMenu {
           el('span', { text: 'The dead hear my microphone' }),
         ]),
       ]),
+      options.players,
       slider('Look speed', settings.sensitivity, 0.2, 3, (sensitivity) => change({ sensitivity })),
       slider('Volume', settings.volume, 0, 1, (volume) => change({ volume })),
       el('label', { class: 'field' }, [el('span', { text: 'Graphics' }), quality]),

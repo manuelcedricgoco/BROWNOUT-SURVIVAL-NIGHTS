@@ -12,6 +12,7 @@ import {
 import type { PlayerRecord } from '../firebase/PlayerDataService';
 import { describeJoinError, type JoinRequest } from '../multiplayer/NetworkClient';
 import { button, el, field, runAction, titleBlock } from './dom';
+import { legalLinks } from './legal';
 
 export interface MenuOptions {
   displayName: string;
@@ -20,6 +21,7 @@ export interface MenuOptions {
   join: (request: JoinRequest) => Promise<void>;
   editName: () => void;
   logout: () => void;
+  deleteAccount: () => void;
 }
 
 export interface MenuScreen {
@@ -181,10 +183,12 @@ export function createMenuScreen(options: MenuOptions): MenuScreen {
           button('Change name', options.editName),
           button('Log out', options.logout),
         ]),
+        button('Delete account', options.deleteAccount, 'link'),
       ]),
       el('section', { class: 'panel' }, [el('h2', { text: 'Achievements' }), achievements]),
       el('section', { class: 'panel' }, [el('h2', { text: 'Recent matches' }), matches]),
     ]),
+    legalLinks(),
   ]);
   return { root, setRecord, setMatches };
 }

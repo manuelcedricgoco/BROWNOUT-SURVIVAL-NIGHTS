@@ -22,6 +22,7 @@ vi.mock('@colyseus/sdk', () => {
   }
   const room = () => ({
     reconnection: { minUptime: 5000, maxRetries: 15 },
+    onMessage: () => undefined,
     send: (type: string, payload: unknown) => server.sent.push([type, payload]),
   });
   class Client {

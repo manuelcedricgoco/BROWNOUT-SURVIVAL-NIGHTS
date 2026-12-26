@@ -1,4 +1,5 @@
 import { MAX_PLAYERS_PER_ROOM, type StartTownId, type SurvivalState } from '@brownout/shared';
+import { shownName } from '../multiplayer/blocking';
 import { button, el } from './dom';
 import { iconButton, setIcon } from './icons';
 import { TownChoice } from './IslandMap';
@@ -50,7 +51,7 @@ export class LobbyPanel {
     this.root = el('section', { class: 'panel lobby' }, [
       el('div', { class: 'lobby-head' }, [
         el('h2', { text: 'Gather in the safehouse' }),
-        iconButton('settings', 'Menu, with voice chat', callbacks.openMenu),
+        iconButton('settings', 'Menu, with voice chat and players', callbacks.openMenu),
       ]),
       el('div', { class: 'room-code' }, [
         el('span', { class: 'muted', text: 'Room code' }),
@@ -72,7 +73,7 @@ export class LobbyPanel {
     this.towns.update(state.town, state.hostSessionId === this.sessionId);
     const players = [...state.players.entries()].map(([id, player]) => ({
       id,
-      name: player.displayName,
+      name: shownName(id, player),
       host: id === state.hostSessionId,
       ready: player.ready,
       connected: player.connected,

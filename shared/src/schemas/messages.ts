@@ -6,6 +6,7 @@ import { ITEM_KINDS } from '../constants/items.js';
 import { PIN_LENGTH } from '../constants/locks.js';
 import { MAX_PITCH } from '../constants/player.js';
 import { RECIPE_IDS } from '../constants/recipes.js';
+import { REPORT_REASONS } from '../constants/safety.js';
 import { MAX_SLOTS } from '../simulation/slots.js';
 
 /** z.number() already rejects NaN and Infinity. */
@@ -95,6 +96,12 @@ export const voiceSignalSchema = z.object({
 });
 export type VoiceSignalPayload = z.infer<typeof voiceSignalSchema>;
 export type VoiceSignal = VoiceSignalPayload['signal'];
+
+const otherPlayer = { sessionId: z.string().min(1).max(64) };
+export const reportSchema = z.object({ ...otherPlayer, reason: z.enum(REPORT_REASONS) });
+export type ReportPayload = z.infer<typeof reportSchema>;
+export const blockSchema = z.object({ ...otherPlayer, on: z.boolean() });
+export type BlockPayload = z.infer<typeof blockSchema>;
 
 /** Whether two players need a connection. Both listening is enough, so nobody's first word is lost. */
 export function shareVoice(a: VoiceSwitches, b: VoiceSwitches): boolean {

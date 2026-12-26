@@ -5,13 +5,15 @@ defined in `shared/src/types/persistence.ts`, rules in `firebase/firestore.rules
 
 ## Collections
 
-| Document                 | Written by                          | Read by      |
-| ------------------------ | ----------------------------------- | ------------ |
-| `users/{uid}`            | Owner: create, change `displayName` | Owner        |
-| `playerStats/{uid}`      | Server                              | Owner        |
-| `campaignProgress/{uid}` | Server                              | Owner        |
-| `achievements/{uid}`     | Server                              | Owner        |
-| `matchHistory/{matchId}` | Server                              | Participants |
+| Document                              | Written by                          | Read by                                     |
+| ------------------------------------- | ----------------------------------- | ------------------------------------------- |
+| `users/{uid}`                         | Owner: create, change `displayName` | Owner                                       |
+| `playerStats/{uid}`                   | Server                              | Owner                                       |
+| `campaignProgress/{uid}`              | Server                              | Owner                                       |
+| `achievements/{uid}`                  | Server                              | Owner                                       |
+| `matchHistory/{matchId}`              | Server                              | Participants                                |
+| `blocks/{uid}`                        | Server                              | Nobody                                      |
+| `reports/{matchId-reporter-reported}` | Server                              | Nobody: the owner reads them in the console |
 
 Emails and passwords stay in Firebase Authentication and are not copied to Firestore.
 
@@ -57,6 +59,22 @@ next finished match. `highestNightSurvived` still decides which nights are unloc
 | `participantUids`                             | array     | The same UIDs, for the security rule and for queries                  |
 | `endedAt`                                     | timestamp |                                                                       |
 
+Whoever deleted their account is still counted in `players`, as "Deleted player" with an empty `uid`, and is gone from `participantUids`.
+
+### blocks/{uid}
+
+`uids` lists the accounts this player has blocked. Only the server knows it: clients hear nothing but session IDs of their own room.
+
+### reports/{matchId-reporter-reported}
+
+| Field                        | Type      | Notes                                                                          |
+| ---------------------------- | --------- | ------------------------------------------------------------------------------ |
+| `matchId`, `roomCode`        | string    | Where it happened. The match is only in `matchHistory` if it reached nightfall |
+| `reporterUid`, `reportedUid` | string    | Their accounts                                                                 |
+| `reportedName`               | string    | The name that was shown                                                        |
+| `reason`                     | string    | `voice`, `name`, `behaviour` or `cheating`                                     |
+| `createdAt`                  | timestamp |                                                                                |
+
 ## Creating the collections
 
 You do not create them by hand. Firestore creates a collection with its first document:
@@ -65,6 +83,7 @@ You do not create them by hand. Firestore creates a collection with its first do
 2. The server creates `playerStats`, `campaignProgress` and `achievements` when that player first
    joins a room.
 3. The server creates `matchHistory/{matchId}` when a match ends.
+4. The server creates `blocks` and `reports` when a player first blocks or reports somebody.
 
 What you must do once per Firebase project is publish the rules and the index.
 
@@ -103,6 +122,20 @@ changes, so new numbers appear as soon as they are saved, even if the player is 
 Failed saves are retried three times with growing pauses. If all fail, the error is logged and that
 result is lost.
 
+Whoever deletes their account during a match has no profile any more when it is saved. The transaction reads the profiles for this reason, and saves such a player
+as "Deleted player" and nothing else about them.
+
+## Deleting an account
+
+`AccountRepository.delete` removes everything stored about a player, and the login goes last:
+
+1. `users`, `playerStats`, `campaignProgress`, `achievements` and `blocks` of this player
+2. their name and UID in `matchHistory`, which belongs to the other players too
+3. every report by them or about them
+4. their UID in the `blocks` of others
+
+**A new collection that holds anything about a player has to be added there,** and to `client/public/privacy.html`.
+
 ## Free plan usage
 
 At the time of writing the Spark plan allows 20,000 writes and 50,000 reads a day; check the
@@ -111,14 +144,15 @@ At the time of writing the Spark plan allows 20,000 writes and 50,000 reads a da
 | Event                       | Reads               | Writes               |
 | --------------------------- | ------------------- | -------------------- |
 | Opening the menu            | 4 + up to 5 matches | 0                    |
-| Joining a room              | 4                   | 0 (3 the first time) |
-| Match ending with 8 players | 25                  | 17 to 25             |
+| Joining a room              | 5                   | 0 (3 the first time) |
+| Match ending with 8 players | 33                  | 17 to 25             |
+| Reporting or blocking       | 0                   | 1                    |
 
 So a full match costs about 25 writes in total, however long it lasts.
 
 Counting everything, eight players who open the menu, join, finish a match and return to the menu cause about
-160 reads: 72 for the menu, 32 for joining, 25 for saving, and up to 32 when the new numbers reach menus that
-are already open. That is roughly 300 full matches a day before the reads run out, and 800 before the
+180 reads: 72 for the menu, 40 for joining, 33 for saving, and up to 32 when the new numbers reach menus that
+are already open. That is roughly 280 full matches a day before the reads run out, and 800 before the
 writes do. Reads are kept low in three ways:
 
 - The menu listens to three documents and the last five matches, and stops listening when a match starts.

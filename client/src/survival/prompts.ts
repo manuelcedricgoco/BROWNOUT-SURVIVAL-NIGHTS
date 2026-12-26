@@ -16,6 +16,7 @@ import {
   type RefuelProblem,
   type SurvivalState,
 } from '@brownout/shared';
+import { shownName } from '../multiplayer/blocking';
 import { lockedThing } from './locks';
 
 type Unavailable = Interaction & { type: 'unavailable' };
@@ -144,11 +145,13 @@ function describe(
   interaction: Exclude<Interaction, { type: 'unavailable' }>,
 ): Doing {
   switch (interaction.type) {
-    case 'revive':
+    case 'revive': {
+      const mate = state.players.get(interaction.id);
       return {
-        text: `Revive ${state.players.get(interaction.id)?.displayName ?? 'a teammate'}`,
+        text: `Revive ${mate ? shownName(interaction.id, mate) : 'a teammate'}`,
         hold: true,
       };
+    }
     case 'repair':
       return {
         text: `Repair ${state.scrapDelivered}/${state.scrapRequired}`,

@@ -7,6 +7,9 @@ import {
   type SurvivalState,
 } from '@brownout/shared';
 
+import { followLimits } from './blocking';
+import { deleteAccount, httpAddress } from './deleteAccount';
+
 export type SurvivalRoomConnection = Room<unknown, SurvivalState>;
 
 export type JoinRequest =
@@ -25,9 +28,13 @@ export class NetworkClient {
    * this when the page opens lets that happen while the player logs in.
    */
   wake(): void {
-    const address = this.serverUrl.replace(/^ws/, 'http').replace(/\/$/, '');
     // Only the request matters, so the answer may stay unreadable to this page.
-    fetch(`${address}/health`, { mode: 'no-cors' }).catch(() => undefined);
+    fetch(`${httpAddress(this.serverUrl)}/health`, { mode: 'no-cors' }).catch(() => undefined);
+  }
+
+  /** Needs a login that is a few minutes old at most. */
+  async deleteAccount(): Promise<void> {
+    await deleteAccount(this.serverUrl, await this.getIdToken(true));
   }
 
   async join(request: JoinRequest): Promise<SurvivalRoomConnection> {
@@ -102,6 +109,7 @@ export function followState(
 
 /** Keeps trying for as long as the server holds the place, however short the visit was so far. */
 function prepare(room: SurvivalRoomConnection): SurvivalRoomConnection {
+  followLimits(room);
   Object.assign(room.reconnection, { minUptime: 0, maxDelay: 2000, maxRetries: 20 });
   return room;
 }

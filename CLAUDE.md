@@ -77,7 +77,9 @@ Cooperative first-person zombie survival for PC and Android browsers. npm worksp
 - Touch button sizes and positions are in `--tb` units in `client/src/ui/styles.css`.
 - Voice chat (`client/src/voice`) goes from browser to browser. Only the player's own buttons may switch it: never touch it from game
   or menu code. The server only passes signals on where `shareVoice` allows it, and nothing connects before the player agreed.
+- Show the name of another player only through `shownName` (`client/src/multiplayer/blocking.ts`): it hides those of blocked players. `reports` and `blocks` are for the server only.
+- Whatever is stored about a player has to be deleted by `AccountRepository` and named in `client/public/privacy.html`. Changed terms need a new `TERMS_VERSION`.
 - The screen stays free of words: buttons show an icon from `client/src/ui/icons.ts` with their words in `aria-label`, items are shown with `ItemPicture`, and only the map names places and directions.
-- `android/` is only a shell around the live site, without code of its own. `client/test/app.test.ts` keeps it, the manifest and `assetlinks.json` in agreement.
+- `android/` is only a shell around the live site. Only its test version has code, in `src/debug`, which writes down how a start went. `client/test/app.test.ts` keeps it, the manifest and `assetlinks.json` in agreement.
 - Use `el()` from `client/src/ui/dom.ts`; it sets text safely. Never use `innerHTML`.
 - Stay on TypeScript 6.0 until `typescript-eslint` supports 7.
