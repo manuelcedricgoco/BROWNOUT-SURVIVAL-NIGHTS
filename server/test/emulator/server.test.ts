@@ -113,6 +113,20 @@ it('answers only its own origins', async () => {
   expect(upgrade).toBe(403);
 });
 
+it('answers for a missing room in a way that gets past the host', async () => {
+  for (const method of ['joinById', 'reconnect']) {
+    const answer = await fetch(`http://127.0.0.1:${PORT}/matchmake/${method}/ABC234`, {
+      method: 'POST',
+      headers: { Origin: ORIGIN, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...buildJoinOptions(), reconnectionToken: 'none' }),
+    });
+    // Cloudflare replaces answers from 520 to 526 with its own, which the page may not even read.
+    expect(answer.status).toBe(404);
+    expect(answer.headers.get('access-control-allow-origin')).toBe(ORIGIN);
+    expect(await answer.json()).toMatchObject({ code: 522 });
+  }
+});
+
 it('shares a room between two players and moves them on the server', async () => {
   const [ana, ben] = await Promise.all([signUp('Ana'), signUp('Ben')]);
   const host = await createRoom(ana.idToken);
@@ -212,14 +226,17 @@ it('lets the newest connection of an account take over, also when the old one is
   const old = await createRoom(ana.idToken);
   const friend = await connect(ben.idToken).joinById<SurvivalState>(old.roomId, buildJoinOptions());
   friend.onMessage('*', () => undefined);
-  const left = vi.fn();
+  const [left, told] = [vi.fn(), vi.fn()];
   old.onLeave(left);
+  old.onError(told);
 
   const back = await connect(ana.idToken).joinById<SurvivalState>(old.roomId, buildJoinOptions());
   back.onMessage('*', () => undefined);
   // The old one is told why, so that it does not come back by itself.
   await vi.waitFor(() => expect(left).toHaveBeenCalledTimes(1));
   expect(left.mock.calls[0]?.[0]).toBe(JoinErrorCode.AlreadyInRoom);
+  // Also in a message, since the host does not pass on that a connection was closed.
+  expect(told.mock.calls[0]?.[0]).toBe(JoinErrorCode.AlreadyInRoom);
   await vi.waitFor(() => {
     expect([...friend.state.players.keys()].sort()).toEqual(
       [back.sessionId, friend.sessionId].sort(),
@@ -233,8 +250,9 @@ it('lets a player back at once while the old connection still seems open', async
   const player = await signUp('Dozer');
   const room = await createRoom(player.idToken);
   room.reconnection.enabled = false;
-  const left = vi.fn();
+  const [left, told] = [vi.fn(), vi.fn()];
   room.onLeave(left);
+  room.onError(told);
 
   // What the SDK does after a drop. A phone cuts off a game in the background without telling the server.
   const address = new URL(room.connection.url ?? '');
@@ -244,8 +262,24 @@ it('lets a player back at once while the old connection still seems open', async
   socket.addEventListener('message', welcomed);
   await vi.waitFor(() => expect(welcomed).toHaveBeenCalled(), { timeout: 2000 });
   await vi.waitFor(() => expect(left).toHaveBeenCalled());
+  expect(told.mock.calls[0]?.[0]).toBe(JoinErrorCode.AlreadyInRoom);
   expect(socket.readyState).toBe(WebSocket.OPEN);
   socket.close();
+});
+
+it('tells a page that is still open that another one took its place', async () => {
+  const player = await signUp('Twice');
+  const old = await createRoom(player.idToken);
+  const [left, told] = [vi.fn(), vi.fn()];
+  old.onLeave(left);
+  old.onError(told);
+  // What the game does when it is opened a second time.
+  const opened = await connect().reconnect<SurvivalState>(old.reconnectionToken);
+  opened.onMessage('*', () => undefined);
+  opened.send(ClientMessage.Authenticate, { idToken: player.idToken });
+  await vi.waitFor(() => expect(left).toHaveBeenCalled());
+  expect(told.mock.calls[0]?.[0]).toBe(JoinErrorCode.AlreadyInRoom);
+  await opened.leave();
 });
 
 it('hides a room from strangers while everyone in it is away', async () => {
@@ -309,11 +343,13 @@ it('refuses to hand a place to another account or to a forged token', async () =
     await vi.waitFor(() => expect(room.state.players.size).toBe(2));
 
     const stolen = await comeBack(place);
-    const left = vi.fn();
+    const [left, told] = [vi.fn(), vi.fn()];
     stolen.onLeave(left);
+    stolen.onError(told);
     stolen.send(ClientMessage.Authenticate, { idToken });
     await vi.waitFor(() => expect(left).toHaveBeenCalled(), { timeout: 5000 });
     expect(left.mock.calls[0]?.[0]).toBe(JoinErrorCode.Unauthenticated);
+    expect(told.mock.calls[0]?.[0]).toBe(JoinErrorCode.Unauthenticated);
     await vi.waitFor(() => expect(room.state.players.has(place.sessionId)).toBe(false));
     await room.leave();
   }

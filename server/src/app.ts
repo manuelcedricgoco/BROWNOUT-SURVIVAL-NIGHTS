@@ -37,6 +37,9 @@ export function createGameServer(config: ServerConfig, http = createServer()): S
       origin !== null && isOriginAllowed(origin, config) ? origin : config.allowedOrigins[0];
     return { 'Access-Control-Allow-Origin': allowed ?? '*', Vary: 'Origin' };
   };
+  // Colyseus answers with 520 to 526 when a room is gone or full. Those belong to Cloudflare, which stands before the
+  // game server and puts its own answer in their place. The page then thinks the network is down. The body has the code.
+  matchMaker.controller.standardHttpStatus = true;
   matchMaker.controller.getCorsHeaders = (headers) => corsHeaders(headers.get('origin'));
 
   const server = new Server({

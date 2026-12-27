@@ -13,18 +13,35 @@ const RETRY_MS = 2000;
 const pause = (milliseconds: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, milliseconds));
 
+/** Resolves once the player looks at this page, which is at once if they do already. */
+export function untilSeen(): Promise<void> {
+  if (document.visibilityState === 'visible') return Promise.resolve();
+  return new Promise((resolve) => {
+    const look = (): void => {
+      if (document.visibilityState !== 'visible') return;
+      document.removeEventListener('visibilitychange', look);
+      resolve();
+    };
+    document.addEventListener('visibilitychange', look);
+  });
+}
+
 /**
  * Brings a player back into their room, for as long as it takes to reach the server. The held place
  * keeps everything as it was; the room's code also works after that place was given up. Null when
- * the room is gone, or once `stopped` says so.
+ * the room is gone, or once `stopped` says so. A page that nobody looks at waits: it would take the place away
+ * from the one the player went on with.
  */
 export async function comeBack(
   network: Pick<NetworkClient, 'resume' | 'join'>,
   { token, roomId }: Pick<HeldSeat, 'token' | 'roomId'>,
   stopped: () => boolean,
   wait: (milliseconds: number) => Promise<void> = pause,
+  seen: () => Promise<void> = untilSeen,
 ): Promise<SurvivalRoomConnection | null> {
-  while (!stopped()) {
+  for (;;) {
+    await seen();
+    if (stopped()) break;
     try {
       return await within(RESUME_MS, network.resume(token));
     } catch {

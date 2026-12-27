@@ -1,4 +1,4 @@
-import { Client, CloseCode, MatchMakeError, type Room } from '@colyseus/sdk';
+import { Client, CloseCode, ErrorCode, MatchMakeError, type Room } from '@colyseus/sdk';
 import {
   ALONE_RECONNECT_SECONDS,
   buildJoinOptions,
@@ -122,6 +122,18 @@ export function dropConnection({ connection }: Pick<SurvivalRoomConnection, 'con
 }
 
 /**
+ * Closes the connection once the server said in a message that it is over. The server closes it as well, but
+ * the host's proxy keeps that to itself, and the page would take the silence for a bad network.
+ */
+export function obeyEnding(room: Pick<SurvivalRoomConnection, 'connection' | 'onError'>): void {
+  room.onError((code) => {
+    // The place that the reconnection token names was given up.
+    if (code === ErrorCode.MATCHMAKE_EXPIRED) room.connection.close(CloseCode.FAILED_TO_RECONNECT);
+    else if (isOurs(code) || code === CloseCode.MAY_TRY_RECONNECT) room.connection.close(code);
+  });
+}
+
+/**
  * Why the server ended a visit that the player did not end. `lost` when going back makes sense.
  * After the other two it does not: a page that was left open would take the place away from the one
  * the player is looking at.
@@ -143,6 +155,7 @@ export function describeLeave(code: number, roomId: string): { notice?: string; 
 /** Keeps trying for as long as the server may hold the place, however short the visit was so far. */
 function prepare(room: SurvivalRoomConnection): SurvivalRoomConnection {
   followLimits(room);
+  obeyEnding(room);
   Object.assign(room.reconnection, {
     minUptime: 0,
     maxDelay: RETRY_MS,

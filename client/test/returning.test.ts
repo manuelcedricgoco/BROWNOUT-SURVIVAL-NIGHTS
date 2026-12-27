@@ -6,6 +6,7 @@ import { findHeldSeat, holdSeat, releaseSeat } from '../src/multiplayer/heldSeat
 import {
   describeLeave,
   dropConnection,
+  obeyEnding,
   type SurvivalRoomConnection,
 } from '../src/multiplayer/NetworkClient';
 
@@ -55,7 +56,10 @@ describe('coming back', () => {
   const never = () => false;
   const offline = () => Promise.reject(new TypeError('Failed to fetch'));
 
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubGlobal('document', { visibilityState: 'visible' });
+  });
 
   it('takes the held place first, which keeps everything as it was', async () => {
     const join = vi.fn();
@@ -120,6 +124,17 @@ describe('coming back', () => {
     expect(leaveOther).not.toHaveBeenCalled();
   });
 
+  it('waits while nobody looks, or it would take the place from the page that is played on', async () => {
+    let look = (): void => undefined;
+    const seen = vi.fn(() => new Promise<void>((resolve) => (look = resolve)));
+    const network = { resume: vi.fn(offline), join: vi.fn(() => Promise.resolve(other)) };
+    const coming = comeBack(network, SEAT, never, wait, seen);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(network.resume).not.toHaveBeenCalled();
+    look();
+    expect(await coming).toBe(other);
+  });
+
   it('stops when the player no longer wants to', async () => {
     let stopped = false;
     const network = { resume: offline, join: offline };
@@ -141,6 +156,24 @@ it('does not wait for a dead connection to say goodbye', () => {
   // An attempt that has not connected yet ends at once by itself.
   dropConnection(room(false));
   expect(close).toHaveBeenLastCalledWith();
+});
+
+it('ends a connection itself once the server said why, since the host keeps back the goodbye', () => {
+  const close = vi.fn();
+  let tell = (_code: number): void => undefined;
+  const onError = (listener: typeof tell): void => void (tell = listener);
+  obeyEnding({ connection: { close }, onError } as unknown as SurvivalRoomConnection);
+  for (const code of [JoinErrorCode.AlreadyInRoom, JoinErrorCode.Unauthenticated, 4010]) {
+    tell(code);
+    expect(close).toHaveBeenLastCalledWith(code);
+  }
+  // The place that the token names is gone.
+  tell(524);
+  expect(close).toHaveBeenLastCalledWith(4003);
+  close.mockClear();
+  // A message the server could not read ends nothing.
+  tell(4217);
+  expect(close).not.toHaveBeenCalled();
 });
 
 it('does not let an old page take the place back from the page that took it', () => {

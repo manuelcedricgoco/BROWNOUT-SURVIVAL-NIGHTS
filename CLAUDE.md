@@ -75,6 +75,7 @@ Cooperative first-person zombie survival for PC and Android browsers. npm worksp
 - Emulator tests share `server/test/emulator/helpers.ts`. `match.test.ts` plays one match in order, so its tests
   depend on each other.
 - The newest connection of an account wins its place in a room. End a dead connection only with `dropConnection`, never `room.connection.close()`: that one waits for an answer that never comes.
+  On the server, end one only with `end` in `SurvivalRoom`, never `client.leave()` alone: the host's proxy keeps back that a connection was closed.
   Which endings bring a player back by themselves is decided in `describeLeave` (`client/src/multiplayer/NetworkClient.ts`).
 - All icons are made from `assets-src/icon/icon.webp` by `npm run icons`; change the picture or the script, not the files.
 - Touch button sizes and positions are in `--tb` units in `client/src/ui/styles.css`.

@@ -212,7 +212,12 @@ again also returns to the match. Leaving and logging out forget them.
 The newest connection of an account counts. When it joins a room it is in already, the old connection is closed and the player goes on where they
 were: that one is often dead without the server knowing yet. The same holds for a reconnection: Android phones cut off a game a few seconds after it
 went to the background, and only the phone knows (`hasReservedSeat` in `SurvivalRoom`). A page whose place was taken must not come back by itself, or two open pages would
-take it from each other for ever (`describeLeave`).
+take it from each other for ever (`describeLeave`). For the same reason a page only goes back while somebody looks at it (`untilSeen`).
+
+The hosted server stands behind Cloudflare, which changes two things that work differently on one's own computer. It does not pass on
+that the server closed a connection: the page would take the silence for a bad network. The server therefore says the code in a message first
+(`end` in `SurvivalRoom`), and the page closes its side itself (`obeyEnding`). And it replaces answers with status 520 to 526, which Colyseus
+uses when a room is gone or full, so `standardHttpStatus` in `app.ts` turns those into ordinary ones. The body still has the code.
 
 Losing Wi-Fi does not close a WebSocket; it just goes quiet. `ConnectionMonitor` warns after about 5
 seconds of silence, ends the connection after 9 so that reconnecting starts, and gives up on attempts

@@ -79,6 +79,8 @@ export interface RoomServices extends AuthenticationServices {
   readonly timeScale: number;
 }
 
+const REPLACED = 'You went on playing somewhere else.';
+
 type SlotPayload = { slot: number };
 type SurvivalClient = Client<{ auth: AuthenticatedPlayer; messages: ServerMessagePayloads }>;
 
@@ -269,9 +271,16 @@ export class SurvivalRoom extends Room<{ state: SurvivalState; client: SurvivalC
    */
   override hasReservedSeat(sessionId: string, reconnectionToken?: string): boolean {
     const isExpected = super.hasReservedSeat(sessionId, reconnectionToken);
-    // Closes the old connection, if there is one, and holds its place.
     if (isExpected && reconnectionToken) this.checkReconnectionToken(reconnectionToken);
     return isExpected;
+  }
+
+  /** Colyseus closes the old connection here, if there is one, and holds its place for the new one. */
+  override checkReconnectionToken(reconnectionToken: string): string {
+    this.clients
+      .find((client) => client.reconnectionToken === reconnectionToken)
+      ?.error(JoinErrorCode.AlreadyInRoom, REPLACED);
+    return super.checkReconnectionToken(reconnectionToken);
   }
 
   override onJoin(client: SurvivalClient): void {
@@ -287,7 +296,8 @@ export class SurvivalRoom extends Room<{ state: SurvivalState; client: SurvivalC
       // when a phone closed the game, and refusing would lock its owner out of their own match.
       this.simulation.replacePlayer(existing.sessionId, { sessionId, uid, displayName });
       this.reconnections.get(existing.sessionId)?.reject(new Error('Replaced by a new connection'));
-      this.clients.getById(existing.sessionId)?.leave(JoinErrorCode.AlreadyInRoom);
+      const old = this.clients.getById(existing.sessionId);
+      if (old) this.end(old, JoinErrorCode.AlreadyInRoom, REPLACED);
     } else {
       this.simulation.addPlayer({ sessionId, uid, displayName });
     }
@@ -402,7 +412,9 @@ export class SurvivalRoom extends Room<{ state: SurvivalState; client: SurvivalC
     } catch (error) {
       // Firebase is unreachable, which is not the player's fault. They keep the place and try again.
       console.error(`[room ${this.roomId}] Could not verify a returning player:`, error);
-      if (this.isUnverified(client)) client.leave(CloseCode.MAY_TRY_RECONNECT);
+      if (this.isUnverified(client)) {
+        this.end(client, CloseCode.MAY_TRY_RECONNECT, 'Your login could not be checked.');
+      }
       return;
     }
     if (!this.isUnverified(client)) return;
@@ -431,7 +443,16 @@ export class SurvivalRoom extends Room<{ state: SurvivalState; client: SurvivalC
   /** Frees the place. Its owner can still join with the room code and continue as they were. */
   private refuseReturn(client: SurvivalClient): void {
     this.simulation.removePlayer(client.sessionId);
-    client.leave(JoinErrorCode.Unauthenticated);
+    this.end(client, JoinErrorCode.Unauthenticated, 'Sign in to play.');
+  }
+
+  /**
+   * Ends a connection. The host's proxy does not pass on that the server closed it, so the page gets
+   * the code in a message first and closes its side itself (`obeyEnding` in the client).
+   */
+  private end(client: SurvivalClient, code: number, reason: string): void {
+    client.error(code, reason);
+    client.leave(code);
   }
 
   /**

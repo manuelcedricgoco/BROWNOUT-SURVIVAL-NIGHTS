@@ -2,7 +2,7 @@ import type { User } from 'firebase/auth';
 import { createFirebaseClient } from '../firebase/app';
 import { AuthService, isSessionExpired } from '../firebase/AuthService';
 import { PlayerDataService } from '../firebase/PlayerDataService';
-import { comeBack } from '../multiplayer/comeBack';
+import { comeBack, untilSeen } from '../multiplayer/comeBack';
 import { findHeldSeat, holdSeat, releaseSeat, type HeldSeat } from '../multiplayer/heldSeat';
 import { NetworkClient, type SurvivalRoomConnection } from '../multiplayer/NetworkClient';
 import { createAuthScreen } from '../ui/AuthScreen';
@@ -141,7 +141,6 @@ export class App {
     patience: number,
     ended?: string,
   ): Promise<void> {
-    const giveUpAt = performance.now() + patience;
     let declined = false;
     this.showLoading('Finding your way back', {
       label: 'Go to the menu',
@@ -151,6 +150,9 @@ export class App {
         void this.showMenu();
       },
     });
+    // A phone can be locked for longer than that before its owner looks again.
+    await untilSeen();
+    const giveUpAt = performance.now() + patience;
     const inTime = (): boolean => performance.now() < giveUpAt;
     const room = await comeBack(
       this.network,
