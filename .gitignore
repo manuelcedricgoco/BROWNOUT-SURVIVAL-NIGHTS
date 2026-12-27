@@ -41,6 +41,4 @@ android/local.properties
 *.jks
 *.keystore
 *.apk
-# The one that friends install from the site.
-!client/public/brownout.apk
 *.aab
