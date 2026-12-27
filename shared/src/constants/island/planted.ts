@@ -10,7 +10,9 @@ import type { Yard } from './yards.js';
  */
 
 /** At least so many trees stand within `near` metres of every safehouse. */
-export const GROVE = { trees: 22, near: 60 } as const;
+export const GROVE = { trees: 46, near: 60 } as const;
+/** In every other place, and in Kalawang, one tree is planted for so many square metres. */
+const SQUARE_METRES_PER_TREE = 450;
 /** Heaps in each start town, no further from its safehouse than this and so far apart, in metres. */
 export const HEAPS = { inTown: 3, near: 75, apart: 22 } as const;
 /** Pumps in each start town, counting those that are there. The first is close to the safehouse. */
@@ -117,7 +119,6 @@ export function plant(taken: Taken): Structure[] {
       [...taken.structures, ...placed].filter(
         (box) => box.kind === kind && distance(box, home) < reach,
       ).length;
-    let trees = count('tree', GROVE.near);
 
     let heaps = 0;
     for (const at of spots(around(home, HEAPS.near), HEAP, 100 + index)) {
@@ -136,17 +137,12 @@ export function plant(taken: Taken): Structure[] {
         break;
       }
     }
-    for (const at of spots(around(home, GROVE.near), TREE, 300 + index)) {
-      if (trees >= GROVE.trees) break;
-      if (distance(at, home) >= GROVE.near) continue;
-      placed.push({ kind: 'tree', ...at, ...TREE });
-      trees += 1;
-    }
   });
-  [
+  const elsewhere = [
     ...OUTSIDE_IDS.map((id) => [id, OUTSIDE_SITES[id]] as const),
     ['kalawang', TOWN_SITES.kalawang] as const,
-  ].forEach(([id, site], index) => {
+  ];
+  elsewhere.forEach(([id, site], index) => {
     let left = id === 'kalawang' ? 3 : LARGE.has(id) ? 2 : 1;
     for (const at of spots(site, HEAP, 400 + index)) {
       if (left === 0) break;
@@ -163,5 +159,25 @@ export function plant(taken: Taken): Structure[] {
       break;
     }
   }
+  // Trees come last, because they fit anywhere.
+  const plantTrees = (within: Rectangle, seed: number, count: number, reach = Infinity): void => {
+    let left = count;
+    for (const at of spots(within, TREE, seed)) {
+      if (left <= 0) break;
+      if (distance(at, within) >= reach) continue;
+      placed.push({ kind: 'tree', ...at, ...TREE });
+      left -= 1;
+    }
+  };
+  START_TOWN_IDS.forEach((town, index) => {
+    const home = taken.homes[town] ?? TOWN_SITES[town];
+    const there = taken.structures.filter(
+      ({ kind, x, z }) => kind === 'tree' && distance({ x, z }, home) < GROVE.near,
+    ).length;
+    plantTrees(around(home, GROVE.near), 300 + index, GROVE.trees - there, GROVE.near);
+  });
+  elsewhere.forEach(([, site], index) => {
+    plantTrees(site, 600 + index, (site.width * site.depth) / SQUARE_METRES_PER_TREE);
+  });
   return placed;
 }

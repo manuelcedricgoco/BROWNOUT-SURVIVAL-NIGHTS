@@ -29,6 +29,7 @@ it('keeps settings saved before the new ones existed', () => {
     quality: 'high',
     buttonScale: 1,
     showPerformance: false,
+    guideSeen: false,
   });
 });
 

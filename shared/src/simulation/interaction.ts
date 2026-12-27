@@ -95,6 +95,18 @@ export type Interaction =
   | { type: 'unavailable'; reason: 'locked'; id: string }
   | { type: 'unavailable'; reason: 'needsKey' | 'noSeat' | 'wrecked'; id: VehicleKind };
 
+export const TARGET_KINDS = [
+  ...(['player', 'item', 'opening', 'container', 'vehicle', 'salvage'] as const),
+  ...(['generator', 'water', 'stash', 'table'] as const),
+] as const;
+export type TargetKind = (typeof TARGET_KINDS)[number];
+/** What a player tapped or clicked on. It says what they mean, and not that they may. */
+export interface Target {
+  readonly kind: TargetKind;
+  /** Empty for the last four kinds, of which only one can be in reach. */
+  readonly id: string;
+}
+
 /** The parts of the room state this needs, so both the server and the client can pass theirs. */
 interface InteractionState {
   /** Where the match began. Only the safehouse and the generator there are of any use. */
@@ -122,14 +134,19 @@ export type Looking = Standing & { readonly yaw: number; readonly climbing?: boo
 
 /**
  * Finds the most important thing in reach. The server acts on the result and the client shows it as
- * a prompt, so the two always agree.
+ * a prompt, so the two always agree. With a target it finds what can be done with that, wherever the
+ * player looks, and nothing else.
  */
 export function findInteraction(
   state: InteractionState,
   player: Looking & Outfit & Rider,
   sessionId: string,
+  target?: Target,
 ): Interaction | null {
+  const means = (kind: TargetKind, id = ''): boolean =>
+    !target || (target.kind === kind && target.id === id);
   if (player.vehicle !== '') {
+    if (target) return null;
     // From a seat nothing else is in reach.
     const speed = Math.abs(state.vehicles.get(player.vehicle)?.speed ?? 0);
     return speed > EXIT_SPEED ? { type: 'unavailable', reason: 'tooFast' } : { type: 'exit' };
@@ -144,47 +161,52 @@ export function findInteraction(
   const reachable = (at: Standing): boolean => canReach(player, at, around);
 
   const downed = nearest(state.players, player, range, (other, id) => {
-    return id !== sessionId && other.status === 'downed' && reachable(other);
+    return id !== sessionId && other.status === 'downed' && means('player', id) && reachable(other);
   });
   if (downed !== null) return { type: 'revive', id: downed };
   // Nothing else is ever up there.
-  if (heightAbove(player) > BITE_HEIGHT) return useLadder(state, player, around);
+  if (heightAbove(player) > BITE_HEIGHT) return target ? null : useLadder(state, player, around);
 
-  if (distanceToStructure(player, generator) <= INTERACT_RANGE) {
+  if (means('generator') && distanceToStructure(player, generator) <= INTERACT_RANGE) {
     const broken = state.scrapDelivered < state.scrapRequired;
     if (broken && countOf(player, 'scrap') > 0) return { type: 'repair' };
     if (countOf(player, 'fuel') > 0) return { type: 'refuel' };
     unavailable = { type: 'unavailable', reason: broken ? 'needsScrap' : 'needsFuel' };
   }
 
-  const item = nearest(state.items, player, range, (on) => {
-    return canPickUp(player, on.kind) && reachable(on);
+  const item = nearest(state.items, player, range, (on, id) => {
+    return means('item', id) && canPickUp(player, on.kind) && reachable(on);
   });
   if (item !== null) return { type: 'pickUp', id: item };
 
   const atWater = WATER_POINTS.some((source) => {
     return (
+      means('water') &&
       distanceToStructure(player, source) <= INTERACT_RANGE &&
       reachable(nearestEdge(source, player))
     );
   });
   if (atWater && hasEmpty(player)) return { type: 'refill' };
 
-  const faced = facedThing(state, player, around);
+  const faced = facedThing(state, player, around, target);
   if (faced?.ahead) {
     const use = useFaced(state, player, faced);
     if (use && use.type !== 'unavailable') return use;
     unavailable ??= use;
   }
 
-  const vehicle = nearestVehicle(state.vehicles, player, around);
+  const vehicle = nearestVehicle(state.vehicles, player, around, ({ kind }) => {
+    return means('vehicle', kind);
+  });
   if (vehicle) {
     const use = useVehicle(vehicle, player, state.players);
     if (use.type !== 'unavailable') return use;
     unavailable ??= use;
   }
 
-  if (distanceToStructure(player, stash) <= INTERACT_RANGE) return { type: 'stash' };
+  if (means('stash') && distanceToStructure(player, stash) <= INTERACT_RANGE) {
+    return { type: 'stash' };
+  }
 
   if (faced && !faced.ahead) {
     const use = useFaced(state, player, faced);
@@ -192,19 +214,21 @@ export function findInteraction(
     unavailable ??= use;
   }
 
-  if (atTable(state.town, player)) return { type: 'table' };
+  if (means('table') && atTable(state.town, player)) return { type: 'table' };
 
   for (const { id, box } of SALVAGE.values()) {
-    if (distanceToStructure(player, box) > INTERACT_RANGE) continue;
+    if (!means('salvage', id) || distanceToStructure(player, box) > INTERACT_RANGE) continue;
     if (state.stripped.get(id) !== undefined || !reachable(nearestEdge(box, player))) continue;
     return { type: 'salvage', id };
   }
 
-  const ladder = useLadder(state, player, around);
+  // A wall and a ladder are for the button alone, or a tap would take away what one wants to climb.
+  const ladder = target ? null : useLadder(state, player, around);
   if (ladder && ladder.type !== 'unavailable') return ladder;
   unavailable ??= ladder;
 
-  if (nearest(state.items, player, range, reachable) !== null) {
+  const isThere = (on: Point, id: string): boolean => means('item', id) && reachable(on);
+  if (nearest(state.items, player, range, isThere) !== null) {
     unavailable ??= { type: 'unavailable', reason: 'noRoom' };
   }
   if (atWater) unavailable ??= { type: 'unavailable', reason: 'needsBottle' };
@@ -247,11 +271,15 @@ type Faced = (
   readonly ahead: boolean;
 };
 
-/** What a player means who looks somewhere: the first thing in that direction, or else the least far beside it. */
+/**
+ * What a player means who looks somewhere: the first thing in that direction, or else the least far beside it.
+ * Whoever has a target may look anywhere.
+ */
 function facedThing(
   state: Pick<InteractionState, 'built' | 'builtVersion'>,
   player: Looking,
   around: Surroundings,
+  target?: Target,
 ): Faced | null {
   const direction = directionFromAngles(player.yaw, 0);
   let best: Faced | null = null;
@@ -259,6 +287,10 @@ function facedThing(
   const consider = (box: Structure, faced: (ahead: boolean) => Faced): void => {
     const distance = distanceToStructure(player, box);
     if (distance > OPENING_REACH) return;
+    if (target) {
+      if (canReach(player, nearestEdge(box, player), around)) best = faced(true);
+      return;
+    }
     const height = ((box.base ?? 0) + box.height) / 2;
     const hit = rayBox({ x: player.x, y: height, z: player.z }, direction, box);
     const [dx, dz] = [box.x - player.x, box.z - player.z];
@@ -270,10 +302,14 @@ function facedThing(
     bestScore = score;
     best = faced(hit !== null);
   };
+  const means = (kind: TargetKind, id: string): boolean =>
+    !target || (target.kind === kind && target.id === id);
   for (const opening of openingsNear(player, state)) {
+    if (!means('opening', opening.id)) continue;
     consider(opening.passage, (ahead) => ({ type: 'opening', opening, ahead }));
   }
   for (const container of containersNear(player)) {
+    if (!means('container', container.id)) continue;
     consider(container.box, (ahead) => ({ type: 'container', container, ahead }));
   }
   return best;
@@ -403,10 +439,12 @@ function nearestVehicle(
   vehicles: ReadableMap<VehicleView>,
   from: Standing,
   around: Surroundings,
+  accept: (vehicle: VehicleView) => boolean = () => true,
 ): VehicleView | null {
   let best: VehicleView | null = null;
   let bestDistance: number = VEHICLE_REACH;
   vehicles.forEach((vehicle) => {
+    if (!accept(vehicle)) return;
     for (const { x, z, radius } of bodyOf(vehicle.kind, vehicle)) {
       const distance = Math.sqrt(distanceSquared(from, { x, z })) - radius;
       if (distance > bestDistance || !canReach(from, vehicle, around)) continue;

@@ -54,9 +54,7 @@ export class InteractionSystem {
       }
       if (session.tapped) this.tap(session);
       const interaction =
-        session.interacting && session.state.status === 'alive'
-          ? findInteraction(this.world.state, session.state, session.sessionId)
-          : null;
+        session.interacting && session.state.status === 'alive' ? this.find(session) : null;
       // Hands that do something else let go of what they were making.
       if (interaction && interaction.type !== 'table') session.crafting = null;
       // Letting go after that opens no door.
@@ -72,6 +70,10 @@ export class InteractionSystem {
         this.systems.crafting.update(session, dt) ||
         this.systems.vehicles.pourProgress(session);
     }
+  }
+
+  private find({ state, sessionId, target }: PlayerSession): Interaction | null {
+    return findInteraction(this.world.state, state, sessionId, target);
   }
 
   /** Whoever builds does nothing else with that button. */
@@ -90,9 +92,8 @@ export class InteractionSystem {
   /** A door that could be boarded up opens when the button is let go in time. */
   private tap(session: PlayerSession): void {
     session.tapped = false;
-    const { state, sessionId } = session;
-    if (state.status !== 'alive') return;
-    const interaction = findInteraction(this.world.state, state, sessionId);
+    if (session.state.status !== 'alive') return;
+    const interaction = this.find(session);
     if (interaction?.type === 'door' && interaction.board) {
       this.toggle(session, interaction.id);
     }

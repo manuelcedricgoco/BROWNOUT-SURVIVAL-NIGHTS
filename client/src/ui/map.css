@@ -32,8 +32,11 @@
 .lobby-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.8rem;
+  gap: 0.6rem;
+}
+
+.lobby-head h2 {
+  flex: 1;
 }
 
 .lobby > :is(.lobby-head, .room-code) {

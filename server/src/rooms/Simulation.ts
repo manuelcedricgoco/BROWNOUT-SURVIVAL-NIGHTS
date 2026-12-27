@@ -223,9 +223,9 @@ export class Simulation {
 
   /** Only at the door that the code is for. */
   enterPin(session: PlayerSession, code: string): void {
-    const { state, sessionId } = session;
+    const { state, sessionId, target } = session;
     if (!this.world.isPlaying || state.status !== 'alive') return;
-    const interaction = findInteraction(this.world.state, state, sessionId);
+    const interaction = findInteraction(this.world.state, state, sessionId, target);
     if (interaction?.type === 'keypad') this.locks.enter(session, interaction.id, code);
   }
 

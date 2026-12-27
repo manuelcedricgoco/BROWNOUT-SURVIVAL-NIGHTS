@@ -2,6 +2,7 @@ import './ui/styles.css';
 import './ui/inventory.css';
 import './ui/map.css';
 import './ui/voice.css';
+import './ui/guide.css';
 import { App } from './game/App';
 import { loadClientConfig } from './game/config';
 import { el } from './ui/dom';

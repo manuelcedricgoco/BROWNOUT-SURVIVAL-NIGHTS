@@ -7,6 +7,7 @@ import { PIN_LENGTH } from '../constants/locks.js';
 import { MAX_PITCH } from '../constants/player.js';
 import { RECIPE_IDS } from '../constants/recipes.js';
 import { REPORT_REASONS } from '../constants/safety.js';
+import { TARGET_KINDS } from '../simulation/interaction.js';
 import { MAX_SLOTS } from '../simulation/slots.js';
 
 /** z.number() already rejects NaN and Infinity. */
@@ -27,6 +28,8 @@ export const inputSchema = z.object({
   sprint: z.boolean(),
   jump: z.boolean(),
   interact: z.boolean(),
+  /** What the interact button is meant for, when the player tapped on it. The server sees whether they can. */
+  target: z.object({ kind: z.enum(TARGET_KINDS), id: z.string().max(64) }).optional(),
 });
 export type PlayerInput = z.infer<typeof inputSchema>;
 

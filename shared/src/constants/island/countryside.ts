@@ -96,13 +96,18 @@ function scenery(): Structure[] {
     if (!isClearOf({ x, z }, size / 2, [...LONE_HOMES, ...found], 3)) continue;
     found.push({ kind: 'rock', x, z, width: size, depth: size, height: 1.8 + size / 2 });
   }
-  for (const { x, z, roll } of scatter(13, 61)) {
-    // Thick in some parts, thin in others.
-    const wood = noise(Math.floor(x / 60), Math.floor(z / 60));
-    if (roll > 0.25 + wood * 0.75) continue;
-    if (!isOpen({ x, z }, 0.3, { road: 1.5, site: 1.5 })) continue;
-    if (!isClearOf({ x, z }, 0.3, [...LONE_HOMES, ...found], 2.6)) continue;
-    found.push({ kind: 'tree', x, z, width: 0.6, depth: 0.6, height: 7 });
+  // Trees everywhere, and more between them in the woods.
+  for (const [seed, least, more] of [
+    [61, 0.5, 0.5],
+    [97, 0.1, 0.9],
+  ] as const) {
+    for (const { x, z, roll } of scatter(13, seed)) {
+      const wood = noise(Math.floor(x / 60), Math.floor(z / 60));
+      if (roll > least + wood * more) continue;
+      if (!isOpen({ x, z }, 0.3, { road: 1.5, site: 1.5 })) continue;
+      if (!isClearOf({ x, z }, 0.3, [...LONE_HOMES, ...found], 2.6)) continue;
+      found.push({ kind: 'tree', x, z, width: 0.6, depth: 0.6, height: 7 });
+    }
   }
   return found;
 }

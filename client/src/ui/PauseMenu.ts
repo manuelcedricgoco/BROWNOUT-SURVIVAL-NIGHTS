@@ -2,6 +2,7 @@ import { BUTTON_SCALE, QUALITIES, type Quality, type Settings } from '../game/se
 import { el } from './dom';
 import { canUseFullscreen, enterFullscreen, isFullscreen, leaveFullscreen } from './fullscreen';
 import { icon, labelledButton } from './icons';
+import { roomCode } from './RoomCode';
 
 const QUALITY_LABELS: Readonly<Record<Quality, string>> = {
   auto: 'Automatic',
@@ -14,7 +15,7 @@ const DESKTOP_KEYS: readonly (readonly [string, string])[] = [
   ['WASD', 'Move or steer'],
   ['Shift', 'Sprint'],
   ['Space', 'Jump'],
-  ['Mouse', 'Aim and attack, or sound the horn'],
+  ['Mouse', 'Aim and attack, use what you point at, or sound the horn'],
   ['E', 'Interact'],
   ['Tab', 'Bag'],
   ['G', 'Map'],
@@ -39,6 +40,8 @@ export class PauseMenu {
 
   constructor(options: {
     settings: Settings;
+    /** For whoever left, by accident or not, to come back with. */
+    roomCode: string;
     /** The switches of voice chat. This menu only gives them a place. */
     voice: Node;
     /** The others in the room, to report or block. */
@@ -47,6 +50,7 @@ export class PauseMenu {
     /** Whether the dead hear the microphone. */
     attracts: boolean;
     setAttracts: (attracts: boolean) => void;
+    openGuide: () => void;
     resume: () => void;
     leave: () => void;
     logout: () => void;
@@ -85,9 +89,9 @@ export class PauseMenu {
         BUTTON_SCALE.max,
         (buttonScale) => change({ buttonScale }),
       ),
-      help('How to play', [
+      help('Buttons', [
         el('p', {
-          text: 'Move with your left thumb; tap the runner, or push well past the stick, to run. Tap a slot at the bottom to use what is in it. Drag anywhere else to look around. You can keep aiming while you hold the red button. The curved arrow takes something in hand, and the red button throws it. In a vehicle, the stick is throttle, brake and steering.',
+          text: 'Tap on doors and things to use them. Move with your left thumb; tap the runner, or push well past the stick, to run. Tap a slot at the bottom to use what is in it. Drag anywhere else to look around. You can keep aiming while you hold the red button. The curved arrow takes something in hand, and the red button throws it. In a vehicle, the stick is throttle, brake and steering.',
         }),
       ]),
     ];
@@ -109,6 +113,10 @@ export class PauseMenu {
         labelledButton('play', 'Keep playing', options.resume, 'primary'),
         labelledButton('exit', 'Leave match', options.leave),
       ]),
+      el('div', { class: 'menu-room' }, [
+        roomCode(options.roomCode),
+        el('p', { class: 'muted', text: 'Whoever left can come back with this code.' }),
+      ]),
       el('div', { class: 'menu-voice' }, [
         options.voice,
         el('label', { class: 'check' }, [
@@ -121,6 +129,7 @@ export class PauseMenu {
       slider('Volume', settings.volume, 0, 1, (volume) => change({ volume })),
       el('label', { class: 'field' }, [el('span', { text: 'Graphics' }), quality]),
       el('label', { class: 'check' }, [frameRate, el('span', { text: 'Show frame rate' })]),
+      labelledButton('help', 'How to play', options.openGuide),
       ...this.touchOnly,
       ...this.desktopOnly,
       el('div', { class: 'row' }, [

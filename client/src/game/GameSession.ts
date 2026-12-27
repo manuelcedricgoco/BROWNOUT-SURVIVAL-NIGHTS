@@ -9,6 +9,7 @@ import {
   isBackpack,
   isDriver,
   ITEMS,
+  OPENING_REACH,
   PLAYER_EYE_HEIGHT,
   refuelProblem,
   ServerMessage,
@@ -18,15 +19,18 @@ import {
   THROW,
   thrownSound,
   WEAPONS,
+  type Interaction,
   type PlayerState,
   type ServerMessagePayloads,
   type SurvivalState,
+  type Target,
   type Vec3,
 } from '@brownout/shared';
 import { MatchAudio } from '../audio/MatchAudio';
 import { LANDING_SOUNDS, SoundBoard, weaponSound, type SoundName } from '../audio/SoundBoard';
 import { Controls, isTouchDevice, type ControlAction } from '../controls/Controls';
 import { DesktopControls } from '../controls/DesktopControls';
+import { Errand } from '../controls/Errand';
 import { TouchControls } from '../controls/TouchControls';
 import { listenForVoiceKeys } from '../controls/VoiceKeys';
 import { ammoOf, healingSlot, nextWeaponSlot, slotWith } from '../inventory/weapons';
@@ -46,13 +50,21 @@ import { TownScene, type CameraView } from '../scenes/TownScene';
 import { Building, type Task } from '../survival/Building';
 import { WaterWatch } from '../survival/WaterWatch';
 import { ClimbHint } from '../survival/ClimbHint';
-import { canRefuel, canTakeWheel, REFUEL_PROBLEMS } from '../survival/prompts';
+import { pointedAt } from '../survival/pointing';
+import {
+  canRefuel,
+  canTakeWheel,
+  interactionPrompt,
+  REFUEL_PROBLEMS,
+  type Prompt,
+} from '../survival/prompts';
 import { clueText } from '../survival/locks';
 import { describeMade } from '../survival/recipes';
 import { BuildPanel } from '../ui/BuildPanel';
 import { CraftingPanel } from '../ui/CraftingPanel';
 import { el } from '../ui/dom';
 import { enterFullscreen, leaveFullscreen } from '../ui/fullscreen';
+import { GuidePanel } from '../ui/GuidePanel';
 import { Hud } from '../ui/Hud';
 import { BACKPACK_TOO_SMALL, InventoryPanel } from '../ui/InventoryPanel';
 import { MapPanel } from '../ui/IslandMap';
@@ -83,6 +95,11 @@ const CONNECTION_CHECK_MS = 500;
 const TOKEN_RETRY_MS = 1500;
 /** Browsers may report the Esc that released the mouse as a key press as well. */
 const ESCAPE_REPEAT_MS = 300;
+
+/** With one of the dead this near, a click is always an attack. In metres. */
+const FIGHT = 5;
+/** How quickly the view turns to a container that was tapped, per second. */
+const TURN_SPEED = 14;
 
 const NOTHING_TO_BUILD = 'nothing';
 
@@ -120,6 +137,9 @@ export class GameSession {
   private readonly buildList: BuildPanel;
   private readonly map: MapPanel;
   private readonly keypad: KeypadPanel;
+  private readonly guide: GuidePanel;
+  private guideOffered = false;
+  private readonly settings = loadSettings();
   private readonly menu: PauseMenu;
   private readonly people: PlayerList;
   private readonly voice: VoiceChat;
@@ -136,6 +156,14 @@ export class GameSession {
   private attackCooldown = 0;
   /** Whether the server knows that the player holds the horn. */
   private honking = false;
+  /** Holds the interact button after a tap. */
+  private readonly errand: Errand;
+  /** What the last press was meant for, if it was a tap. The panel it opened is about that. */
+  private meant: Target | undefined;
+  /** Where the view turns to by itself. */
+  private turnTo: number | null = null;
+  /** The mouse button that is held used something, so it does not attack as well. */
+  private clicked = false;
   /** The container that the player is opening. */
   private searching: string | null = null;
   /** Keys and codes the player has heard of. Null until the first look. */
@@ -158,6 +186,7 @@ export class GameSession {
     container.append(this.canvas);
     this.scene = new TownScene(this.canvas, room.sessionId, touch);
     this.controls = new Controls((action) => this.handleAction(action));
+    this.errand = new Errand(this.controls);
     this.viewpoint = new Viewpoint(this.controls);
     this.device = this.createDevice(touch);
     this.hud = new Hud(container, this.scene.icons, room.sessionId, touch);
@@ -174,6 +203,7 @@ export class GameSession {
         this.prepareScreen();
       },
       openMenu: () => this.openMenu(),
+      openGuide: () => this.openGuide(),
       leave,
     });
     this.quickBar = new QuickBar(this.scene.icons, (slot) => {
@@ -214,6 +244,7 @@ export class GameSession {
       enter: (code) => room.send(ClientMessage.EnterPin, { code }),
       close: () => this.closePanel(),
     });
+    this.guide = new GuidePanel(this.scene.icons, () => this.closePanel());
     const voice = new VoiceChat({
       sessionId: room.sessionId,
       players: () => room.state.players ?? new Map(),
@@ -234,9 +265,10 @@ export class GameSession {
       report: (sessionId, reason) => room.send(ClientMessage.Report, { sessionId, reason }),
       block: (sessionId, on) => room.send(ClientMessage.Block, { sessionId, on }),
     });
-    const settings = loadSettings();
+    const { settings } = this;
     this.menu = new PauseMenu({
       settings,
+      roomCode: room.roomId,
       voice: this.voiceBar.root,
       players: this.people.root,
       attracts: voice.attracts,
@@ -245,6 +277,7 @@ export class GameSession {
         this.applySettings(changed);
         saveSettings(changed);
       },
+      openGuide: () => this.openGuide(),
       resume: () => this.resume(),
       leave,
       logout: callbacks.logout,
@@ -261,6 +294,7 @@ export class GameSession {
       this.buildList.root,
       this.map.root,
       this.keypad.root,
+      this.guide.root,
       this.menu.root,
       this.voiceBar.overlay,
     );
@@ -436,9 +470,14 @@ export class GameSession {
     const driving = isDriver(server);
     const attack = this.controls.takeAttack();
     if (online) this.player.update(deltaSeconds, state, alive);
+    this.runErrand(state, server, deltaSeconds);
     this.vehicles.update(state, this.player.driving, deltaSeconds);
     this.attackCooldown = Math.max(0, this.attackCooldown - deltaSeconds);
-    if (attack.active && alive && online && !driving) this.attack(server);
+    if (!attack.active || attack.pressed) this.clicked = false;
+    if (attack.active && alive && online && !driving) {
+      if (attack.pressed) this.clicked = this.click(server);
+      if (!this.clicked) this.attack(server);
+    }
     this.honk(attack.active && alive && driving, online);
     if (this.panelOpen && (!alive || (this.crafting.isOpen && !atTable(state.town, server))))
       this.closePanel();
@@ -500,7 +539,11 @@ export class GameSession {
     this.voiceBar.update(heard, this.menu.isOpen);
     this.people.update(state.players.entries(), sessionId);
     const inLobby = state.phase === 'lobby';
-    this.lobby.root.hidden = !inLobby || this.menu.isOpen;
+    if (inLobby && !this.guideOffered) {
+      this.guideOffered = true;
+      if (!this.settings.guideSeen) this.openGuide();
+    }
+    this.lobby.root.hidden = !inLobby || this.menu.isOpen || this.guide.isOpen;
     if (inLobby) this.lobby.update(state, heard.speaking);
     this.quickBar.update(server);
     this.inventory.update(state, server);
@@ -512,6 +555,7 @@ export class GameSession {
       state,
       player: server,
       building,
+      target: this.errand.target,
       stamina: this.player.movement.stamina,
       speed:
         this.player.driver?.motion.speed ??
@@ -555,9 +599,12 @@ export class GameSession {
   /** Opens the bag once a container is open, puts the keypad away behind an open door, and tells of keys. */
   private followLocks(state: SurvivalState, server: PlayerState): void {
     const isBuilding = this.building.task !== null;
-    const interaction = isBuilding ? null : findInteraction(state, server, this.room.sessionId);
+    const interaction = isBuilding
+      ? null
+      : findInteraction(state, server, this.room.sessionId, this.meant);
     if (interaction?.type === 'search') {
-      this.searching = this.controls.interact ? interaction.id : null;
+      const isPressed = this.controls.interact || this.controls.target !== null;
+      this.searching = isPressed ? interaction.id : null;
     } else {
       const found = interaction?.type === 'container' && interaction.id === this.searching;
       this.searching = null;
@@ -611,6 +658,7 @@ export class GameSession {
     this.container.classList.toggle('touch-mode', touch);
     this.hud.setTouch(touch);
     this.menu.setTouch(touch);
+    this.guide.setTouch(touch);
   }
 
   private followPointer(event: PointerEvent): void {
@@ -782,30 +830,101 @@ export class GameSession {
         this.openPanel(server, this.map);
         break;
       case 'interact': {
+        this.errand.stop();
+        this.meant = undefined;
         if (this.building.task) break;
         const interaction = findInteraction(state, server, sessionId);
-        if (
-          interaction?.type === 'stash' ||
-          interaction?.type === 'trunk' ||
-          interaction?.type === 'container'
-        ) {
-          this.openPanel(server, this.inventory);
-        } else if (interaction?.type === 'keypad') {
-          this.keypad.aim(interaction.id);
-          this.openPanel(server, this.keypad);
-        } else if (interaction?.type === 'table') {
-          this.openPanel(server, this.crafting);
-        } else if (interaction?.type === 'unavailable' && interaction.reason === 'tooFast') {
+        this.openFor(server, interaction);
+        if (interaction?.type === 'unavailable' && interaction.reason === 'tooFast') {
           this.hud.showToast('Slow down to get out.');
         }
         break;
       }
+      case 'tap':
+        this.tap(server, action);
+        break;
     }
+  }
+
+  /** What the interact button opens on this side only. */
+  private openFor(server: PlayerState, interaction: Interaction | null): void {
+    const type = interaction?.type;
+    if (type === 'stash' || type === 'trunk' || type === 'container') {
+      this.openPanel(server, this.inventory);
+    } else if (type === 'keypad') {
+      this.keypad.aim(interaction.id);
+      this.openPanel(server, this.keypad);
+    } else if (type === 'table') {
+      this.openPanel(server, this.crafting);
+    }
+  }
+
+  /** Whether taps and clicks can mean something out there. */
+  private canPoint(server: PlayerState): boolean {
+    const { phase } = this.room.state;
+    if (phase === 'lobby' || phase === 'ended' || this.panelOpen || this.menu.isOpen) return false;
+    return server.status === 'alive' && server.vehicle === '' && !this.building.task;
+  }
+
+  /** A finger on something uses it. The hand button does the same for what is in front. */
+  private tap(server: PlayerState, point: { readonly x: number; readonly y: number }): void {
+    if (!this.canPoint(server)) return;
+    const { state, sessionId } = this.room;
+    const ray = this.scene.rayThrough(point);
+    const pointed = pointedAt(state, sessionId, ray, true);
+    if (!pointed) return;
+    const { target, distance } = pointed;
+    const prompt = interactionPrompt(state, server, sessionId, target);
+    if (prompt?.available) this.use(server, target, prompt, ray.direction);
+    else if (prompt) this.hud.showToast(prompt.text, undefined, prompt.item);
+    else if (distance > OPENING_REACH) this.hud.showToast('Come closer');
+  }
+
+  /** The same for the crosshair and the mouse. Returns false when it is an attack. */
+  private click(server: PlayerState): boolean {
+    if (this.device instanceof TouchControls || !this.canPoint(server)) return false;
+    if (server.throwing !== '') return false;
+    const { state, sessionId } = this.room;
+    for (const { x, z } of state.zombies.values()) {
+      if (Math.hypot(x - server.x, z - server.z) < FIGHT) return false;
+    }
+    const ray = this.scene.rayThrough({ x: 0, y: 0 });
+    const pointed = pointedAt(state, sessionId, ray, false);
+    const prompt = pointed && interactionPrompt(state, server, sessionId, pointed.target);
+    if (!prompt?.available) return false;
+    this.use(server, pointed!.target, prompt, ray.direction);
+    return true;
+  }
+
+  private use(server: PlayerState, target: Target, prompt: Prompt, towards: Vec3): void {
+    const { state, sessionId } = this.room;
+    const interaction = findInteraction(state, server, sessionId, target);
+    this.meant = target;
+    this.openFor(server, interaction);
+    this.errand.start(target, prompt.hold === true);
+    // The bag shows what is in front of the player.
+    if (target.kind === 'container') this.turnTo = Math.atan2(towards.x, towards.z);
+  }
+
+  private runErrand(state: SurvivalState, server: PlayerState, deltaSeconds: number): void {
+    const { target } = this.errand;
+    const found = target && findInteraction(state, server, this.room.sessionId, target);
+    this.errand.update(deltaSeconds, {
+      doing: found ? `${found.type} ${'id' in found ? found.id : ''}` : null,
+      done: server.workProgress,
+    });
+    if (this.turnTo === null) return;
+    const { sin, cos, atan2 } = Math;
+    const off = this.turnTo - this.controls.yaw;
+    const left = atan2(sin(off), cos(off));
+    this.controls.turnWith(left * Math.min(1, deltaSeconds * TURN_SPEED));
+    if (Math.abs(left) < 0.02) this.turnTo = null;
   }
 
   /** Null ends it. The server hears of it with the next frame. */
   private startBuilding(task: Task | null): void {
     this.building.choose(task);
+    this.errand.stop();
     this.controls.interact = false;
   }
 
@@ -829,8 +948,8 @@ export class GameSession {
   }
 
   private get panelOpen(): boolean {
-    const { inventory, crafting, buildList, map, keypad } = this;
-    return [inventory, crafting, buildList, map, keypad].some(({ isOpen }) => isOpen);
+    const { inventory, crafting, buildList, map, keypad, guide } = this;
+    return [inventory, crafting, buildList, map, keypad, guide].some(({ isOpen }) => isOpen);
   }
 
   private openPanel(
@@ -853,7 +972,21 @@ export class GameSession {
     this.buildList.close();
     this.map.close();
     this.keypad.close();
-    this.capture();
+    if (this.guide.isOpen) {
+      this.guide.close();
+      this.settings.guideSeen = true;
+      saveSettings(this.settings);
+    }
+    // The lobby needs the mouse.
+    if (this.room.state.phase !== 'lobby') this.capture();
+  }
+
+  /** Before a match begins, and from the menu at any time. The match goes on behind it. */
+  private openGuide(): void {
+    this.menu.setOpen(false);
+    this.guide.open();
+    this.releaseControls();
+    if (this.device instanceof DesktopControls) this.device.openPanel();
   }
 
   /** Also from the lobby, for voice chat and sound. */

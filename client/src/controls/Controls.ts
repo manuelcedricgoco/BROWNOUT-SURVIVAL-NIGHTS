@@ -1,4 +1,4 @@
-import { MAX_PITCH } from '@brownout/shared';
+import { MAX_PITCH, type Target } from '@brownout/shared';
 
 export type ControlAction =
   | { type: 'reload' }
@@ -13,6 +13,8 @@ export type ControlAction =
   | { type: 'shout' }
   /** Pressing the interact button, as opposed to holding it. */
   | { type: 'interact' }
+  /** A short touch on the picture, from -1 to 1 to the right and up. */
+  | { type: 'tap'; x: number; y: number }
   | { type: 'inventory' }
   | { type: 'map' }
   /** Opens the list of what can be built, or stops building. */
@@ -28,6 +30,8 @@ export class Controls {
   pitch = 0;
   sprint = false;
   interact = false;
+  /** What the interact button is held for after a tap, without a finger on it; see Errand. */
+  target: Target | null = null;
   /** Multiplies how far the view turns; a player setting. */
   sensitivity = 1;
   private jumpHeld = false;
@@ -94,6 +98,7 @@ export class Controls {
     this.moveZ = 0;
     this.sprint = false;
     this.interact = false;
+    this.target = null;
     this.attackHeld = false;
     this.attackPressed = false;
     this.jumpHeld = false;

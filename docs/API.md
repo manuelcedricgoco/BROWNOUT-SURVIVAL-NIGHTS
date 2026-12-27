@@ -58,34 +58,34 @@ that are full or gone. The client treats 500 to 504 without such a body as a hos
 
 ## Client to server
 
-| Message            | Payload                                                     | Notes                                                                                  |
-| ------------------ | ----------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `input`            | `{ seq, moveX, moveZ, yaw, pitch, sprint, jump, interact }` | One per 50 ms tick, `seq` increasing                                                   |
-| `attack`           | `{ yaw, pitch }`                                            | Uses the weapon in hand, or throws what is ready                                       |
-| `readyThrow`       | `{ slot }`                                                  | Takes one piece in hand to throw; `null` puts it away                                  |
-| `shout`            | none                                                        | Every 3 seconds, also when down                                                        |
-| `horn`             | `{ on }`                                                    | From the driver, when the button goes down or up                                       |
-| `voiceLevel`       | `{ level }`                                                 | `quiet`, `talking` or `shouting`, only when it changes                                 |
-| `reload`           | none                                                        | A driver pours fuel into the tank instead                                              |
-| `useSlot`          | `{ slot }`                                                  | Holds, consumes or puts on what is in it                                               |
-| `moveSlot`         | `{ from, to }`                                              | Stacks onto the same item, or trades places                                            |
-| `dropSlot`         | `{ slot }`                                                  | Leaves one bundle on the ground                                                        |
-| `storeSlot`        | `{ slot }`                                                  | The whole slot, at the stash, a trunk or an open container                             |
-| `takeItem`         | `{ item }`                                                  | One bundle, from the same places                                                       |
-| `takeAll`          | none                                                        | Whatever fits, from a trunk or an open container                                       |
-| `enterPin`         | `{ code }`                                                  | Four digits, at the keypad one stands at                                               |
-| `takeOff`          | `{ place }`                                                 | `vest` or `clothing`, into a free slot                                                 |
-| `craft`            | `{ recipe }`                                                | At the crafting table, one at a time                                                   |
-| `build`            | `{ what, turn }`                                            | A part, a house or `takeDown`, and 0 to 3 quarter turns; `null` stops                  |
-| `toggleFlashlight` | none                                                        |                                                                                        |
-| `setReady`         | `{ ready }`                                                 | In the lobby                                                                           |
-| `chooseTown`       | `{ town }`                                                  | Host only, in the lobby: one of six towns                                              |
-| `startMatch`       | none                                                        | Host only, once the others are ready                                                   |
-| `authenticate`     | `{ idToken }`                                               | First message after a reconnection                                                     |
-| `voice`            | `{ microphone, speaker }`                                   | What voice chat of this player is doing now                                            |
-| `voiceSignal`      | `{ to, signal }`                                            | Sets up a call; `to` is a session ID                                                   |
-| `report`           | `{ sessionId, reason }`                                     | One of `REPORT_REASONS`, once about each player in a room, also about someone who left |
-| `block`            | `{ sessionId, on }`                                         | Blocks a player for good, or takes it back                                             |
+| Message            | Payload                                                              | Notes                                                                                                                    |
+| ------------------ | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `input`            | `{ seq, moveX, moveZ, yaw, pitch, sprint, jump, interact, target? }` | One per 50 ms tick, `seq` increasing. `target` is `{ kind, id }` of what was tapped, and `interact` then means only that |
+| `attack`           | `{ yaw, pitch }`                                                     | Uses the weapon in hand, or throws what is ready                                                                         |
+| `readyThrow`       | `{ slot }`                                                           | Takes one piece in hand to throw; `null` puts it away                                                                    |
+| `shout`            | none                                                                 | Every 3 seconds, also when down                                                                                          |
+| `horn`             | `{ on }`                                                             | From the driver, when the button goes down or up                                                                         |
+| `voiceLevel`       | `{ level }`                                                          | `quiet`, `talking` or `shouting`, only when it changes                                                                   |
+| `reload`           | none                                                                 | A driver pours fuel into the tank instead                                                                                |
+| `useSlot`          | `{ slot }`                                                           | Holds, consumes or puts on what is in it                                                                                 |
+| `moveSlot`         | `{ from, to }`                                                       | Stacks onto the same item, or trades places                                                                              |
+| `dropSlot`         | `{ slot }`                                                           | Leaves one bundle on the ground                                                                                          |
+| `storeSlot`        | `{ slot }`                                                           | The whole slot, at the stash, a trunk or an open container                                                               |
+| `takeItem`         | `{ item }`                                                           | One bundle, from the same places                                                                                         |
+| `takeAll`          | none                                                                 | Whatever fits, from a trunk or an open container                                                                         |
+| `enterPin`         | `{ code }`                                                           | Four digits, at the keypad one stands at                                                                                 |
+| `takeOff`          | `{ place }`                                                          | `vest` or `clothing`, into a free slot                                                                                   |
+| `craft`            | `{ recipe }`                                                         | At the crafting table, one at a time                                                                                     |
+| `build`            | `{ what, turn }`                                                     | A part, a house or `takeDown`, and 0 to 3 quarter turns; `null` stops                                                    |
+| `toggleFlashlight` | none                                                                 |                                                                                                                          |
+| `setReady`         | `{ ready }`                                                          | In the lobby                                                                                                             |
+| `chooseTown`       | `{ town }`                                                           | Host only, in the lobby: one of six towns                                                                                |
+| `startMatch`       | none                                                                 | Host only, once the others are ready                                                                                     |
+| `authenticate`     | `{ idToken }`                                                        | First message after a reconnection                                                                                       |
+| `voice`            | `{ microphone, speaker }`                                            | What voice chat of this player is doing now                                                                              |
+| `voiceSignal`      | `{ to, signal }`                                                     | Sets up a call; `to` is a session ID                                                                                     |
+| `report`           | `{ sessionId, reason }`                                              | One of `REPORT_REASONS`, once about each player in a room, also about someone who left                                   |
+| `block`            | `{ sessionId, on }`                                                  | Blocks a player for good, or takes it back                                                                               |
 
 `moveX` and `moveZ` are -1 to 1, relative to where the player faces. Angles are radians: yaw 0 faces
 north (+z) and turns towards east (+x); positive pitch looks down. Slots are 0 to 41: quick slots first, then

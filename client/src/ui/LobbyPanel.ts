@@ -1,8 +1,9 @@
 import { MAX_PLAYERS_PER_ROOM, type StartTownId, type SurvivalState } from '@brownout/shared';
 import { shownName } from '../multiplayer/blocking';
 import { button, el } from './dom';
-import { iconButton, setIcon } from './icons';
+import { iconButton } from './icons';
 import { TownChoice } from './IslandMap';
+import { roomCode } from './RoomCode';
 import { voiceMark } from './VoiceBar';
 
 export interface LobbyCallbacks {
@@ -11,6 +12,8 @@ export interface LobbyCallbacks {
   startMatch: () => void;
   /** Sound, voice chat and graphics. */
   openMenu: () => void;
+  /** How everything is done. */
+  openGuide: () => void;
   leave: () => void;
 }
 
@@ -27,7 +30,7 @@ export class LobbyPanel {
 
   constructor(
     private readonly sessionId: string,
-    roomCode: string,
+    code: string,
     callbacks: LobbyCallbacks,
   ) {
     this.towns = new TownChoice(callbacks.chooseTown);
@@ -35,29 +38,13 @@ export class LobbyPanel {
     this.readyButton = button('', () => callbacks.setReady(!this.ready), 'primary');
     // Which of the two it is depends on who is the host, which update() finds out.
     this.startButton.hidden = this.readyButton.hidden = true;
-    const code = el('code', { text: roomCode });
-    const copy = iconButton('copy', 'Copy', () => {
-      // Clipboard access needs a secure page; selecting the code always works.
-      const select = (): void => window.getSelection()?.selectAllChildren(code);
-      if (!navigator.clipboard) {
-        select();
-        return;
-      }
-      navigator.clipboard.writeText(roomCode).then(() => {
-        setIcon(copy, 'done', 'Copied');
-        window.setTimeout(() => setIcon(copy, 'copy', 'Copy'), 1500);
-      }, select);
-    });
     this.root = el('section', { class: 'panel lobby' }, [
       el('div', { class: 'lobby-head' }, [
         el('h2', { text: 'Gather in the safehouse' }),
+        iconButton('help', 'How to play', callbacks.openGuide),
         iconButton('settings', 'Menu, with voice chat and players', callbacks.openMenu),
       ]),
-      el('div', { class: 'room-code' }, [
-        el('span', { class: 'muted', text: 'Room code' }),
-        code,
-        copy,
-      ]),
+      roomCode(code),
       this.towns.root,
       el('div', { class: 'lobby-people' }, [
         this.players,

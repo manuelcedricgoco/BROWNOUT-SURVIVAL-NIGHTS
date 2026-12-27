@@ -46,7 +46,8 @@ Cooperative first-person zombie survival for PC and Android browsers. npm worksp
   use `surroundings(state)` for walking, sight and flight, never `STRUCTURES` alone. Codes nobody found and the contents of closed containers stay on the server.
 - Doors, windows, boards, containers, locks and ladders are drawn only by `client/src/environment/Fittings.ts`, walls and roofs that players built only by `Constructions.ts`.
 - `findInteraction` in `shared` decides what the interact button does. The server acts on it and the
-  client shows its prompt, so change it there.
+  client shows its prompt, so change it there. A tap or click on a thing sends it as `target` (`Target`); what can be tapped is found in `client/src/survival/pointing.ts`, and `Errand` holds the button for it.
+- `client/src/survival/guide.ts` tells new players how things are done. Keep it true when a control or a recipe changes.
 - Balance numbers live in `shared/src/constants/`. Bump `PROTOCOL_VERSION` for incompatible changes
   to messages, room state or shared simulation.
 - The display name rule exists in both `shared/src/schemas/messages.ts` and `firebase/firestore.rules`.

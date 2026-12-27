@@ -13,6 +13,8 @@ export interface Settings {
   buttonScale: number;
   /** Shows the frame rate during a match. */
   showPerformance: boolean;
+  /** The instructions were closed once, so they no longer open by themselves. */
+  guideSeen: boolean;
 }
 
 export const BUTTON_SCALE = { min: 0.8, max: 1.3 } as const;
@@ -24,6 +26,7 @@ const DEFAULTS: Readonly<Settings> = {
   quality: 'auto',
   buttonScale: 1,
   showPerformance: false,
+  guideSeen: false,
 };
 
 /** Preferences for this device. They are not worth a database write. */
@@ -43,6 +46,7 @@ export function loadSettings(): Settings {
         DEFAULTS.buttonScale,
       ),
       showPerformance: stored.showPerformance === true,
+      guideSeen: stored.guideSeen === true,
     };
   } catch {
     // Blocked storage or a damaged value must not stop the game.

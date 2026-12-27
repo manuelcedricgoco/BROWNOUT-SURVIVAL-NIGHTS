@@ -56,7 +56,7 @@ const beside = (box: Structure): Point[] =>
 describe('around a safehouse', () => {
   it.each(START_TOWN_IDS)('in %s there are trees, heaps and water', (town) => {
     const home = HEARTS[town].safehouse;
-    expect(near('tree', home, GROVE.near).length).toBeGreaterThanOrEqual(20);
+    expect(near('tree', home, GROVE.near).length).toBeGreaterThanOrEqual(GROVE.trees);
     expect(near('scrapHeap', home, HEAPS.near + 1).length).toBeGreaterThanOrEqual(HEAPS.inTown);
     expect(near('pump', home, 40).length).toBeGreaterThanOrEqual(1);
     expect(near('pump', home, 60).length).toBeGreaterThanOrEqual(2);

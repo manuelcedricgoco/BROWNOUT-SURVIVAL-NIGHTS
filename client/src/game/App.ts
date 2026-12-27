@@ -39,6 +39,8 @@ export class App {
   private farewell = '';
   private endMatch: (() => void) | null = null;
   private returnedAt = -Infinity;
+  /** The room they left before the match was over. */
+  private lastRoom: string | undefined;
   /** Ends the menu's live data. Set only while the menu is open or loading. */
   private stopWatching: (() => void) | null = null;
 
@@ -60,6 +62,7 @@ export class App {
       // Firebase also ends sessions by itself, for example after a password change elsewhere.
       const unexpected = !user && this.user !== null && !this.loggingOut;
       this.loggingOut = false;
+      if (user?.uid !== this.user?.uid) this.lastRoom = undefined;
       this.user = user;
       this.endMatch?.();
       this.endMatch = null;
@@ -201,6 +204,7 @@ export class App {
           displayName,
           record,
           notice,
+          lastRoom: this.lastRoom,
           join: async (request) => this.play(await this.network.join(request)),
           editName: () => this.showProfile(user, displayName),
           logout: () => void this.logout(),
@@ -292,6 +296,7 @@ export class App {
             return;
           }
           releaseSeat(token);
+          this.lastRoom = summary ? undefined : roomId;
           if (summary) this.showResults(summary);
           else void this.showMenu(lost ? 'You were disconnected.' : notice);
         },

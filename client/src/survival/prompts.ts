@@ -15,6 +15,7 @@ import {
   type PlayerState,
   type RefuelProblem,
   type SurvivalState,
+  type Target,
 } from '@brownout/shared';
 import { shownName } from '../multiplayer/blocking';
 import { lockedThing } from './locks';
@@ -67,14 +68,18 @@ export interface PromptLine {
   readonly steps: readonly Step[];
 }
 
-/** What the interact button would do now, from the same function the server acts on. */
+/**
+ * What the interact button would do now, or a tap on the target, from the same function the server
+ * acts on.
+ */
 export function interactionPrompt(
   state: SurvivalState,
   player: PlayerState,
   sessionId: string,
+  target?: Target,
 ): Prompt | null {
   if (player.status !== 'alive') return null;
-  const interaction = findInteraction(state, player, sessionId);
+  const interaction = findInteraction(state, player, sessionId, target);
   if (!interaction) return null;
   if (interaction.type === 'unavailable') {
     const doing = missing(interaction);
@@ -89,8 +94,9 @@ export function promptLine(
   player: PlayerState,
   sessionId: string,
   touch: boolean,
+  target?: Target,
 ): PromptLine | null {
-  const prompt = interactionPrompt(state, player, sessionId);
+  const prompt = interactionPrompt(state, player, sessionId, target);
   if (!prompt) return null;
   const { text, available, hold = false, held, item = null } = prompt;
   if (!available) return { available, item, steps: [{ key: '', hold: false, text }] };

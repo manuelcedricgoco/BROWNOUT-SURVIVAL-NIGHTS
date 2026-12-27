@@ -37,6 +37,7 @@ import blocksUrl from '../assets/textures/blocks.webp?url';
 import type { Quality } from '../game/settings';
 import { ModelLibrary } from '../models/ModelLibrary';
 import { RemotePlayers } from '../player/RemotePlayers';
+import { directionThrough, type Ray } from '../survival/pointing';
 import type { Headlights } from '../vehicles/headlights';
 import type { VehiclePoses } from '../vehicles/VehiclePoses';
 import { VehicleRenderer } from '../vehicles/VehicleRenderer';
@@ -225,6 +226,14 @@ export class TownScene {
   showLanding(kind: ItemKind, at: Vec3): void {
     this.thrown.land(kind, at);
     this.thrown.shatter(kind, at);
+  }
+
+  /** From the eye through a point of the picture, x and y from -1 to 1 to the right and up. */
+  rayThrough(point: { readonly x: number; readonly y: number }): Ray {
+    const { position, rotation, fov } = this.camera;
+    const lens = { fov, aspect: this.engine.getAspectRatio(this.camera) };
+    const direction = directionThrough({ yaw: rotation.y, pitch: rotation.x }, point, lens);
+    return { from: { x: position.x, y: position.y, z: position.z }, direction };
   }
 
   /** From 0 to 1. */

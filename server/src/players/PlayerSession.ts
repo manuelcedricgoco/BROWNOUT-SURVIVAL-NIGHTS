@@ -6,6 +6,7 @@ import {
   type BuildId,
   type PlayerInput,
   type RecipeId,
+  type Target,
   type Turn,
   type VoiceLevel,
   type WeaponId,
@@ -57,6 +58,8 @@ export interface PlayerSession {
   heldSeconds: number;
   /** The button was let go again after a moment, which opens doors. */
   tapped: boolean;
+  /** What the last press was meant for, when the player tapped on it. Otherwise for whatever matters most. */
+  target: Target | undefined;
   /** What the player is holding the interact button for, and for how long. */
   work: { readonly key: string; seconds: number } | null;
   /** What the interact button builds, or takes down, instead of everything else it does. */
@@ -116,6 +119,7 @@ export function createSession(options: {
     pressed: false,
     heldSeconds: 0,
     tapped: false,
+    target: undefined,
     work: null,
     building: null,
     crafting: null,

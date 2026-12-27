@@ -134,6 +134,7 @@ export class LocalPlayer {
 
   private createInput(): PlayerInput {
     const { controls } = this;
+    const { interact, target } = controls;
     this.seq += 1;
     return {
       seq: this.seq,
@@ -143,7 +144,9 @@ export class LocalPlayer {
       pitch: controls.pitch,
       sprint: controls.sprint,
       jump: controls.takeJump(),
-      interact: controls.interact,
+      interact: interact || target !== null,
+      // A finger on the button itself means whatever matters most.
+      ...(target && !interact && { target }),
     };
   }
 }

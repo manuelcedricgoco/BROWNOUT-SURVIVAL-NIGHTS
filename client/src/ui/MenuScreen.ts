@@ -18,6 +18,8 @@ export interface MenuOptions {
   displayName: string;
   record: PlayerRecord;
   notice?: string | undefined;
+  /** The room the player left while the match went on, already filled in. */
+  lastRoom?: string | undefined;
   join: (request: JoinRequest) => Promise<void>;
   editName: () => void;
   logout: () => void;
@@ -85,6 +87,7 @@ export function createMenuScreen(options: MenuOptions): MenuScreen {
     maxlength: String(ROOM_CODE_LENGTH),
   });
   code.input.classList.add('code-input');
+  code.input.value = options.lastRoom ?? '';
   const joinCode = el('button', { text: 'Join room', attributes: { type: 'submit' } });
   const codeForm = el('form', { class: 'inline-form' }, [code.root, joinCode]);
   codeForm.addEventListener('submit', (event) => {

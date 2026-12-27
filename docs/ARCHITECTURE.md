@@ -309,6 +309,11 @@ pause menu displays the measurements.
 `GameSession` starts with the one that suits the device and switches when the other kind of pointer is
 used, so laptops with a touchscreen work both ways.
 
+**Tapping things.** `TapWatch` tells a tap from a finger that looks around, `pointedAt` in `survival/pointing.ts` finds what it was on, and `Errand` holds the interact button for as long as that takes.
+The input then carries a `Target`, and `findInteraction` looks only at that thing, wherever the player faces. The server checks reach and sight as ever, so a target allows nothing that the button does not.
+
+The instructions are data in `survival/guide.ts`, drawn by `ui/GuidePanel.ts`. `guideSeen` in the settings of the device keeps them from opening again.
+
 The HUD is sized in `em` from one font size that grows with the screen. Touch buttons are multiples of
 `--tb` in `ui/styles.css`, which includes the player's button size. `data-mode` on the game container
 (`panel`, `alive`, `downed` or `dead`) decides which buttons are visible.

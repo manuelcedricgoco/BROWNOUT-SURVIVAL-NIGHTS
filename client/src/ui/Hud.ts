@@ -15,6 +15,7 @@ import {
   type ItemKind,
   type PlayerState,
   type SurvivalState,
+  type Target,
 } from '@brownout/shared';
 import type { ItemIcons } from '../environment/ItemIcons';
 import { ammoOf } from '../inventory/weapons';
@@ -50,6 +51,8 @@ export interface HudView {
   readonly player: PlayerState;
   /** What the player is building, and whether it can go there. */
   readonly building: BuildView | null;
+  /** What they tapped on and is not done yet. */
+  readonly target: Target | undefined;
   /** Predicted, so it reacts at once. */
   readonly stamina: number;
   /** Of the vehicle the player rides in, in metres per second. */
@@ -253,7 +256,7 @@ export class Hud {
       ? null
       : view.building
         ? buildPrompt(view.building, this.touch)
-        : promptLine(state, player, this.sessionId, this.touch);
+        : promptLine(state, player, this.sessionId, this.touch, view.target);
     this.showPrompt(prompt);
     this.work.hidden = player.workProgress <= 0;
     this.work.style.setProperty('--progress', player.workProgress.toFixed(3));

@@ -2,6 +2,7 @@ import { el } from '../ui/dom';
 import { setIcon, type IconName } from '../ui/icons';
 import type { ControlAction, Controls } from './Controls';
 import { readStick } from './stick';
+import { LONGEST, TapWatch } from './TapWatch';
 
 export type Riding = 'none' | 'driver' | 'passenger';
 
@@ -9,7 +10,7 @@ const LOOK_SENSITIVITY = 0.005;
 
 /**
  * A movement stick under the left thumb, looking around on the rest of the screen, and buttons
- * within reach of the right thumb. Sizes and positions are in ui/styles.css.
+ * within reach of the right thumb. A short tap on the picture uses what is there. Sizes and positions are in ui/styles.css.
  */
 export class TouchControls {
   private readonly root: HTMLElement;
@@ -175,6 +176,7 @@ export class TouchControls {
     const knob = el('div', { class: 'stick-knob' });
     const stick = el('div', { class: 'stick' }, [knob]);
     const zone = el('div', { class: 'stick-zone' }, [stick]);
+    this.watchTaps(zone);
     let centerX = 0;
     let centerY = 0;
     let radius = 1;
@@ -218,6 +220,27 @@ export class TouchControls {
   private bindLook(area: HTMLElement): void {
     const look = this.createLook();
     this.track(area, look.start, look.move);
+    // Not on the side of the stick, where a thumb rests all the time.
+    this.watchTaps(area, true);
+  }
+
+  /** With `resting`, a finger that stays on something uses it, too. */
+  private watchTaps(area: HTMLElement, resting = false): void {
+    const watch = new TapWatch();
+    this.releases.push(() => watch.cancel());
+    const tap = (at: { readonly x: number; readonly y: number } | null): void => {
+      if (!at) return;
+      const { left, top, width, height } = this.root.getBoundingClientRect();
+      const [x, y] = [((at.x - left) / width) * 2 - 1, 1 - ((at.y - top) / height) * 2];
+      this.controls.act({ type: 'tap', x, y });
+    };
+    area.addEventListener('pointerdown', (event) => {
+      watch.down(event);
+      if (resting) setTimeout(() => tap(watch.rest(performance.now())), LONGEST + 20);
+    });
+    area.addEventListener('pointermove', (event) => watch.move(event));
+    area.addEventListener('pointercancel', () => watch.cancel());
+    area.addEventListener('pointerup', (event) => tap(watch.up(event)));
   }
 
   /** Attack also turns the view, so the thumb that shoots can keep aiming. */

@@ -117,7 +117,9 @@ The rest of the island:
 
 ## Doors, locks and containers
 
-Every building has doors that open and windows with glass. A tap on the interact button opens or closes a door; holding it nails up a plank.
+Every building has doors that open and windows with glass. A tap on the door itself opens or closes it, and so does the interact button; holding the button nails up a plank.
+Items, containers, vehicles, heaps, the generator, the table and teammates who are down can be tapped in the same way: whatever takes time goes on by itself until it is done or the player does something else.
+With a mouse a click does the same for what is in the middle of the screen, unless one of the dead is close, because then it is a blow.
 
 | Material | Health | Where                                                            |
 | -------- | ------ | ---------------------------------------------------------------- |
@@ -157,7 +159,7 @@ Every building has doors that open and windows with glass. A tap on the interact
 ## Trees and scrap
 
 - **Any tree falls** under a blade: 9 strokes with a knife, 6 with a bolo, 5 with a machete, 4 with a sword, 3 with the axe. Fists, bats and the crowbar do nothing. It tips over away from whoever struck
-  last, hurts nobody, and leaves 5 wood and a stump, for the rest of the match. Each stroke is heard from 15 m, the fall from 30 m.
+  last, hurts nobody, and leaves 5 wood and a stump, for the rest of the match. At least 46 stand within 60 m of every safehouse, and there are woods between the towns. Each stroke is heard from 15 m, the fall from 30 m.
 - **Heaps of metal** give 7 to 10 scrap once a day: three in every start town, one or two at other places. **Wrecks** in the streets give as much once a match.
   Both take 3 seconds of holding the interact button, heard from 15 m.
 - 20 scrap and 10 wood fit in one slot.
@@ -478,6 +480,8 @@ that crafting does not take what the night needs.
 - **Top:** day or night with the time left. **Upper right:** what to do, as signs with numbers; the map says it in words.
 - **Bottom:** the quick slots at the edge, supplies and ammunition at the right.
 - **Signs instead of words** on every button. Words remain where a sign alone could be misread: what the interact button does, the names of items in containers, and the menu.
+- **How to play** opens by itself before the first match, and again from the lobby and the menu. Every card is one thing nobody finds out alone.
+- **The room code** is in the lobby and in the menu, for whoever left and wants to come back.
 - **Items are pictures** of the item itself, in the bag, in containers, in recipes, in building lists and in prompts.
 
 ## Talking

@@ -137,6 +137,7 @@ export class PlayerSystem {
     session.interacting = false;
     session.pressed = false;
     session.tapped = false;
+    session.target = undefined;
     session.honking = false;
     session.voice = 'quiet';
   }
@@ -148,6 +149,7 @@ export class PlayerSystem {
     const interacting = input.interact && state.status === 'alive';
     session.pressed = interacting && (session.pressed || !session.interacting);
     if (interacting) {
+      session.target = input.target;
       session.heldSeconds = (session.interacting ? session.heldSeconds : 0) + TICK_SECONDS;
     } else if (session.interacting && session.heldSeconds < TAP_SECONDS) session.tapped = true;
     session.interacting = interacting;

@@ -69,6 +69,7 @@ phone, connect a [real Firebase project](docs/DEPLOYMENT.md#1-create-the-firebas
 | Fell a tree, with a blade in hand                                             | Left mouse button  | Attack                                  |
 | Choose what to build, or stop building                                        | B                  | Build in the bag; Stop                  |
 | Build it; turn it                                                             | Hold E; R          | Hold Build; Turn                        |
+| Use what you point at: a door, an item, a cabinet, a vehicle, a teammate      | Left mouse button  | Tap it                                  |
 | Pick up; hold to repair, refuel, board up, revive, take scrap or fill bottles | E                  | Use                                     |
 | Use the crafting table                                                        | E                  | Use                                     |
 | Unlock a vehicle, get in, open its trunk; get out                             | E                  | Use; Exit                               |
@@ -85,6 +86,9 @@ phone, connect a [real Firebase project](docs/DEPLOYMENT.md#1-create-the-firebas
 | Next weapon                                                                   | Q                  | Swap                                    |
 | Voice chat: microphone / speaker on or off                                    | M / N              | The two switches in the menu            |
 | Release the mouse and open the menu                                           | Esc                | Menu                                    |
+
+Before your first match "How to play" opens by itself. It is also behind the question mark in the lobby and in the menu.
+The menu shows the room code during a match, so whoever left can come back with it.
 
 On a phone the whole site is played sideways. Held upright it only shows "Tap to turn": one tap goes full screen and turns the
 screen on Android, and on an iPhone you turn the phone yourself. Added to the home screen on Android, the game opens sideways without a tap. The

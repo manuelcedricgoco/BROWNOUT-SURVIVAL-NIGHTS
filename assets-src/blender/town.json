@@ -521,12 +521,12 @@
    "variant": 1
   },
   {
-   "name": "paddy-14x0.4x8-0",
+   "name": "paddy-8x0.4x14-0",
    "kind": "paddy",
    "size": [
-    14,
+    8,
     0.4,
-    8
+    14
    ],
    "variant": 0
   },
@@ -1021,22 +1021,12 @@
    "variant": 1
   },
   {
-   "name": "paddy-8x0.4x14-0",
+   "name": "paddy-14x0.4x8-0",
    "kind": "paddy",
    "size": [
-    8,
+    14,
     0.4,
-    14
-   ],
-   "variant": 0
-  },
-  {
-   "name": "paddy-18x0.4x12-0",
-   "kind": "paddy",
-   "size": [
-    18,
-    0.4,
-    12
+    8
    ],
    "variant": 0
   },
@@ -1311,6 +1301,16 @@
    "variant": 0
   },
   {
+   "name": "pine-4x9x4-0",
+   "kind": "pine",
+   "size": [
+    4,
+    9,
+    4
+   ],
+   "variant": 0
+  },
+  {
    "name": "pine-4x9x4-1",
    "kind": "pine",
    "size": [
@@ -1329,16 +1329,6 @@
     0.7
    ],
    "variant": 1
-  },
-  {
-   "name": "pine-4x9x4-0",
-   "kind": "pine",
-   "size": [
-    4,
-    9,
-    4
-   ],
-   "variant": 0
   },
   {
    "name": "wayPost-0.16x2.8x0.16-0",
@@ -1611,16 +1601,6 @@
    "variant": 1
   },
   {
-   "name": "apartmentsPlan-14x7.5x10-1",
-   "kind": "apartmentsPlan",
-   "size": [
-    14,
-    7.5,
-    10
-   ],
-   "variant": 1
-  },
-  {
    "name": "deadTree-3x6x3-1",
    "kind": "deadTree",
    "size": [
@@ -1639,6 +1619,16 @@
     3
    ],
    "variant": 0
+  },
+  {
+   "name": "apartmentsPlan-14x7.5x10-1",
+   "kind": "apartmentsPlan",
+   "size": [
+    14,
+    7.5,
+    10
+   ],
+   "variant": 1
   },
   {
    "name": "wall-4x1.5x0.8-0",
@@ -2097,6 +2087,16 @@
     9,
     3.6,
     6
+   ],
+   "variant": 0
+  },
+  {
+   "name": "paddy-18x0.4x12-0",
+   "kind": "paddy",
+   "size": [
+    18,
+    0.4,
+    12
    ],
    "variant": 0
   },
